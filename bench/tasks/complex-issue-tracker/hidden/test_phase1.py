@@ -40,8 +40,11 @@ class Auth(Base):
         self.req("POST", "/api/users", {"username": "plain", "password": "correct-horse-9"})
         blob = b""
         for f in glob.glob(self.srv.db + "*"):
-            with open(f, "rb") as fh:
-                blob += fh.read()
+            try:  # SQLite may delete its -journal between the glob and the open
+                with open(f, "rb") as fh:
+                    blob += fh.read()
+            except FileNotFoundError:
+                pass
         self.assertNotIn(b"correct-horse-9", blob)
 
 
