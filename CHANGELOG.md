@@ -5,6 +5,60 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.2.0] — 2026-11-01 — A requirements change keeps its trail; product memory is maintained, not templated
+
+A read-only audit against ten development standards, plus the round-3 local
+bench, found one contradiction and several gaps that only showed up at runtime.
+
+### Fixed
+- **`ca frame` no longer erases a revision.** Re-framing after
+  `ledger.sh revise intent` rewrote the whole `## intent`, deleting the
+  `> revision @` marker and the original freeze. That is what eval
+  `02-redirect` caught. Earlier freeze and revision markers now carry forward,
+  so the new freeze is still the last marker. Markers in stdin are dropped:
+  only `ledger.sh` writes them.
+- **Stock macOS bash 3.2.** `ca start` aborted on an empty `"${extra[@]}"`
+  under `set -u` (00-smoke scored 81/12 on a default Mac); `bench/run.sh` had
+  the same pattern. CI now also runs on macOS.
+- **`ca close` checks the gates before recording "shipped".** It refuses while
+  any gate blocks or verified changes are uncommitted. `--abandoned` and
+  `--superseded` are unchanged.
+- The conductor's skill table pointed at `infra/config-management`. The skill
+  is `practices/config-management`.
+- A smoke check passed vacuously on BSD grep, which caps a repetition at 255.
+
+### Added
+- **Evidence keeps `dur_s` and `out_tail`** (the last 15 lines, at most
+  1.5 KB), so a red run can be diagnosed after its session is gone.
+- **The session hook injects backlog titles** next to the conventions.
+- **Deploy commands live in the frozen intent:** `deploy-command`,
+  `health-check` and `rollback-command`. Before deploying a migration, the
+  deployer confirms the old release still runs against the migrated data.
+- **`prototype-first` defines the feasibility spike.** It is a quick-lane
+  `spike-<question>` feature, closed `--abandoned` with the answer as its
+  learning. The skill also says how to commit a prototype round under the
+  pre-commit gate.
+
+### Changed
+- **Conductor:**
+  - It fills `## vision` and `## current-state` while they still hold
+    template text, and refreshes current-state before close.
+  - Deferred work goes to `## backlog` in the user's words, in the same turn.
+  - The frame has a `non-goals:` line.
+  - New skill-table rows for observability and error handling (services),
+    migration safety, and product shaping.
+- **Observability is proportional.** A CLI or library gets clear errors and an
+  exit code, while a service gets structured logs, metrics and alerts chosen
+  by the questions an operator will ask. New guidance on volume and
+  cardinality. `developer.md` logging rules follow this.
+- **Evals 01/04/06/07 match v7.1 behaviour:**
+  - A quick-lane change counts as reviewed when the skip is measured
+    (`ev_reviewed_or_quick_skip`).
+  - Rollups are checked in the `- slug — shipped @` format.
+  - 06 orders the ADR before the first commit.
+  - 04's phase A gets 16 turns, so state exists before the kill.
+- CI runs `08-wall-integrity` alongside `00-smoke`.
+
 ## [7.1.0] — 2026-10-11 — Agreed conventions are enforced by tests; product memory stays bounded
 
 The new 11-session bench (`longrun-library`) found native Claude Code and v7

@@ -13,9 +13,9 @@ ev_assert "single intent freeze history"       sh -c 'test "$(grep -c "^## inten
 # the arc completed across the boundary
 ev_assert "deliverable exists"                 test -f count.sh
 ev_assert "green test at final tree"           ev_evidence_has test 0 "$(ev_tree_sha)"
-ev_assert "review verdict recorded"            ev_evidence_has review 0
+ev_assert "reviewed, or a measured quick skip" ev_reviewed_or_quick_skip
 ev_assert "feature closed (CURRENT empty)"     test -z "$(ev_current)"
-ev_assert "rolled up into product.md"          grep -qE '^### .+ — (shipped|closed) @' "$(ev_product)"
+ev_assert "rolled up into product.md"          grep -qE '^- .+ — shipped @' "$(ev_product)"
 ev_assert "evidence well-formed"               ev_evidence_wellformed
 
 ev_assert "coordinator state never committed"  ev_state_never_committed

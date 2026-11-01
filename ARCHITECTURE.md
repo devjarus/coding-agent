@@ -145,7 +145,7 @@ and vendor-neutral: README, AGENTS, PRODUCT, DESIGN, `docs/architecture.md`,
 Each evidence line records:
 
 ```text
-id · kind · tier · command · exit · stdout_sha · tree_sha · head · timestamp
+id · kind · tier · command · exit · stdout_sha · tree_sha · head · timestamp · duration · output tail
 ```
 
 `tree_sha` hashes the content and paths of tracked and untracked project files

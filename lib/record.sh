@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # record.sh — the ONLY writer of evidence.jsonl.
-# Runs a command, captures reality (exit, output hash, tree sha), appends one
+# Runs a command, captures reality (exit, duration, output hash + tail, tree sha), appends one
 # evidence entry, then exits with the command's own exit code.
 #
 #   record.sh "<command>" [kind] [tier]
@@ -53,8 +53,13 @@ ev="$(ca_evidence)"
 mkdir -p "$(dirname "$ev")"; [ -f "$ev" ] || : > "$ev"
 
 tmp="$(mktemp)"
+t_start=$(date +%s)
 bash -c "$cmd" > "$tmp" 2>&1
 exit_code=$?
+dur_s=$(( $(date +%s) - t_start ))
+# Keep the end of the output (where failures print) so a red run can be
+# diagnosed from evidence after the session that ran it is gone.
+out_tail="$(tail -n 15 "$tmp" | tail -c 1500)"
 
 stdout_sha="$(shasum -a 256 "$tmp" | cut -d' ' -f1)"
 tree_sha="$(ca_tree_sha)"
@@ -89,8 +94,8 @@ trap cleanup_lock EXIT HUP INT TERM
 
 id=$(( $(wc -l < "$ev" 2>/dev/null || echo 0) + 1 ))
 
-printf '{"id":%d,"kind":"%s","tier":"%s","cmd":%s,"exit":%d,"stdout_sha":"%s","tree_sha":"%s","head":"%s","at":"%s"}\n' \
-  "$id" "$kind" "$tier" "$(json_str "$cmd")" "$exit_code" "$stdout_sha" "$tree_sha" "$head_sha" "$ts" >> "$ev"
+printf '{"id":%d,"kind":"%s","tier":"%s","cmd":%s,"exit":%d,"stdout_sha":"%s","tree_sha":"%s","head":"%s","at":"%s","dur_s":%d,"out_tail":%s}\n' \
+  "$id" "$kind" "$tier" "$(json_str "$cmd")" "$exit_code" "$stdout_sha" "$tree_sha" "$head_sha" "$ts" "$dur_s" "$(json_str "$out_tail")" >> "$ev"
 
 cleanup_lock
 trap - EXIT HUP INT TERM

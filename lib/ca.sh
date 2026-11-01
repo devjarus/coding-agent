@@ -9,6 +9,7 @@
 #                                             with --answer, also frame + freeze from stdin in the same call
 #   ca frame --answer "<user's words>" < frame.md
 #                                             replace ## intent and ## plan from stdin, then freeze
+#                                             (earlier freeze/revision markers are kept)
 #   ca prove                                  record every declared tier's frozen test command
 #   ca verdict                                record the review verdict for review.md at this tree
 #   ca waive design --answer "<user's words>" the user declined visual review; designed? honours it
@@ -98,7 +99,7 @@ case "$cmd" in
     done
     case "$lane" in quick|standard|deep) ;; *) die "lane must be quick, standard, or deep" ;; esac
     [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null
-    bash "$L" init "$slug" "${extra[@]}"
+    bash "$L" init "$slug" ${extra[@]+"${extra[@]}"}
     base="$(git rev-parse HEAD 2>/dev/null || echo none)"
     l="$(ca_ledger)"; tmp="$(mktemp)"
     awk -v lane="$lane" -v base="$base" '/^## intent/ { print; print "lane: " lane; print "base: " base; next } { print }' "$l" > "$tmp" && mv "$tmp" "$l"
@@ -125,7 +126,15 @@ body = open(bodyf).read()
 ledger = open(path).read()
 intent = re.search(r'(?ms)^## intent\n(.*?)(?=^## )', body + "\n## end\n").group(1).strip("\n")
 plan = re.search(r'(?ms)^## plan\n(.*?)(?=^## )', body + "\n## end\n").group(1).strip("\n")
-intent = "\n".join(l for l in intent.splitlines() if not re.match(r'(lane|base):', l))
+MARKER = r'> (frozen: agreed|revision) @'
+# Earlier freezes and revisions are the record of what changed and why; a
+# re-frame carries them forward (the new freeze lands after them, so it is the
+# last marker). Markers in stdin are dropped: only ledger.sh writes them.
+old = re.search(r'(?ms)^## intent\n(.*?)(?=^## )', ledger)
+history = [l for l in (old.group(1) if old else "").splitlines() if re.match(MARKER, l)]
+intent = "\n".join(l for l in intent.splitlines() if not re.match(r'(lane|base):', l) and not re.match(MARKER, l)).rstrip("\n")
+if history:
+    intent += "\n" + "\n".join(history)
 ledger = re.sub(r'(?ms)^## intent\n.*?(?=^## )', lambda m: "## intent\n" + (keep + "\n" if keep else "") + intent + "\n\n", ledger, count=1)
 ledger = re.sub(r'(?ms)^## plan\n.*?(?=^## )', lambda m: "## plan\n" + plan + "\n\n", ledger, count=1)
 open(path, "w").write(ledger)
@@ -196,12 +205,21 @@ PY
     show_next --brief ;;
 
   close)
-    args=("$@"); has_dep=0
-    for a in "${args[@]}"; do [ "$a" = --deployment ] && has_dep=1; case "$a" in --abandoned|--superseded) has_dep=1 ;; esac; done
+    args=("$@"); has_dep=0; shipping=1
+    for a in ${args[@]+"${args[@]}"}; do [ "$a" = --deployment ] && has_dep=1; case "$a" in --abandoned|--superseded) has_dep=1; shipping=0 ;; esac; done
+    # "shipped" is a claim about the gates, so it is checked, not asserted.
+    # Abandoned and superseded closes skip this: they claim nothing shipped.
+    if [ "$shipping" -eq 1 ] && [ -n "$(ca_current)" ] && [ -f "$(ca_ledger)" ]; then
+      for g in $GATES; do
+        out="$(gate_line "$g")"; st="$(field "$out" status)"
+        [ "$st" = pass ] || [ "$st" = "n/a" ] || die "cannot close as shipped: $g? ${st:-error} — $(field "$out" reason) (or close --abandoned / --superseded)"
+      done
+      [ -z "$(attributable_changes)" ] || die "cannot close as shipped: uncommitted changes ($(attributable_changes | awk '{print $2}' | head -5 | tr '\n' ' ')) — ca commit first"
+    fi
     if [ "$has_dep" -eq 0 ] && ! ledger_section "$(ca_ledger)" intent | strip_comments | grep -qiE '^[[:space:]]*deploys:[[:space:]]*yes'; then
       args+=(--deployment "not deployed (no deploys: yes in the intent)")
     fi
-    bash "$L" close "${args[@]}" ;;
+    bash "$L" close ${args[@]+"${args[@]}"} ;;
 
   *)
     sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;

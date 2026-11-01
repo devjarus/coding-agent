@@ -8,13 +8,23 @@ on:
 
 jobs:
   validate:
-    name: Validate canonical runtime
-    runs-on: ubuntu-latest
+    name: Validate canonical runtime (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runs the scripts under its stock bash 3.2, which aborts on an
+        # empty "${arr[@]}" under set -u; Linux alone never catches that.
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Validate plugin
+        if: matrix.os == 'ubuntu-latest'
         run: ./scripts/validate.sh
 
       - name: Run runtime smoke eval
         run: evals/run.sh 00-smoke
+
+      - name: Run evidence-wall integrity eval
+        run: evals/run.sh 08-wall-integrity

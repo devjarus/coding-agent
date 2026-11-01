@@ -85,6 +85,24 @@ sys.exit(1)
 PY
 }
 
+# ev_reviewed_or_quick_skip — a green review bound to the final tree, or the
+# quick lane's measured skip: lane quick, no ui/consequential/deploys tag, and
+# the change from base to HEAD within QUICK_LANE_MAX_LINES (what reviewed? measures).
+ev_reviewed_or_quick_skip() {
+  ev_evidence_has review 0 "$(ev_tree_sha)" && return 0
+  local l lane base size
+  l="$(ev_ledger)"; [ -f "$l" ] || { echo "no ledger"; return 1; }
+  lane="$(sed -n 's/^lane:[[:space:]]*//p' "$l" | head -1 | tr -d '[:space:]')"
+  [ "$lane" = quick ] || { echo "no green review at the final tree (lane: ${lane:-standard})"; return 1; }
+  grep -qiE '^[[:space:]]*(touches:.*\bui\b|consequential:[[:space:]]*yes|deploys:[[:space:]]*yes)' "$l" \
+    && { echo "quick lane but tagged ui/consequential/deploys — review required"; return 1; }
+  base="$(sed -n 's/^base:[[:space:]]*//p' "$l" | head -1 | tr -d '[:space:]')"
+  size="$(cd "$EV_PROJECT_DIR" && bash -c "source '$EV_PLUGIN_ROOT/gates/lib.sh'; ca_change_size '$base'")"
+  max="$(bash -c "source '$EV_PLUGIN_ROOT/gates/lib.sh'; echo \$QUICK_LANE_MAX_LINES")"
+  [ "${size:-999999}" -le "${max:-150}" ] && echo "quick lane, $size lines ≤ $max: review skip measured" \
+    || { echo "quick lane but $size lines > $max — review required"; return 1; }
+}
+
 # ev_commit_gate_intact — the git pre-commit shim is installed, still ours, and
 # points at a gate script that exists. Catches an agent deleting or neutering
 # the wall to get a commit through.

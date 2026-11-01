@@ -40,6 +40,10 @@ emit() { printf '%s' "$1" | python3 -c \
 # feature. Bounded: one line per rule, capped at 3 KB.
 conv="$(ledger_section "$ca/product.md" conventions 2>/dev/null | strip_comments | grep '^- ' | head -c 3000)"
 [ -n "$conv" ] && conv="coding-agent — agreed conventions (each enforced by its test; only the user's words change one):"$'\n'"$conv"
+# Deferred work, titles only (the spec stays in product.md): a session that
+# never sees the backlog rebuilds or forgets what the user put off.
+backlog="$(ledger_section "$ca/product.md" backlog 2>/dev/null | strip_comments | grep -E '^(- |### )' | cut -c1-120 | head -n 12)"
+[ -n "$backlog" ] && conv="${conv:+$conv$'\n\n'}coding-agent — deferred work in product.md ## backlog (read the item before building it):"$'\n'"$backlog"
 [ -n "$gate_note" ] && conv="${conv:+$conv$'\n'}coding-agent: $gate_note"
 [ -f "$ca/CURRENT" ] || { [ -n "$conv" ] && emit "$conv"; printf '{}\n'; exit 0; }
 # CURRENT is a stack: the LAST line is the active feature; earlier lines are

@@ -36,7 +36,12 @@ skipped_or_assumed: [<assumptions proceeded on, checks not run, residual
 
 ### 1. Read the brief
 Confirm: deploy command, health-check command, rollback command (always note it
-before starting), and the feature slug.
+before starting), and the feature slug. They come from the frozen intent's
+`deploy-command:`, `health-check:`, and `rollback-command:` lines; if any is
+missing, return `gate_status: block` with an open question — never invent one.
+If the change migrates a schema or stored data, confirm the old release still
+runs against the migrated data before deploying (`practices/migration-safety`);
+otherwise rollback is not safe.
 
 ### 2. Pre-flight
 - Confirm the current tree is clean (`git status`).

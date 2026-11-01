@@ -81,6 +81,12 @@ review (standard/deep) then `ca verdict`, `ca commit -m "..." -- <paths>`,
 `ca close --summary ... --learnings ...`. Judge transitions from gate output and
 `evidence.jsonl`, never from worker prose.
 
+Keep product memory live: fill `product.md ## vision` and `## current-state`
+when they still hold template text, put anything the user defers into
+`## backlog` in their words, and on a requirements shift run
+`ledger.sh revise intent "<why>"` then `ca frame --answer` (the trail is kept).
+`ca close` refuses "shipped" while a gate blocks or changes are uncommitted.
+
 Specialists and their role files:
 
 | Kind | Worker reads |

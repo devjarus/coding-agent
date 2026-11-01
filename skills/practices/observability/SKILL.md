@@ -1,19 +1,61 @@
 ---
 name: observability
-description: Structured logging for applications: language-specific setup, levels, layer guidance, and request tracing. Apply during build; verify during review.
+description: Proportional observability: structured logs, request tracing, and choosing metrics, traces, and alerts by the operational questions a system must answer. Apply during build; verify during review.
 ---
 
 # Observability & Logging
 
-Logging is mandatory for every application, not optional. An app without logging
-is undebuggable in production. A review dispatch treats missing logging as a
-finding.
+A system that runs unattended must be diagnosable from what it emits. How much
+it emits is proportional to how it runs: start from the questions an operator
+will ask, and instrument only what answers them. A review treats a missing
+signal for one of those questions as a finding, not a missing log line on a
+code path nobody operates.
+
+## Proportionality
+
+| What it is | What it needs |
+|---|---|
+| Library, CLI, one-shot script | Clear errors on stderr and a non-zero exit; an opt-in verbose/debug flag. No logging framework. Tests and stdout are its interface. |
+| Long-running service, API, worker, job | Structured logs (below) with request IDs and durations; startup/shutdown lines |
+| Service with users or an SLA | Add the metrics and alerts the operational questions call for |
+| Several services in one request path | Add trace propagation (OpenTelemetry) across the boundaries |
+
+Match the project: if it already has a logger and conventions, use them.
+
+## Start from operational questions
+
+Before adding a signal, name the question it answers and who asks it:
+
+| Question | Signal |
+|---|---|
+| Is it up and serving? | Health endpoint + an alert on it |
+| Is it slow or failing for users? | Request rate, error rate, latency (p50/p95/p99) metrics; alert on error rate and latency against a target |
+| Why did this request fail? | Structured error log with request ID and context |
+| Where is time going across services? | Distributed trace |
+| Is a queue or batch falling behind? | Backlog/lag metric + alert |
+| Did the deploy make it worse? | The same metrics, compared before/after the release |
+
+Alert on symptoms users feel (errors, latency, saturation), not on every
+exception; every alert needs an action someone can take. A dashboard shows the
+answers to these questions, nothing more.
+
+## Volume, cardinality, cost
+
+- Never put unbounded values (user IDs, request IDs, raw paths, emails) in
+  **metric labels** — they belong in logs and traces. Normalize paths to their
+  route template (`/books/:id`).
+- Log at INFO what an operator needs on a normal day; hot loops and per-item
+  detail belong at DEBUG, off by default. Sample high-volume success logs if
+  needed; never sample errors.
+- Never log secrets, tokens, passwords, or full personal data (see redaction).
 
 ## When to Apply
 
-- **Every implementation** — set up logging in Wave 1 (foundation)
-- **Every tool/service/endpoint** — log inputs, outputs, timing, errors
-- **Every review dispatch** — check that logging exists and is structured
+- **Build** — set up the signals the proportionality table calls for, in the
+  foundation step, before features pile up
+- **Every new endpoint/job/external call in a service** — request/response
+  line with duration and outcome; errors with context
+- **Review** — check the operational questions for this change have an answer
 
 ## Logger by Language
 

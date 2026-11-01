@@ -85,11 +85,13 @@ files written is a failure, even if you produced useful analysis.
 7. **Implement.** Make tests pass. Follow existing patterns. Reuse utilities.
    Use Context7 to verify library/CLI interfaces before invoking from memory.
 
-8. **Logging discipline:**
-   - No `console.log`, `print()`, `fmt.Println` in production code. Use the
-     project's structured logger (found in step 2).
-   - Every error path logs with context. Empty `catch`/`except` blocks are bugs.
-   - Every API endpoint, service method, external call gets structured logging.
+8. **Logging discipline** (proportional — `practices/observability`):
+   - In a service, no `console.log`, `print()`, `fmt.Println` debug output; use
+     the project's structured logger (found in step 2). A CLI or script writes
+     its output and errors to stdout/stderr — that is its interface.
+   - Every error path is handled with context. Empty `catch`/`except` blocks are bugs.
+   - In a service, every endpoint, job, and external call logs outcome and
+     duration; no secrets or unbounded values in metric labels.
 
 9. **Write load-bearing markers** when your code looks over-engineered but has a
    reason (workaround, ordering constraint, known bug):

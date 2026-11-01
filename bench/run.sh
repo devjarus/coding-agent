@@ -105,7 +105,7 @@ for p in json.load(open(sys.argv[1]))["phases"]:
     t0=$(date +%s)
     ( cd "$proj" && timeout "$timeout" claude -p "$(cat "$tdir/$ph")$FOOTER" \
         --permission-mode bypassPermissions --output-format json \
-        --max-budget-usd "$budget" "${margs[@]}" "${pargs[@]}" \
+        --max-budget-usd "$budget" "${margs[@]}" ${pargs[@]+"${pargs[@]}"} \
         > "$rdir/$n.claude.json" 2> "$rdir/$n.stderr.log" )
     rc=$?
     t1=$(date +%s)

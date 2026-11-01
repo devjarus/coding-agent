@@ -7,7 +7,7 @@ intent, resolve consequential architecture with the user, build, prove, review,
 ship, and observe. Claims advance only when executable gates can find current
 evidence.
 
-[![Version](https://img.shields.io/badge/version-7.1.0-blue)]()
+[![Version](https://img.shields.io/badge/version-7.2.0-blue)]()
 [![Agents](https://img.shields.io/badge/agents-6-green)]()
 [![Skills](https://img.shields.io/badge/skills-60-green)]()
 [![Gates](https://img.shields.io/badge/gates-8-green)]()

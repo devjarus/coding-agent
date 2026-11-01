@@ -36,6 +36,23 @@ The conductor asks before entering prototype work.
    not label prototype checks as production test evidence.
 6. Prototype commits are optional and user-authorized. Graduation removes the
    directory; Git history is the archive.
+7. While a prototype feature is active the pre-commit gate still applies. To
+   commit a round, frame the prototype feature with `tiers: render` and its
+   render command as `test-command-render`; that proof covers the prototype
+   only and never carries into the production frame.
+
+## Spike (technical feasibility)
+
+When the unknown is "can this work?" (a library, an API limit, performance),
+not "is this the right shape?":
+
+1. Open a quick-lane feature named `spike-<question>`; its goal is the
+   question, its acceptance is the evidence that would answer it.
+2. Time-box it and keep the code in `prototype/` under the same quarantine.
+3. Record each probe through `lib/record.sh` as `kind=run`.
+4. Close it `--abandoned` (nothing ships) with the answer as the learning, and
+   record the decision as an ADR in `product.md ## decisions` when it changes
+   the architecture. The production change starts a fresh frame.
 
 ## Build shape
 

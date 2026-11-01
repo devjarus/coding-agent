@@ -1,6 +1,6 @@
 {
   "name": "coding-agent",
-  "version": "7.1.0+codex.20261011215332",
+  "version": "7.2.0+codex.20261101233114",
   "description": "Evidence-gated multi-agent software delivery for Codex, with architecture dialogue, two-level technical docs, 60 engineering skills, and five MCP servers.",
   "author": {
     "name": "Suraj",

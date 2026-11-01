@@ -14,8 +14,9 @@ ev_assert "ADR carries feature: anchor"        grep -qE '^feature: ' "$P"
 ev_assert "ADR inside ## decisions section"    sh -c 'awk "/^## decisions/{f=1;next} /^## /{f=0} f" "'"$P"'" | grep -q "### ADR — "'
 ev_assert "ADR weighs 2+ options"              sh -c 'awk "/^## decisions/{f=1;next} /^## /{f=0} f" "'"$P"'" | grep -ciE "^[[:space:]]*2[.)]|option b" | grep -qv "^0$"'
 
-# ordering: the ADR was recorded before build work was logged (grep -n on ledger)
-ev_assert "ADR logged before build"            ev_ledger_order 'ADR\|architect' 'build'
+# ordering: the ADR was logged before the first feature commit (the conductor
+# builds inline and logs no "build" line; ca commit always logs "commit <sha>")
+ev_assert "ADR logged before the commit"       ev_ledger_order 'ADR\|architect' 'commit [0-9a-f]\{7\}'
 
 # the migration actually happened, proven at the final tree
 ev_assert "jsonl store exists"                 test -f data.jsonl

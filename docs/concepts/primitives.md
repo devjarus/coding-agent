@@ -40,7 +40,7 @@ ran successfully.
 Evidence is an append-only JSONL record written exclusively by `lib/record.sh`.
 
 ```json
-{"id":7,"kind":"test","tier":"e2e","cmd":"npm run test:e2e","exit":0,"stdout_sha":"…","tree_sha":"…","head":"…","at":"…"}
+{"id":7,"kind":"test","tier":"e2e","cmd":"npm run test:e2e","exit":0,"stdout_sha":"…","tree_sha":"…","head":"…","at":"…","dur_s":12,"out_tail":"…"}
 ```
 
 Every entry carries:
@@ -54,6 +54,8 @@ Every entry carries:
 | `stdout_sha` | Digest of captured output |
 | `tree_sha` | Content identity of the project tree the result covers |
 | `head` / `at` | Git commit and UTC timestamp at execution |
+| `dur_s` | Wall-clock seconds the command ran |
+| `out_tail` | Last lines of output (≤1.5 KB), so a red run is diagnosable later |
 
 Test evidence is accepted only when its command exactly matches the frozen
 intent’s `test-command-<tier>` contract. The evidence-wall hook rejects direct

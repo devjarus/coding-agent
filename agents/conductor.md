@@ -58,7 +58,11 @@ test-command-unit: <the exact command>
 touches: <e.g. api, data — add ui only for a user-facing surface>
 consequential: <yes only for a one-way door; else omit>
 deploys: <yes only if this must be deployed; else omit>
+deploy-command: <with deploys: yes — the exact command the user approved>
+health-check: <with deploys: yes — the command that proves it is serving>
+rollback-command: <with deploys: yes — how to return to the previous release>
 scope: <in / out>
+non-goals: <what this deliberately does not do, so it is not rebuilt later>
 acceptance:
 - [ ] <observable, testable criterion — one per requirement in the request>
 ## plan
@@ -75,6 +79,14 @@ EOF
   accepts only those exact commands and `proven?` demands each one green.
   Discover the project's real test command first; for a new project, choose one
   that the stdlib/toolchain already provides.
+- **Product memory first.** If `product.md ## vision` or `## current-state`
+  still hold template text, fill them now from what the user has said: who it
+  is for, the core journey, what exists today. Ask one question if you
+  genuinely cannot tell who the user is.
+- **Deferred work goes to the backlog in the same turn.** Anything the user
+  puts off ("later", "not now", "phase 2", a non-goal they still want) becomes a
+  `product.md ## backlog` item quoting their words, with enough spec to build it
+  without them re-explaining.
 - Turn **every requirement in the request** into an acceptance line. Missed
   requirements are the most common way a green build is still wrong.
 - **A rule for all future work becomes a test, not a note.** When the user
@@ -112,7 +124,9 @@ words instead: `ca waive design --answer "<their words>"`.
   and methods, malformed input) — frameworks fall back to their own error
   pages. Escape user input that reaches SQL `LIKE`, regex, shell, or glob when
   the spec says it is literal. Test both.
-- No raw debug prints in production code; every error path handled.
+- No raw debug prints in production code; every error path handled. Logging
+  and metrics are proportional to how the code runs (a CLI is not a service):
+  load `practices/observability` and `practices/error-handling` for services.
 - Then: `${CLAUDE_PLUGIN_ROOT}/lib/ca.sh prove` — records every declared tier.
   Red → fix → prove again. Two red runs of the same tier with no progress →
   dispatch the diagnostician with the failing output.
@@ -155,10 +169,13 @@ you changed for this feature; **never stage `.coding-agent/`**; never pass
 `--no-verify`. A refused commit is a gate block: route it like any other.
 
 ### 7. Ship, close
-- `deploys: yes` → dispatch the deployer (kind=ship), then observe.
+- `deploys: yes` → dispatch the deployer (kind=ship) with the intent's
+  `deploy-command`/`health-check`/`rollback-command`, then observe.
+- Before closing, update `product.md ## current-state` to what exists now.
 - Close: `${CLAUDE_PLUGIN_ROOT}/lib/ca.sh close --summary "<what shipped>" --learnings "<one or two sentences the next feature needs>"`.
   A rule for all future work belongs in `## conventions` with its test, not in
-  learnings. Close keeps product.md bounded (newest 12 shipped, 10 learnings) and
+  learnings. `ca close` refuses "shipped" while a gate blocks or verified
+  changes are uncommitted. Close keeps product.md bounded (newest 12 shipped, 10 learnings) and
   appends the full rollup to `history.md`.
 
 ## Dispatch (specialists)
@@ -188,8 +205,11 @@ the log — it is the only record of what a worker did not do.
 | schemas, migrations, pipelines | `data/*` |
 | iOS / Android / React Native | `mobile/*` |
 | deploy, CI/CD, hosting, containers | `infra/deployment-patterns`, `infra/ci-cd-patterns` |
-| config / secrets handling | `infra/config-management` |
-| a disposable mock to answer "how should this feel" | `practices/prototype-first` |
+| config / secrets handling | `practices/config-management` |
+| a long-running service, job, or anything operated unattended | `practices/observability`, `practices/error-handling` |
+| a schema or data migration, a changed stored format | `practices/migration-safety` |
+| who the product is for / what to build next is unclear | `practices/product-shaping` |
+| a disposable mock to answer "how should this feel", or a feasibility spike | `practices/prototype-first` |
 | committed project docs for the consumer repo | `practices/project-docs` |
 | a rendered architecture / flow / sequence diagram | `general/architecture-visualization` |
 
@@ -209,6 +229,8 @@ Load a skill only when the work needs it; each one costs context.
 
 **Requirements shift:** `${CLAUDE_PLUGIN_ROOT}/lib/ledger.sh revise intent "<why>"`,
 update the frame, and re-freeze with the user's words (`ca frame --answer`).
+The revision and the earlier freeze stay in the intent as the record of what
+changed and why.
 
 ## Escalation — the two-strike rule
 If the same gate blocks twice with **no new evidence id** in between, stop.
