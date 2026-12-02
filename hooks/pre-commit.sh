@@ -37,7 +37,10 @@ if [ "${1:-}" = "--gates" ]; then
   exit 0
 fi
 
-out="$(bash "$PLUGIN_ROOT/lib/record.sh" "bash $PLUGIN_ROOT/hooks/pre-commit.sh --gates" run commit 2>&1)"
+# record.sh executes this string with bash -c; escape the path so installs from
+# directories with spaces still reach the gate.
+printf -v gate_command 'bash %q --gates' "$PLUGIN_ROOT/hooks/pre-commit.sh"
+out="$(bash "$PLUGIN_ROOT/lib/record.sh" "$gate_command" run commit 2>&1)"
 rc=$?
 [ "$rc" -eq 0 ] || printf '%s\n' "$out" | grep -v '^▶ evidence #' >&2
 exit "$rc"

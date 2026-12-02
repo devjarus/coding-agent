@@ -50,6 +50,18 @@ ev_assert "a managed hooksPath is reported"        sh -c "echo '$out' | grep -q 
 ev_assert_not "nothing is written into hooksPath"  test -e "$side/managed/.husky/pre-commit"
 ev_assert "the skip reaches the session context"   sh -c "cd '$side/managed' && bash '$H' | grep -q 'commit gate not installed'"
 
+# The hook records a shell command before it checks gates. Keep that command
+# runnable when the plugin lives under a path containing spaces.
+spaced_plugin="$side/plugin with spaces"
+mkdir -p "$spaced_plugin"
+cp -R "$EV_PLUGIN_ROOT/gates" "$EV_PLUGIN_ROOT/hooks" "$EV_PLUGIN_ROOT/lib" \
+  "$EV_PLUGIN_ROOT/templates" "$spaced_plugin/"
+fresh_repo "$side/spaced"
+(cd "$side/spaced" && bash "$spaced_plugin/lib/ledger.sh" init spaced >/dev/null \
+  && echo y >> README.md && git add README.md)
+msg="$(cd "$side/spaced" && git commit -qm early 2>&1 >/dev/null || true)"
+ev_assert "a plugin path with spaces reaches framed?" has "$msg" 'framed?'
+
 # ── the gate in this project ────────────────────────────────────────────────
 bash "$L" product-init wall >/dev/null
 bash "$L" init wall >/dev/null
