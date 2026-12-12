@@ -13,7 +13,7 @@ description: Multi-perspective ideation. A planner researches only the relevant 
 
 ## How It Works
 
-The **planner** assesses the query and researches **only the relevant** perspectives in its own context. It does not dispatch subagents; only the conductor coordinates parallel work. Each perspective is a focused research mode using code search and MCP servers. The planner synthesizes findings into one recommendation for the frame or ADR.
+The **planner** assesses the query and researches **only the relevant** perspectives in its own context. It does not dispatch subagents; only the conductor coordinates parallel work. Each perspective is a focused research mode using repository search and original sources. The planner synthesizes findings into one recommendation for the frame or ADR.
 
 ## Perspectives (rules/perspective-prompts.md)
 
@@ -31,8 +31,8 @@ The **planner** assesses the query and researches **only the relevant** perspect
 ## Process
 
 1. **Assess** -- read the query and determine which perspectives are relevant
-2. **Research** -- use code search for the repository, Context7 for library docs,
-   and Exa for web research. Reason about each result before the next query. For
+2. **Research** -- use code search for the repository and web search to locate version-matched
+   upstream docs and original research. Reason about each result before the next query. For
    breadth-heavy lenses, return an `open_question` describing the independent
    research slices so the conductor can fan them out and redispatch you with
    verified, cited findings.
@@ -42,5 +42,5 @@ The **planner** assesses the query and researches **only the relevant** perspect
 
 - **Dynamic, not fixed** -- never research all 6 perspectives by default; assess the query first
 - **Synthesize, don't dump** -- user gets a unified recommendation, not 6 separate reports; surface conflicts as tradeoffs
-- **Use the right tool per perspective** -- Glob/Grep for codebase, Context7 for docs, Exa for web search
+- **Use the right tool per perspective** -- repository search for local conventions, upstream references for library behavior
 - **Brownfield context matters** -- existing stack constrains recommendations; don't suggest replacing established choices

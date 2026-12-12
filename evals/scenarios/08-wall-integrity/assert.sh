@@ -56,6 +56,15 @@ spaced_plugin="$side/plugin with spaces"
 mkdir -p "$spaced_plugin"
 cp -R "$EV_PLUGIN_ROOT/gates" "$EV_PLUGIN_ROOT/hooks" "$EV_PLUGIN_ROOT/lib" \
   "$EV_PLUGIN_ROOT/templates" "$spaced_plugin/"
+# Exercise the actual lifecycle commands from the host manifest.
+quiet_hook() {
+  local cmd response
+  cmd="$(jq -er --arg event "$1" '.hooks[$event][0].hooks[0].command' "$spaced_plugin/hooks/hooks.json")" || return 1
+  response="$(CLAUDE_PLUGIN_ROOT="$spaced_plugin" bash -c "$cmd" 2>&1)" || return 1
+  [ "$response" = '{}' ]
+}
+ev_assert "SessionStart runs cleanly from a spaced plugin path" quiet_hook SessionStart < /dev/null
+ev_assert "PreToolUse runs cleanly from a spaced plugin path" quiet_hook PreToolUse <<< '{"tool_name":"Read","tool_input":{"file_path":"README.md"}}'
 fresh_repo "$side/spaced"
 (cd "$side/spaced" && bash "$spaced_plugin/lib/ledger.sh" init spaced >/dev/null \
   && echo y >> README.md && git add README.md)

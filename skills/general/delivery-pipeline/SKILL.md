@@ -1,6 +1,6 @@
 ---
 name: delivery-pipeline
-description: Run coding-agent's canonical evidence-gated workflow in Codex, with the main task as conductor and bounded planner, developer, diagnostician, designer, and deployer subagents.
+description: Deliver an agreed software change through the evidence-gated workflow in Claude Code or Codex. Use for framing, implementation, verification, review, and authorized release.
 metadata:
   scope: conductor
   trigger: on-invoke
@@ -9,8 +9,10 @@ metadata:
 
 # Delivery Pipeline
 
-Run the runtime through Codex subagents. Keep the main task focused
-on state, user decisions, and gate transitions; delegate bounded worker moves.
+In Claude Code, follow the registered conductor in
+`${CLAUDE_PLUGIN_ROOT}/agents/conductor.md` and its principle tiers. Claude runs
+the lifecycle hooks and provides native worker dispatch. The remaining
+instructions adapt that workflow to Codex.
 
 ## Resolve the plugin root
 
@@ -18,7 +20,7 @@ Derive the absolute plugin root from this skill's absolute path in the active
 skills catalog by removing `/skills/general/delivery-pipeline/SKILL.md`. Use that
 absolute path for every plugin file. When a referenced role prompt or example
 contains `${CLAUDE_PLUGIN_ROOT}`, replace that marker with the resolved absolute
-path before executing it; do not rely on a Codex environment variable.
+path before executing it; do not rely on a Codex environment variable. Resolve `${CLAUDE_SKILL_DIR}` references relative to the directory containing the selected `SKILL.md`.
 
 Before a change workflow, read these files completely:
 
@@ -99,7 +101,9 @@ Specialists and their role files:
 
 Each dispatch brief must include the resolved plugin root, kind, gate, feature
 slug, exact file scope, the base commit, the smallest relevant ledger/product
-slice, and relevant packaged skill names. Tell the worker to:
+slice, and the absolute path of any procedure selected from the conductor’s
+routing table. A worker can read it directly. Use the host’s existing search,
+GitHub, and browser capabilities when needed. Tell the worker to:
 
 - read its role file and applicable principle tiers before acting;
 - treat `${CLAUDE_PLUGIN_ROOT}` as the resolved absolute root;

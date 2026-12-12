@@ -1,55 +1,13 @@
 ---
 name: deployment-patterns
-description: Cloud-agnostic deployment patterns — containerization, hosting selection, env management, CI/CD, zero-downtime deploys, production readiness. Applies to any cloud or self-hosted infra.
+description: Plan a release, rollout, health check, and recovery. Use when hosting decisions, deployment compatibility, or a production change is in scope.
 ---
 
-# Deployment Patterns
+# Release and operate
 
-## When to Apply
+1. Read the target project's release and infrastructure configuration. Identify the artifact, intended environment, and dependency or data changes. Prefer the project's existing delivery path.
+2. Define the signal a user would notice if the rollout failed. Choose a health check that exercises that behavior, an observation window suited to it, and a condition for rollback. Check compatibility between the previous release and migrated data.
+3. During framing, give the conductor the proposed deployment, observation and recovery commands. During shipping, verify the target, user authorization and exact commands in the frozen intent. Return a missing or changed command to the conductor for revision and agreement. A cloud preference only guides planning.
+4. After an authorized rollout, record the deploy outcome and the separate health result. Use the agreed recovery path when needed and return the evidence IDs and outcome to the conductor.
 
-- Deploying an application for the first time
-- Choosing a hosting strategy (serverless, containers, VMs, edge)
-- Setting up CI/CD pipelines
-- Managing multiple environments (dev, staging, production)
-- Implementing zero-downtime deployments
-- Preparing an application for production
-
-## Rules
-
-### CRITICAL (rules/hosting-and-containers.md)
-
-- **DEP-01:** Hosting strategy selection -- choose based on workload (serverless, containers, PaaS, edge, VMs)
-- **DEP-02:** Containerize every deployable service with multi-stage Dockerfiles
-- **DEP-03:** Three environments minimum (dev, staging, prod); same image artifact, different config only
-
-### HIGH (rules/cicd-and-deploys.md)
-
-- **DEP-04:** CI/CD pipeline: Push -> Lint -> Test -> Build -> Scan -> Deploy Staging -> Smoke -> Deploy Prod
-- **DEP-05:** Zero-downtime deploys via rolling update, blue-green, or canary strategies
-
-### HIGH (rules/production-readiness.md)
-
-- **DEP-06:** Production readiness checklist -- health checks, graceful shutdown, resource limits, structured logging, backups, security headers, alerting
-- **DEP-07:** Rollback strategy -- feature flags first, then code, then database (last resort)
-
-## Anti-Patterns
-
-- "Works on my machine" deploys -- no Dockerfile, no CI, manual `scp` to servers
-- Snowflake servers -- configured manually, not reproducible; use IaC
-- Secrets in git -- even in private repos; use a secrets manager
-- No health checks -- platform cannot tell if app is alive or dead
-- Big bang deploys -- all traffic switches at once with no canary or staged rollout
-- Coupled database + code deploys -- separate schema changes from code changes
-- No rollback plan -- "we'll fix forward" works until it doesn't
-
-## Priority Summary
-
-| ID | Rule | Priority |
-|----|------|----------|
-| DEP-01 | Hosting strategy selection | CRITICAL |
-| DEP-02 | Containerization | CRITICAL |
-| DEP-03 | Environment management | CRITICAL |
-| DEP-04 | CI/CD pipeline | HIGH |
-| DEP-05 | Zero-downtime deployments | HIGH |
-| DEP-06 | Production readiness checklist | HIGH |
-| DEP-07 | Rollback strategy | MEDIUM |
+Read the relevant guide for [hosting and containers](${CLAUDE_SKILL_DIR}/rules/hosting-and-containers.md), [CI/CD and rollout](${CLAUDE_SKILL_DIR}/rules/cicd-and-deploys.md), or [production readiness](${CLAUDE_SKILL_DIR}/rules/production-readiness.md) when the corresponding decision is in scope.

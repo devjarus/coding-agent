@@ -36,9 +36,8 @@ One investigator per sub-question, dispatched together. Isolated contexts mean i
 
 Tool per job:
 - **Glob/Grep** — what the codebase already does
-- **Context7** — current library/framework/API docs (memory is stale)
-- **Exa** — neural web search for comparisons, benchmarks, postmortems
-- **WebSearch/WebFetch** — current events, vendor docs, pricing
+- **Installed source and tagged upstream docs** — library behavior at the project’s version
+- **Host web search and fetch** — locate original benchmarks, vendor docs and postmortems
 
 ## 3. Interleaved thinking on every result
 

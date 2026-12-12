@@ -1,3 +1,22 @@
+# SDLC routing migration (2026-12-11)
+
+The v7.3.0 candidate uses five existing skills for routine delivery. A local
+host discovery check found six roles and six core skills in Claude Code, all
+60 skills in Codex, and zero bundled MCP servers on both hosts. On v7.2.1 the
+same Claude host discovered the six roles and zero skill commands. The four
+skills named by the old developer preload list occupied 21,308 bytes on disk.
+Actual prompt tokens, latency, task quality and cost still need paired runs.
+
+Compare three configurations on the same pinned Claude model and task fixtures:
+v7.2.1 (`0f151f5`), this candidate, and native with `rules3`. Use independent
+scratch directories for the two plugin snapshots. Score three repetitions each
+on `small-pricing-fix`, `longrun-library`, and a frontend task exercising
+version-matched docs. The frontend fixture is still needed. Record correctness,
+deferred-work accuracy, wall time and spend per configuration. Keep the full
+skill catalog available while the comparison is open.
+
+---
+
 # Where this stands (2026-10-15)
 
 **Verdict so far (n=1 per arm, directional):** on an 11-session project, v7.1 is

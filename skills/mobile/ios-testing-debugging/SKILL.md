@@ -1,6 +1,6 @@
 ---
 name: ios-testing-debugging
-description: iOS testing and debugging — XcodeBuildMCP for builds/tests/LLDB, ios-simulator-mcp for simulator UI interaction/screenshots, XCTest/Swift Testing for unit tests, XCUITest for UI automation.
+description: Test and debug iOS apps with the project’s Xcode toolchain, XCTest, Swift Testing and XCUITest. Use for simulator workflows, screenshots, and failure diagnosis.
 ---
 
 # iOS Testing & Debugging
@@ -16,9 +16,9 @@ Testing and debugging iOS apps using MCP servers (XcodeBuildMCP + ios-simulator-
 - Debugging crashes, memory leaks, layout issues
 - Verifying UI flows on simulator
 
-## MCP Servers Available
+## Optional interactive tools
 
-Two MCP servers are configured in `.mcp.json` for iOS development:
+Run the project’s Xcode test command and use `xcrun simctl` for simulator inspection. When the host supplies these optional MCP servers, discover their available tools before use:
 
 ### XcodeBuildMCP (`mcp__xcodebuild__*`)
 
@@ -47,14 +47,10 @@ Simulator control and UI interaction:
 
 ### For Developer, review/prove kinds
 
-1. **Build the app** — use XcodeBuildMCP to build for simulator
-2. **Boot simulator** — use `xcrun simctl boot` via Bash or MCP
-3. **Install and launch** — use ios-simulator-mcp `install_app` + `launch_app`
-4. **Inspect UI** — `ui_describe_all` to get accessibility tree
-5. **Test flows** — `ui_tap`, `ui_type`, `ui_swipe` to interact
-6. **Screenshot evidence** — `screenshot` at each step for review.md
-7. **Run test suite** — use XcodeBuildMCP to run XCTest/XCUITest
-8. **Clean up** — `xcrun simctl shutdown all`
+1. Run the project's `xcodebuild test` command against the selected simulator.
+2. Use XCUITest to perform the changed interaction and assert its visible result.
+3. Capture the failing state with an XCTest attachment or `xcrun simctl io`.
+4. Shut down only a simulator you started for this task.
 
 ### For Developer, build kind
 
@@ -71,11 +67,11 @@ Simulator control and UI interaction:
    - Interact: `.tap()`, `.typeText()`, `.swipeUp()`
    - Assert: `.exists`, `.waitForExistence(timeout:)`
 
-3. **Build and run** — use XcodeBuildMCP from CLI
+3. **Build and run** — use the project’s Xcode scheme and destination
 
-## Fallback: CLI Commands (rules/cli-fallback.md)
+## CLI Commands (rules/cli-fallback.md)
 
-When MCP servers aren't available, use Bash directly:
+Use the scheme and simulator selected for the project:
 
 ```bash
 # List simulators
@@ -94,7 +90,7 @@ xcodebuild test -scheme MyApp -sdk iphonesimulator \
   -destination 'platform=iOS Simulator,name=iPhone 16'
 
 # Clean up
-xcrun simctl shutdown all
+xcrun simctl shutdown "iPhone 16"
 ```
 
 ## Debugging (rules/debugging.md)
@@ -106,7 +102,7 @@ xcrun simctl shutdown all
 
 ## Rules
 
-1. **Prefer MCP tools over raw CLI** — XcodeBuildMCP and ios-simulator-mcp provide structured output
+1. **Use the project test command** — interactive tools can help localize a failure
 2. **Always clean up simulators** — shutdown after testing to free resources
 3. **Use accessibility identifiers** — not labels for element queries (labels change with localization)
 4. **Test on multiple sizes** — iPhone SE, iPhone 16, iPad
@@ -116,8 +112,8 @@ xcrun simctl shutdown all
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against Apple's Swift Testing and Xcode requirements
-documentation. Re-check by 2026-12-05 or before adopting a newer toolchain.
+Verified 2026-12-11 against Apple's Swift Testing and Xcode requirements
+documentation. Re-check by 2027-03-11 or before adopting a newer toolchain.
 
 - https://developer.apple.com/xcode/swift-testing/
 - https://developer.apple.com/xcode/system-requirements/

@@ -1,6 +1,7 @@
 # Documentation
 
-This is the canonical documentation set for coding-agent.
+The plugin packages 60 skills. Its delivery entry point routes to five engineering
+procedures and runs with zero bundled MCP servers.
 
 | Document | Owns |
 |---|---|

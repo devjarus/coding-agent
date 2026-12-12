@@ -25,10 +25,10 @@ Deep expertise in native iOS development with SwiftUI, following Apple Human Int
 
 ## State Management (rules/state-management.md)
 
-- `@State` must be `private` — view-owned value types only
+- Use private `@State` for view-owned values and view-owned `@Observable` instances
 - `@Binding` only where child needs to modify parent state
 - Never declare passed values as `@State` or `@StateObject`
-- `@StateObject` for view-owned reference types; `@ObservedObject` for injected
+- For `ObservableObject`, use `@StateObject` when view-owned and `@ObservedObject` when injected
 - iOS 17+: prefer `@State` with `@Observable` classes and `@Bindable` for bindings
 - `@Environment` for dependency injection (not global state)
 - `@SceneStorage` for lightweight state preservation across launches
@@ -121,8 +121,8 @@ Deep expertise in native iOS development with SwiftUI, following Apple Human Int
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against Apple's SwiftUI navigation, Observation, and Xcode
-requirements documentation. Re-check by 2026-12-05 or before adopting a newer
+Verified 2026-12-11 against Apple's SwiftUI navigation, Observation, and Xcode
+requirements documentation. Re-check by 2027-03-11 or before adopting a newer
 SDK/toolchain.
 
 - https://developer.apple.com/documentation/swiftui/migrating-to-new-navigation-types

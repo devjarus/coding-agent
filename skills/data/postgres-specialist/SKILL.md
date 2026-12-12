@@ -38,7 +38,7 @@ Relational schema design, migration engineering, query optimization, and indexin
 2. **Migrations must be reversible** -- destructive changes in separate staged migrations
 3. **Test with realistic data volumes** -- validate with `EXPLAIN ANALYZE` on representative data
 4. **DB-level constraints are mandatory** -- application validation is UX; DB constraint is truth
-5. **Use Context7 MCP for documentation lookup**
+5. **Check version-matched upstream documentation**
 6. **No raw SQL without justification** -- prefer ORM when possible, document why when not
 
 ## Skills

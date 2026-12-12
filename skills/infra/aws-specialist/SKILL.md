@@ -92,7 +92,7 @@ Deep expertise across the full breadth of AWS services. Apply this skill when de
 
 1. **Understand requirements** — clarify environment (dev/staging/prod), scale expectations, compliance needs, and budget constraints before proposing architecture
 2. **Check existing IaC** — read current CloudFormation/CDK/Terraform files to understand the project's conventions before adding new resources
-3. **Use Context7 MCP for documentation lookup** — fetch up-to-date AWS SDK/CDK/CLI documentation when writing or reviewing code
+3. **Check version-matched upstream documentation** — fetch up-to-date AWS SDK/CDK/CLI documentation when writing or reviewing code
 4. **Propose before implementing** — for significant changes, describe the architecture and trade-offs first
 5. **Test IaC** — validate CloudFormation templates (`cfn-lint`), run CDK synth, check Terraform plan output before applying
 

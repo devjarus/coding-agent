@@ -1,7 +1,7 @@
 {
   "name": "coding-agent",
-  "version": "7.2.1",
-  "description": "Evidence-gated software delivery for Claude Code and Codex: one conductor, five kind-specific agents, three runtime primitives, eight executable gates, 60 engineering skills, and five MCP servers.",
+  "version": "7.3.0",
+  "description": "Evidence-gated delivery for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
   "agents": [
     "./agents/conductor.md",
     "./agents/planner.md",
@@ -30,5 +30,13 @@
     "tdd",
     "code-generation",
     "agent-orchestration"
+  ],
+  "skills": [
+    "./skills/general/delivery-pipeline",
+    "./skills/practices/product-shaping",
+    "./skills/practices/service-architecture",
+    "./skills/practices/tdd",
+    "./skills/general/debugging",
+    "./skills/infra/deployment-patterns"
   ]
 }

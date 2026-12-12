@@ -17,7 +17,7 @@ as part of unrelated feature work.
 - Setting up API route handlers
 - Optimizing Next.js performance and SEO
 - Managing caching and revalidation strategies
-- Configuring `proxy.ts` on Next.js 16, or `middleware.ts` on older supported versions
+- Configuring `proxy.ts` on Next.js 16, or `middleware.ts` for Edge and older supported versions
 
 ## Core Expertise (rules/core-expertise.md)
 
@@ -77,7 +77,7 @@ Forgetting the `await` produces cryptic runtime errors like `Cannot read propert
 For Next.js 16, use the `proxy.ts` convention and `proxy` export. The old
 `middleware.ts` convention is deprecated, and related configuration such as
 `skipMiddlewareUrlNormalize` became `skipProxyUrlNormalize`. Preserve
-`middleware.ts` only for projects intentionally remaining on an older major.
+`middleware.ts` for Edge runtime on this major or for earlier supported versions.
 
 ### `dynamic(() => ..., { ssr: false })` cannot be called from server components
 
@@ -135,7 +135,7 @@ If you verify a specific compiled chunk (e.g., a code-split file `807.<hash>.js`
 
 1. **Server-first** -- default to Server Components; `'use client'` only when needed
 2. **Follow Next.js file conventions** -- exact naming required
-3. **Use Context7 MCP for documentation lookup**
+3. **Check version-matched upstream documentation**
 4. **NEXT_PUBLIC_ prefix rule** -- only expose safe values to the client
 5. **next/image for all images** -- never use raw `<img>` tags
 6. **Metadata on every page** -- export metadata or generateMetadata
@@ -143,8 +143,8 @@ If you verify a specific compiled chunk (e.g., a code-split file `807.<hash>.js`
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against the official Next.js 16.2 documentation.
-Re-check by 2026-12-05 or before recommending a newer major.
+Verified 2026-12-11 against the official Next.js 16 documentation.
+Re-check by 2027-03-11 or before recommending a newer major.
 
 - https://nextjs.org/docs/app/guides/upgrading/version-16
 - https://nextjs.org/docs/app/api-reference/file-conventions/proxy

@@ -25,12 +25,11 @@ fi
 # --- 2. refresh the commit gate where the runtime is in use ----------------
 # ledger.sh init installs it; re-installing here re-points the shim at this
 # plugin copy after an update. Projects that never opened a ledger are untouched.
+[ -d "$ca" ] || { printf '{}\n'; exit 0; }
+source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/gates/lib.sh"
 gate_note=""
-if [ -d "$ca" ]; then
-  source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/gates/lib.sh"
-  st="$(cd "$root" && ca_install_commit_gate)"
-  case "$st" in skipped:*) gate_note="commit gate not installed (${st#skipped: }) — run gates before every commit yourself" ;; esac
-fi
+st="$(cd "$root" && ca_install_commit_gate)"
+case "$st" in skipped:*) gate_note="commit gate not installed (${st#skipped: }) — run gates before every commit yourself" ;; esac
 
 # --- 3. conventions + resume state ------------------------------------------
 emit() { printf '%s' "$1" | python3 -c \

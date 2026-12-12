@@ -63,7 +63,7 @@ The `publish-ready` skill learned from how top OSS projects structure themselves
 
 ## MCP Servers
 
-The plugin integrates with several excellent MCP servers:
+These optional MCP integrations informed earlier releases and can be configured in the host:
 
 - **[Context7](https://github.com/upstash/context7)** — current library documentation
 - **[Exa](https://exa.ai)** — neural web search

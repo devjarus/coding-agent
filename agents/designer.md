@@ -35,27 +35,26 @@ skipped_or_assumed: [<assumptions proceeded on, checks not run, residual
 ## The design loop
 
 The feature dir is `.coding-agent/<slug>/` (the conductor names `<slug>` in the
-brief). The surface takes the **dir**, not the slug.
+brief). In each shell invocation, set `slug` to the feature slug from the brief.
 
 ### 1. Write the look-contract, then start the surface
 The surface renders `ledger.md` and `design.html` from the feature dir. Write
 your `design.html` look-contract into the
 feature dir first, then start:
 ```bash
-# write .coding-agent/<slug>/design.html first (the thing under review), then:
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh start .coding-agent/<slug>
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh" start ".coding-agent/${slug:?}"
 ```
 It prints `{"ok":true,"url":"http://127.0.0.1:PORT",...}`. If it returns
 `{"ok":false,...}`, return `gate_status: block` with that error — do not fake a
 verdict.
 
 ### 2. Render
-Navigate to the surface URL. Take a screenshot to confirm it loaded.
+Check that the surface URL serves the design. Use a read-only browser preview if available, or pass the URL to the conductor for the user to open.
 
 ### 3. Review + iterate
 - Read the brief's acceptance criteria and any prior comment thread the conductor
   passed.
-- If comments exist: address each one, edit `design.html`, reload, re-screenshot.
+- If comments exist: address each one, edit `design.html` and reload the preview.
 - **Don't paper over comments.** Each comment must be addressed or explicitly
   surfaced as an `open_question` (design constraint conflict, missing asset, etc.).
 
@@ -71,9 +70,8 @@ conductor asks the user and waits for them to approve.
 Once the user has approved, record the sha-bound check. `verify` exits 0 only
 when the verdict is `approved` and the artifacts are unchanged since sign-off:
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/lib/record.sh \
-  "bash ${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh verify .coding-agent/<slug>" \
-  design
+printf -v verify_cmd 'bash %q verify %q' "${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh" ".coding-agent/${slug:?}"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/record.sh" "$verify_cmd" design
 ```
 `designed?` does not trust this record on its own: it re-checks the verdict
 against `design.html` every time it runs, so a recorded `true` approves nothing.
@@ -84,7 +82,7 @@ exits non-zero (no approval yet, or the design changed after approval), return
 
 ### 6. Stop the surface
 ```bash
-bash ${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh stop .coding-agent/<slug>
+bash "${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh" stop ".coding-agent/${slug:?}"
 ```
 
 ---

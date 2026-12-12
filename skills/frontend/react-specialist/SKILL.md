@@ -63,8 +63,8 @@ APIs; preserve React 18 compatibility when the project has not upgraded.
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against the official React 19 documentation and changelog.
-Re-check by 2026-12-05 or before recommending a newer major.
+Verified 2026-12-11 against the official React 19 documentation and changelog.
+Re-check by 2027-03-11 or before recommending a newer major.
 
 - https://react.dev/reference/react
 - https://github.com/react/react/blob/main/CHANGELOG.md

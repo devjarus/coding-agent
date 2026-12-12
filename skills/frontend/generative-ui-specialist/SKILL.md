@@ -30,7 +30,7 @@ description: Building generative UI — LLM-driven dynamic interfaces via Vercel
 - **GEN-R05 (HIGH):** Use `stopWhen: stepCountIs(n)` to limit agent loops.
 - **GEN-R06 (MEDIUM):** Keep registry small (10-15 components).
 - **GEN-R07 (MEDIUM):** Design for mobile. Test at 375px.
-- **GEN-R08 (MEDIUM):** Use Context7 MCP for current AI SDK docs.
+- **GEN-R08 (MEDIUM):** Use the official AI SDK reference for the installed version.
 - **GEN-R09 (MEDIUM):** Use `needsApproval` instead of custom approval flows.
 
 ## Anti-Patterns

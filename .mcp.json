@@ -1,24 +1,3 @@
 {
-  "mcpServers": {
-    "context7": {
-      "command": "npx",
-      "args": ["-y", "@upstash/context7-mcp@latest"]
-    },
-    "playwright": {
-      "command": "npx",
-      "args": ["@playwright/mcp@latest", "--caps=vision,testing,tracing"]
-    },
-    "xcodebuild": {
-      "command": "npx",
-      "args": ["-y", "xcodebuildmcp@latest"]
-    },
-    "ios-simulator": {
-      "command": "npx",
-      "args": ["-y", "ios-simulator-mcp@latest"]
-    },
-    "exa": {
-      "command": "npx",
-      "args": ["-y", "exa-mcp-server@latest"]
-    }
-  }
+  "mcpServers": {}
 }

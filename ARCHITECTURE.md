@@ -43,9 +43,8 @@ Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
 └──────────┬───────────────────┬─────────────────────────┬─────────────────────────────────────┘
            │                   │                         │
            ▼                   ▼                         ▼
-     skills/**           scripts/design-*          MCP servers
-  scoped knowledge       review surface      Context7 · Exa · Playwright
-                                             XcodeBuild · iOS Simulator
+     skills/**           scripts/design-*       host capabilities
+  scoped knowledge       review surface      project CLI, GitHub, web
 ```
 
 The plugin contributes capabilities; the consumer repository remains the source
@@ -275,15 +274,18 @@ appending to the ledger after approval.
 
 ### 7.8 Skills and templates
 
-Skills are scoped craft and domain knowledge loaded by worker need. Templates
+The delivery entry point and five on-demand procedures cover framing, domain
+modeling, implementation, verification, and operations. The conductor routes by
+decision. Workers receive a skill path only when the brief needs it. All 60
+skills remain packaged, and the default MCP server map is empty. Templates
 define runtime artifacts and portable consumer documentation. Neither owns
 workflow state; the conductor, ledger, evidence recorder, and gates do.
 
 ### 7.9 Platform adapters
 
-- **Claude Code:** `.claude-plugin/plugin.json` registers agents and hooks;
+- **Claude Code:** `.claude-plugin/plugin.json` registers six roles, hooks, and the six core skill directories;
   `settings.json` selects the conductor.
-- **Codex:** `.codex-plugin/plugin.json` exposes the skill tree and MCP servers;
+- **Codex:** `.codex-plugin/plugin.json` exposes the full skill tree;
   `skills/general/delivery-pipeline/SKILL.md` maps role instructions onto Codex
   collaboration tools while keeping the main task as conductor.
 
@@ -319,7 +321,7 @@ coding-agent/
 ├── docs/concepts/          canonical design documentation
 ├── .claude-plugin/         Claude Code manifest
 ├── .codex-plugin/          Codex manifest
-└── .mcp.json               optional MCP integrations
+└── .mcp.json               empty map (zero bundled MCP servers)
 ```
 
 ## 10. Intentional constraints

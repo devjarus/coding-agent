@@ -67,8 +67,8 @@ browser APIs. In a client-only React application, do not invent an RSC boundary.
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against the official React 19 reference and upgrade guide.
-Re-check by 2026-12-05 or before recommending a newer major.
+Verified 2026-12-11 against the official React 19 reference and upgrade guide.
+Re-check by 2027-03-11 or before recommending a newer major.
 
 - https://react.dev/reference/react/forwardRef
 - https://react.dev/blog/2024/04/25/react-19-upgrade-guide

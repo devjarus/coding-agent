@@ -7,7 +7,7 @@ may generate their own AGENTS.md; do not copy plugin-runtime details into them.
 
 A Claude Code and Codex plugin: 6 registered agents, 60 skills, 8 executable
 gates, 12 artifact/documentation templates, 3 runtime libraries, 2 lifecycle
-hooks plus a git pre-commit gate, and 5 optional MCP servers. The runtime has one conductor, five bounded worker roles,
+hooks plus a git pre-commit gate, and zero bundled MCP servers. The runtime has one conductor, five bounded worker roles,
 and three primitives: ledger, evidence, and gate.
 
 Codex enters through the `delivery-pipeline` skill. Claude Code registers the six
@@ -20,7 +20,7 @@ coding-agent/
 ├── .agents/plugins/marketplace.json # repo-local Codex marketplace
 ├── .claude-plugin/plugin.json       # Claude Code manifest
 ├── .codex-plugin/plugin.json        # Codex local-plugin manifest
-├── .mcp.json                        # 5 optional MCP servers
+├── .mcp.json                        # empty server map; host integrations are optional
 ├── agents/                          # conductor + 5 worker prompts
 │   ├── conductor.md    planner.md       developer.md
 │   └── diagnostician.md designer.md     deployer.md
@@ -30,7 +30,7 @@ coding-agent/
 │   └── lib.sh
 ├── lib/                             # ca.sh (the loop) + ledger.sh + record.sh
 ├── hooks/                           # evidence wall, session resume, pre-commit gate
-├── skills/                          # 60 scoped engineering skills
+├── skills/                          # 60 skills, including the entry point + 5 core procedures
 │   ├── frontend/ backend/ data/ mobile/ infra/
 │   └── general/ practices/
 ├── templates/                       # 12 runtime + portable-doc templates
@@ -120,8 +120,7 @@ applicable.
 - Put critical rules first and use tables/lists for routing.
 - Reference `${CLAUDE_PLUGIN_ROOT}/principles.md`, gates, and libraries instead
   of duplicating their contracts.
-- Frontmatter fields: `name`, `description`, `model`, `effort`, `tools`, and
-  optional `skills`.
+- Frontmatter fields: `name`, `description`, `model`, `effort`, and `tools`. Pass skill paths in the brief.
 - Worker returns must preserve: `did`, `changed_paths`, `evidence_ids`,
   `gate_status`, `open_questions`, and `skipped_or_assumed`.
 - Worker prompts must not gain ledger/product write authority or nested
@@ -159,8 +158,8 @@ description: <when this knowledge should be used; under 250 characters>
 ```
 
 Keep SKILL.md under 500 lines and move details into `rules/`. Reference bundled
-resources relative to `${CLAUDE_SKILL_DIR}`. Add domain-specific skills to the
-conductor routing table or relevant worker preload list. The validator pins the
+resources relative to `${CLAUDE_SKILL_DIR}`. Keep the default routing table focused on the five SDLC procedures.
+Specialist references are selected for explicit work. The validator pins the
 skill count; when you add a skill, bump it there and sync the docs (checklist
 step 4).
 
@@ -254,8 +253,7 @@ run and record why in `RESULTS.md`.
 
 ## Known operational requirements
 
-- Exa requires `EXA_API_KEY` in the shell; plugin config cannot resolve a user
-  config placeholder reliably.
+- Host integrations are optional. Keep project-specific credentials in the host.
 - Agent, skill, gate, and hook changes are picked up on the next session/task.
 - `.coding-agent/` is runtime state and must remain gitignored.
 - There is no build step; validation and evals are the release gates.

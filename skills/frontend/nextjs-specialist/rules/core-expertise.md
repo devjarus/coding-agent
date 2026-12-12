@@ -51,7 +51,7 @@
 - Use `usePathname()` and `useSearchParams()` for reading current URL
 - Use `redirect()` from `next/navigation` for server-side redirects
 - On Next.js 16, define request interception in `proxy.ts`; use
-  `middleware.ts` only for older supported versions.
+  `middleware.ts` for the Edge runtime or older supported versions.
 
 ## API Route Handlers
 - Create `route.ts` files in `app/` for API endpoints
@@ -90,5 +90,5 @@ app/
   api/
     users/
       route.ts        # API route handler
-proxy.ts              # Next.js 16 request interception (middleware.ts on older majors)
+proxy.ts              # Next.js 16 request interception (middleware.ts for Edge or older majors)
 ```

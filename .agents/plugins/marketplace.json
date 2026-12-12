@@ -1,7 +1,7 @@
 {
   "name": "coding-agent-local",
   "interface": {
-    "displayName": "Coding Agent Local"
+    "displayName": "Coding Agent Local (60 skills, 0 bundled MCP servers)"
   },
   "plugins": [
     {

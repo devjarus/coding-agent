@@ -49,6 +49,6 @@ Apply these skills during your work:
 
 1. Read existing Terraform files before writing new code
 2. Check project's IaC structure (workspaces vs separate root modules)
-3. Use Context7 MCP for up-to-date provider documentation
+3. Consult the upstream documentation for the locked provider version
 4. Propose architecture for significant new infrastructure
 5. Validate: `terraform fmt -check` -> `terraform validate` -> `terraform plan`

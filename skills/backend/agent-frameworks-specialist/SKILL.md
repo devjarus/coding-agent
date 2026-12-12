@@ -41,7 +41,7 @@ For detailed code examples, read from `rules/`:
 - **AF-R03 (CRITICAL):** No secrets in code. Use environment variables.
 - **AF-R04 (HIGH):** Add observability from day one.
 - **AF-R05 (HIGH):** Start single-agent. Add multi-agent only when needed.
-- **AF-R06 (HIGH):** Use Context7 MCP for current SDK docs.
+- **AF-R06 (HIGH):** Use the upstream SDK reference for the installed version.
 - **AF-R07 (HIGH):** Use tool search when tool count exceeds ~20.
 - **AF-R08 (MEDIUM):** Test with `temperature: 0` for reproducibility.
 - **AF-R09 (MEDIUM):** Set token/cost budgets to prevent runaway loops.

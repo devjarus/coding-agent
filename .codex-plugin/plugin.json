@@ -1,7 +1,7 @@
 {
   "name": "coding-agent",
-  "version": "7.2.1+codex.20261202020300",
-  "description": "Evidence-gated multi-agent software delivery for Codex, with architecture dialogue, two-level technical docs, 60 engineering skills, and five MCP servers.",
+  "version": "7.3.0+codex.20261212004200",
+  "description": "Evidence-gated delivery for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
   "author": {
     "name": "Suraj",
     "email": "devjarus91@gmail.com",
@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "Coding Agent",
     "shortDescription": "Multi-agent, evidence-gated delivery for Codex.",
-    "longDescription": "Run coding-agent's canonical workflow in Codex: the main task conducts planner, developer, diagnostician, designer, and deployer subagents through architecture dialogue and evidence-bound gates. Includes 60 skills and five MCP servers.",
+    "longDescription": "Start with delivery-pipeline. The conductor selects planning, domain modeling, implementation, verification, or operations guidance as needed. Includes all 60 packaged skills and uses the project’s own tools.",
     "developerName": "Suraj",
     "category": "Developer Tools",
     "capabilities": [

@@ -75,7 +75,7 @@ The final image stage should contain only what is needed to run the application.
 
 1. **Read existing Dockerfiles and compose files** before making changes — understand the current structure, base images, and any project-specific conventions
 2. **Identify the application stack** (language, framework, runtime) to select the most appropriate base image
-3. **Use Context7 MCP for documentation lookup** — fetch up-to-date Docker, BuildKit, and Compose documentation when writing configurations
+3. **Check version-matched upstream documentation** — fetch up-to-date Docker, BuildKit, and Compose documentation when writing configurations
 4. **Validate locally** by running `docker build` and `docker run` commands to verify the image builds and starts correctly
 5. **Check image size** with `docker images` after building; aim for the smallest possible final image for the use case
 

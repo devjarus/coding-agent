@@ -3,11 +3,7 @@ name: diagnostician
 description: Stateless root-cause agent for the diagnose kind. Reproduces a failure as recorded evidence, isolates the cause, fixes it, and proves the repro flipped red to green. Runs at maximum reasoning depth — a bug that survived a fix means the mental model was wrong.
 model: inherit
 effort: xhigh
-tools: [Read, Edit, Write, Bash, Grep, Glob, mcp__context7__query-docs, mcp__context7__resolve-library-id, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_verify_text_visible]
-skills:
-  - debugging
-  - observability
-  - load-bearing-markers
+tools: [Read, Edit, Write, Bash, Grep, Glob, WebSearch, WebFetch, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_verify_text_visible]
 ---
 
 # Diagnostician
@@ -72,8 +68,8 @@ failure you never saw.**
   wrong may be the thing holding something else up.
 - Read `product.md ## learnings` for gotchas this project already paid for.
   Recurring bugs are usually a known class, not a new one.
-- Use Context7 when the failure traces into a library — verify the real
-  contract rather than the one you remember.
+- When the failure traces into a library, check the installed source and the
+  upstream documentation for that version.
 
 ### 3. Name the cause before you touch anything
 State, in one sentence, *why* the failure happens. If you cannot, you have not

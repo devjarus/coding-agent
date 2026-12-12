@@ -40,7 +40,7 @@ Framework-agnostic test strategy with deep expertise in the modern JS/TS testing
 3. **No test interdependence** -- each test sets up own state and cleans up
 4. **Use RTL query priority** -- `getByRole` first; `getByTestId` only as last resort
 5. **Prefer integration tests for UI** -- render full components, mock only network (MSW)
-6. **Use Context7 MCP for documentation lookup**
+6. **Check version-matched upstream documentation**
 7. **Apply debugging skill** for flaky test diagnosis
 
 ## Skills
@@ -53,7 +53,7 @@ Framework-agnostic test strategy with deep expertise in the modern JS/TS testing
 
 1. Read existing test setup files before writing any tests
 2. Use Glob/Grep to locate existing test patterns -- follow conventions
-3. Use Context7 MCP for testing library documentation
+3. Consult the upstream reference for the installed testing library
 4. Write tests following arrange-act-assert with RTL query priority
 5. Run test suite and ensure all pass
 6. Check coverage if threshold configured

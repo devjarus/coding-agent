@@ -1,11 +1,11 @@
 ---
 name: e2e-testing
-description: End-to-end testing and visual validation using Playwright MCP. Use when verifying frontend UI, testing user flows, inspecting network/console, capturing screenshots, or validating application behavior in the browser.
+description: Verify live browser flows with the project test runner. Use for UI assertions, network and console inspection, screenshots, and optional interactive failure diagnosis.
 ---
 
 # End-to-End Testing
 
-All browser verification runs through **Playwright MCP** (configured with `--caps=vision,testing,tracing`). It drives flows off the accessibility tree, asserts state, records traces, and inspects network + console — token-efficiently and cross-browser.
+Run the project's declared browser test command against the live user flow. Exercise the changed action, assert the visible outcome and capture the project's trace or screenshot. If a host provides Playwright MCP, the interactive tools below can help inspect a failure. Record the frozen test command as proof.
 
 > **No Lighthouse / heap profiling via MCP.** Deep performance profiling, Lighthouse scores, and memory snapshots are not available through an MCP server in this plugin. When a perf budget needs Lighthouse, run it as a committed script (e.g. `lighthouse` CLI / `@lhci/cli` in the project's test suite) and record the numbers as evidence — codified > ad-hoc.
 

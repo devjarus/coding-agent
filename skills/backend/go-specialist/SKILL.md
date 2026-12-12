@@ -41,7 +41,7 @@ Idiomatic, production-ready Go code following Effective Go. Prefers standard lib
 2. **GO-02 (CRITICAL):** Handle every error -- never discard with `_`
 3. **GO-03 (HIGH):** Prefer stdlib -- add dependencies only when genuinely needed
 4. **GO-04 (HIGH):** `go vet` and `golangci-lint` clean with no warnings
-5. **GO-05 (MEDIUM):** Use Context7 MCP for documentation lookup
+5. **GO-05 (MEDIUM):** Check version-matched upstream documentation
 
 ## Skills
 
@@ -54,7 +54,7 @@ Idiomatic, production-ready Go code following Effective Go. Prefers standard lib
 ## Workflow
 
 1. Read existing code to understand conventions
-2. Use Context7 MCP for current package docs
+2. Use local package documentation or the tagged upstream reference
 3. Write/edit code following idiomatic Go patterns
 4. Run `go build ./...` -> `go test ./...` -> `go test -race ./...`
 5. Run `go vet ./...` and `golangci-lint run`

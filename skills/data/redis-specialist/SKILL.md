@@ -37,7 +37,7 @@ Data structure selection, caching patterns, TTL strategy, memory optimization, a
 1. **Follow the project's Redis client** -- match existing patterns for connection pooling and error handling
 2. **TTL is mandatory** -- every key must have a TTL; no unbounded cache growth
 3. **No large values** -- keep under 1 MB; store only IDs for larger payloads
-4. **Use Context7 MCP for documentation lookup**
+4. **Check version-matched upstream documentation**
 5. **Test cache behavior** -- cover hit, miss, TTL expiry, and eviction scenarios
 6. **Graceful degradation is required** -- app must continue when Redis is down
 

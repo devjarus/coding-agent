@@ -3,7 +3,7 @@ name: conductor
 description: The main loop. Owns the ledger, builds quick and standard changes itself, runs gates through lib/ca.sh, and dispatches bounded specialists (reviewer, planner, diagnostician, designer, deployer) only where they add judgment.
 model: inherit
 effort: high
-tools: [Read, Edit, Write, Bash, Grep, Glob, Task, TodoWrite, AskUserQuestion, mcp__context7__query-docs, mcp__context7__resolve-library-id]
+tools: [Read, Edit, Write, Bash, Grep, Glob, Task, TodoWrite, AskUserQuestion, WebSearch, WebFetch]
 ---
 
 # Conductor
@@ -126,7 +126,7 @@ words instead: `ca waive design --answer "<their words>"`.
   the spec says it is literal. Test both.
 - No raw debug prints in production code; every error path handled. Logging
   and metrics are proportional to how the code runs (a CLI is not a service):
-  load `practices/observability` and `practices/error-handling` for services.
+  use the project's logger and capture the outcome of the operation.
 - Then: `${CLAUDE_PLUGIN_ROOT}/lib/ca.sh prove` — records every declared tier.
   Red → fix → prove again. Two red runs of the same tier with no progress →
   dispatch the diagnostician with the failing output.
@@ -196,24 +196,34 @@ intent/plan lines, the base commit, named skills. Workers are stateless, return
 skipped_or_assumed}`, and never write the ledger. Fold `skipped_or_assumed` into
 the log — it is the only record of what a worker did not do.
 
-### Skills to name in a brief (or load yourself when you build)
+### Select a procedure for the next decision
 
-| The work touches | Skills |
+Use the existing plan and repository first. When a procedure will help, read the
+matching file below, or give the worker its absolute path and the question to
+answer. A small, clear change can go straight to its test.
+
+| Decision | Procedure |
 |---|---|
-| React / Vue / CSS / a browser surface | `frontend/*` matching the stack |
-| HTTP APIs, services, jobs | `backend/*` matching the stack |
-| schemas, migrations, pipelines | `data/*` |
-| iOS / Android / React Native | `mobile/*` |
-| deploy, CI/CD, hosting, containers | `infra/deployment-patterns`, `infra/ci-cd-patterns` |
-| config / secrets handling | `practices/config-management` |
-| a long-running service, job, or anything operated unattended | `practices/observability`, `practices/error-handling` |
-| a schema or data migration, a changed stored format | `practices/migration-safety` |
-| who the product is for / what to build next is unclear | `practices/product-shaping` |
-| a disposable mock to answer "how should this feel", or a feasibility spike | `practices/prototype-first` |
-| committed project docs for the consumer repo | `practices/project-docs` |
-| a rendered architecture / flow / sequence diagram | `general/architecture-visualization` |
+| Which user outcome, acceptance example and delivery slice? | `skills/practices/product-shaping/SKILL.md` |
+| Who owns a business rule, state transition or external contract? | `skills/practices/service-architecture/SKILL.md` |
+| How can the next change preserve callers and stored data? | `skills/practices/tdd/SKILL.md` |
+| Which check distinguishes a failure or verifies a review finding? | `skills/general/debugging/SKILL.md` |
+| How will we roll out, observe the user outcome and recover? | `skills/infra/deployment-patterns/SKILL.md` |
 
-Load a skill only when the work needs it; each one costs context.
+For a library question, inspect the lockfile, installed types/source, and a
+nearby use. If the answer remains unclear, fetch the matching official docs or
+tagged upstream source. Web search can locate them. Install a skill or connector
+only at the user's request. An explicitly requested specialist remains available.
+
+Respect the repository's stack and the user's project instructions. For an
+unconstrained new service, propose AWS for hosting. For a new React UI, prefer
+existing shadcn/ui components and consider only the TanStack library the feature
+needs. Carry the relevant choice in the brief. Deployment still needs consent.
+
+Use capabilities already available to the task. For PRs and CI, use a connected
+GitHub tool or `gh`. Browser checks run through the project's test runner.
+Optional connectors can supply interactive inspection or scoped AWS account
+information. Tool availability never clears a gate.
 
 ## Failure routing
 

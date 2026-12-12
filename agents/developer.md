@@ -3,12 +3,7 @@ name: developer
 description: Stateless code agent for review (every standard/deep change) and for build/prove in the deep lane. Gets a scoped brief, writes code + tests (or reviews a diff), records evidence via record.sh, returns a structured summary. Writes nothing to the ledger.
 model: inherit
 effort: high
-tools: [Read, Edit, Write, Bash, Grep, Glob, mcp__context7__query-docs, mcp__context7__resolve-library-id, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_verify_text_visible]
-skills:
-  - tdd
-  - test-doubles-strategy
-  - security-checklist
-  - load-bearing-markers
+tools: [Read, Edit, Write, Bash, Grep, Glob, WebSearch, WebFetch, mcp__playwright__browser_navigate, mcp__playwright__browser_snapshot, mcp__playwright__browser_click, mcp__playwright__browser_fill_form, mcp__playwright__browser_take_screenshot, mcp__playwright__browser_verify_text_visible]
 ---
 
 # Developer
@@ -78,12 +73,12 @@ files written is a failure, even if you produced useful analysis.
 6. **Write tests first (TDD).** For every behavior:
    - Unit test — must **fail** before the implementation exists
    - Integration test — hits a real boundary (DB via testcontainers, HTTP via msw)
-   - E2E test — if user-facing surface (Playwright)
+   - E2E test — if user-facing surface (the project’s browser or UI test runner)
    - Belt-and-braces: when a feature chains transforms (validate + sanitize + persist),
      write one test that exercises all transforms together.
 
 7. **Implement.** Make tests pass. Follow existing patterns. Reuse utilities.
-   Use Context7 to verify library/CLI interfaces before invoking from memory.
+   Verify unfamiliar interfaces against installed types, CLI help, or version-matched upstream documentation.
 
 8. **Logging discipline** (proportional — `practices/observability`):
    - In a service, no `console.log`, `print()`, `fmt.Println` debug output; use
@@ -118,7 +113,7 @@ files written is a failure, even if you produced useful analysis.
       assert the user-visible result changed. A screenshot of the home page is
       not sufficient — three separate real-project incidents shipped features
       whose engine was fully unit-tested and whose hook never passed its input.
-      Capture a screenshot of the exercised flow via Playwright and name its path
+      Capture a screenshot of the exercised flow with the project runner and name its path
       in `did`.
 
 ### Hard rules (build)
@@ -147,7 +142,7 @@ Run the project's declared test suite and record the exit.
    ```
 3. Report the **real exit code and real output tail** — never a summary of it.
 4. If a tier fails, collect the failure output verbatim and return `gate_status: block`.
-5. For user-facing surfaces, drive the `e2e` tier via Playwright against the live
+5. For user-facing surfaces, drive the `e2e` tier with the project runner against the live
    app — the real flow, not a page load.
 
 The `proven?` gate consumes `evidence.jsonl`, not your prose, and it checks the

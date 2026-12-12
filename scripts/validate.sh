@@ -80,14 +80,14 @@ agent_count="$(find "$PLUGIN_ROOT/agents" -maxdepth 1 -name '*.md' | wc -l | tr 
 skill_count="$(find "$PLUGIN_ROOT/skills" -name SKILL.md | wc -l | tr -d ' ')"
 gate_count="$(find "$PLUGIN_ROOT/gates" -maxdepth 1 -name '*.sh' ! -name lib.sh | wc -l | tr -d ' ')"
 template_count="$(find "$PLUGIN_ROOT/templates" -maxdepth 1 -type f | wc -l | tr -d ' ')"
-mcp_count="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["mcpServers"]))' "$PLUGIN_ROOT/.mcp.json" 2>/dev/null || echo 0)"
+mcp_count="$(jq -er '.mcpServers | objects | length' "$PLUGIN_ROOT/.mcp.json" 2>/dev/null || echo invalid)"
 printf '  inventory: %s agents · %s skills · %s gates · %s templates · %s MCP servers\n' \
   "$agent_count" "$skill_count" "$gate_count" "$template_count" "$mcp_count"
 [ "$agent_count" -eq 6 ] || error "expected 6 agents, found $agent_count"
 [ "$skill_count" -eq 60 ] || error "expected 60 skills, found $skill_count"
 [ "$gate_count" -eq 8 ] || error "expected 8 gates, found $gate_count"
 [ "$template_count" -eq 12 ] || error "expected 12 templates, found $template_count"
-[ "$mcp_count" -eq 5 ] || error "expected 5 MCP servers, found $mcp_count"
+[ "$mcp_count" = 0 ] || error "expected an empty MCP server map, found $mcp_count"
 
 echo "▸ agent prompts"
 agent_ok=1
@@ -186,13 +186,31 @@ for anchor in operating frame architect build prove diagnose review design ship;
 done
 [ "$principle_ok" -eq 1 ] && pass "principle tier exists for every dispatch kind"
 
-agent_skill_ok=1
-while IFS= read -r name; do
-  [ -z "$name" ] && continue
-  find "$PLUGIN_ROOT/skills" -name SKILL.md -exec grep -qE "^name:[[:space:]]*$name$" {} \; -print | grep -q . \
-    || { error "agent preloads missing skill '$name'"; agent_skill_ok=0; }
-done < <(awk '/^skills:/{s=1;next} s&&/^  - /{sub(/^  - /,"");print;next} s{exit}' "$PLUGIN_ROOT"/agents/*.md)
-[ "$agent_skill_ok" -eq 1 ] && pass "preloaded agent skills exist"
+if grep -q '^skills:' "$PLUGIN_ROOT"/agents/*.md; then
+  error "agent prompts must load skills by task instead of preloading them"
+else
+  pass "worker prompts have no blanket skill preloads"
+fi
+
+python3 - "$PLUGIN_ROOT" <<'PYTHON' || error "delivery skill routing or packaging is incomplete"
+import json
+from pathlib import Path
+import sys
+
+root = Path(sys.argv[1])
+entry = "./skills/general/delivery-pipeline"
+claude = json.loads((root / ".claude-plugin/plugin.json").read_text())
+codex = json.loads((root / ".codex-plugin/plugin.json").read_text())
+routes = set(claude["skills"])
+assert len(routes) == len(claude["skills"]) == 6 and entry in routes
+assert codex["skills"] == "./skills/" and codex["mcpServers"] == "./.mcp.json"
+conductor = (root / "agents/conductor.md").read_text()
+for route in routes:
+    skill = root / route / "SKILL.md"
+    assert skill.is_file(), skill
+    if route != entry:
+        assert str(skill.relative_to(root)) in conductor, route
+PYTHON
 
 echo "▸ documentation + retired terminology"
 docs_ok=1

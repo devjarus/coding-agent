@@ -92,7 +92,7 @@ example's minimum into an unrelated lockfile.
 
 ## shadcn/ui uses OKLCH
 
-Current shadcn/ui (v2+) uses OKLCH color space for theme variables, not HSL. Any older guidance saying "shadcn uses HSL vars" is out of date. Example from the current Slate preset:
+New shadcn/ui themes for Tailwind v4 use OKLCH. Existing projects may use HSL tokens. Preserve their format unless the project is migrating its theme. Example from a Slate preset:
 
 ```css
 :root {
@@ -106,8 +106,8 @@ OKLCH is perceptually uniform — equal numeric changes produce equal perceptual
 
 ## Version-sensitive guidance
 
-Verified 2026-09-06 against the official Tailwind CSS v4 upgrade/directive
-documentation and shadcn/ui's Tailwind v4 guide. Re-check by 2026-12-05 or
+Verified 2026-12-11 against the official Tailwind CSS v4 upgrade/directive
+documentation and shadcn/ui's Tailwind v4 guide. Re-check by 2027-03-11 or
 before recommending a newer major.
 
 - https://tailwindcss.com/docs/upgrade-guide

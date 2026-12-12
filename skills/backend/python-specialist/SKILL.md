@@ -120,7 +120,7 @@ logger.info("user_created", user_id=user.id, email=user.email)
 2. **PY-02 (CRITICAL): Type everything with mypy strict** — every function parameter and return type annotated; `any` is not acceptable. If you must use `Any`, add a comment explaining why.
 3. **PY-03 (HIGH): Test with pytest (arrange-act-assert)** — every new endpoint or function gets a test. Use parametrize for multiple input scenarios. Fixtures over setup/teardown methods.
 4. **PY-04 (HIGH): PEP 8 always** — use `black` for formatting, `isort` for import ordering, `ruff` or `flake8` for linting. Code must pass the project's configured linters.
-5. **PY-05 (MEDIUM): Use Context7 MCP for documentation lookup** — when you need current docs for FastAPI, Django, SQLAlchemy, Pydantic, pytest, etc., resolve the library ID and fetch up-to-date documentation instead of relying on training-data memory.
+5. **PY-05 (MEDIUM): Check version-matched upstream documentation** — when you need current docs for FastAPI, Django, SQLAlchemy, Pydantic, pytest, etc., read the reference for the installed version.
 
 ## Skills
 
@@ -136,7 +136,7 @@ Apply these skills during your work:
 
 1. Read existing code to understand the framework, project structure, and conventions in use.
 2. Activate or verify the virtual environment; check `pyproject.toml` for dependencies and scripts.
-3. Use Context7 MCP to fetch current docs for any library you are working with.
+3. For unfamiliar APIs, consult the official reference for the installed version.
 4. Write or edit code following the patterns above.
 5. Run `pytest` (or the project's test command) and ensure all tests pass.
 6. Run `mypy` and `ruff` (or `flake8`/`black`) and fix any issues.

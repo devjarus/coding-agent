@@ -7,7 +7,7 @@ intent, resolve consequential architecture with the user, build, prove, review,
 ship, and observe. Claims advance only when executable gates can find current
 evidence.
 
-[![Version](https://img.shields.io/badge/version-7.2.1-blue)]()
+[![Version](https://img.shields.io/badge/version-7.3.0-blue)]()
 [![Agents](https://img.shields.io/badge/agents-6-green)]()
 [![Skills](https://img.shields.io/badge/skills-60-green)]()
 [![Gates](https://img.shields.io/badge/gates-8-green)]()
@@ -40,9 +40,10 @@ evidence.
   commit that lands past an unmet gate, whatever the commit message says.
 - **Human authority at one-way doors.** Intent, irreversible architecture,
   visual approval, destructive actions, deployment, and push stay with you.
-- **Engineering depth on demand.** 60 scoped skills cover frontend, backend,
-  data, mobile, infrastructure, testing, security, documentation, research, and
-  architecture diagrams.
+- **Five engineering procedures on demand.** Frame and plan, model the domain,
+  build safely, verify and diagnose, and release and operate. The conductor
+  reads a procedure when a decision calls for it. All 60 packaged skill files
+  remain accessible for explicit specialist work.
 - **Portable technical documentation.** Consumer projects get high-level
   topology and dataflow plus focused component contracts for substantial
   boundaries; the documents remain useful without this plugin.
@@ -180,9 +181,24 @@ claude --plugin-dir ~/.claude/plugins/coding-agent
 The manifest registers `conductor`, `planner`, `developer`, `diagnostician`,
 `designer`, and `deployer`, with the conductor selected by `settings.json`.
 
-Optional MCP integrations are configured in `.mcp.json`: Context7, Exa,
-Playwright, XcodeBuildMCP, and iOS Simulator MCP. Set `EXA_API_KEY` in your shell
-when using Exa.
+### Stack and tool preferences
+
+The plugin starts with zero MCP servers. Use the project's test runner for
+browser checks and an existing GitHub connection or `gh` for PRs and CI. Enable
+interactive browser tooling or scoped AWS access in your host when the work
+needs it. Upgrading from 7.2.x? Configure any previously bundled servers you
+still use in the host. The human design review continues to run locally.
+
+Put standing choices in the consumer project's `AGENTS.md`. For example:
+
+> For new hosted services, prefer AWS. For a new React UI, reuse shadcn/ui
+> components and add TanStack libraries only for the features that need them.
+> Follow the existing stack on established projects.
+
+The conductor checks installed versions, local patterns, and tagged upstream
+docs for framework questions. To load a specialist, name it in the request.
+Codex exposes the full catalog. Claude registers the delivery entry point and
+five procedures and can read the other packaged skills by path.
 
 ## Example
 

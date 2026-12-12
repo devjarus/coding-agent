@@ -118,7 +118,7 @@ type ClickEvent = EventName<'click'>; // 'onClick'
 3. **TS-03 (HIGH): No unchecked `as` casts.** Only use type assertions when you have a runtime check immediately before that guarantees the shape. Add a comment explaining why the cast is safe.
 4. **TS-04 (MEDIUM): Prefer type inference where obvious.** Do not annotate local variables when TypeScript can infer the type correctly. Explicit types on local variables add noise without safety.
 5. **TS-05 (HIGH): Explicit return types on public functions.** Functions exported from a module must have explicit return type annotations. This is the contract for consumers.
-6. **TS-06 (MEDIUM): Use Context7 MCP for documentation lookup** — when you need current TypeScript release notes, utility type behavior, or compiler option semantics, resolve the library ID and fetch up-to-date documentation.
+6. **TS-06 (MEDIUM): Check version-matched upstream documentation** — when you need current TypeScript release notes, utility type behavior, or compiler option semantics, read the reference for the installed version.
 
 ## Skills
 
@@ -130,7 +130,7 @@ Apply these skills during your work:
 
 1. Read `tsconfig.json` and any existing shared type files before touching code.
 2. Use Glob and Grep to locate the types relevant to your task — understand the existing shape before changing it.
-3. Use Context7 MCP to fetch current TypeScript docs for any feature you are working with.
+3. Check unfamiliar compiler behavior against the installed TypeScript version.
 4. Make targeted changes — prefer narrow edits over rewriting large type files.
 5. Run `tsc --noEmit` (or the project's type-check command) and ensure zero errors.
 6. Run the linter (`npm run lint`) and fix any type-related lint violations.

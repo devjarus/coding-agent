@@ -5,6 +5,24 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.0] — 2026-12-11 — On-demand SDLC procedures
+
+### Changed
+- The delivery workflow routes five existing skills by task and starts workers
+  without preloaded skill bodies. All 60 skill paths remain packaged.
+- Framework lookup uses installed versions and upstream references. New-project
+  guidance prefers AWS and considers shadcn/ui and TanStack for React work.
+- MCP integrations are host-configured. The project runner supplies browser
+  evidence. The external skill helper installs one named skill in the project.
+
+### Fixed
+- Claude registers the nested core skill directories explicitly, and its
+  lifecycle commands support installation paths containing spaces.
+- Session startup in a fresh repository returns a clean response after the
+  gitignore preflight.
+- Rechecked seven framework guides, including Edge middleware, existing
+  shadcn/ui theme tokens and SwiftUI observable state ownership.
+
 ## [7.2.1] — 2026-12-01 — Pre-commit gate supports paths with spaces
 
 ### Fixed

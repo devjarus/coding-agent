@@ -92,7 +92,7 @@ process.on('SIGTERM', async () => {
 2. **NODE-02 (CRITICAL): Type everything** — `no-explicit-any` ESLint rule should pass. If you need to cast, add a comment explaining why.
 3. **NODE-03 (HIGH): Test at the right level** — integration tests for API routes, unit tests for business logic. Mock only external I/O (DB, HTTP calls).
 4. **NODE-04 (HIGH): Secure by default** — validate all inputs, sanitize outputs, set security headers (`helmet`), rate-limit sensitive endpoints, never log secrets.
-5. **NODE-05 (MEDIUM): Use Context7 MCP for documentation lookup** — when you need current docs for a library (Express, Fastify, Hono, zod, etc.), resolve the library ID and fetch up-to-date documentation rather than relying on training-data memory.
+5. **NODE-05 (MEDIUM): Check version-matched upstream documentation** — when you need current docs for a library (Express, Fastify, Hono, zod, etc.), read the reference for the installed version.
 
 ## Skills
 
@@ -107,7 +107,7 @@ Apply these skills during your work:
 ## Workflow
 
 1. Read existing code to understand the framework, patterns, and conventions in use.
-2. Use Context7 MCP to fetch current docs for any library you are working with.
+2. For unfamiliar APIs, consult the official reference for the installed version.
 3. Write or edit code following the patterns above.
 4. Run `npm test` (or the project's test command) and ensure tests pass.
 5. Run the linter (`npm run lint`) and fix any issues.
