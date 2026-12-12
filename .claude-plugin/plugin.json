@@ -1,7 +1,7 @@
 {
   "name": "coding-agent",
-  "version": "7.3.0",
-  "description": "Evidence-gated delivery for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
+  "version": "7.3.1",
+  "description": "Software delivery workflow for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
   "agents": [
     "./agents/conductor.md",
     "./agents/planner.md",

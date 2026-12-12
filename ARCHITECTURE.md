@@ -1,9 +1,9 @@
 # Architecture
 
-coding-agent is a Markdown-and-shell plugin for Claude Code and Codex. It has no
-application server and no build step. The product is a control system made of
-role prompts, durable project state, executable evidence gates, reusable skills,
-and optional tool integrations.
+Coding Agent implements an evidence-gated delivery pipeline for Claude Code
+and Codex. Role prompts coordinate the work, the ledger preserves decisions,
+and executable gates check the evidence before a change advances. The runtime
+runs directly from the checkout without a build step or an application server.
 
 This document owns both architecture altitudes:
 
