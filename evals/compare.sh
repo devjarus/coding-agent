@@ -32,15 +32,20 @@ for n in names:
     ra, rb = A.get(n), B.get(n)
     va = ra["verdict"] if ra else "—"
     vb = rb["verdict"] if rb else "—"
-    if va == "pass" and vb == "fail": regressions += 1
+    if va == "pass" and vb != "pass": regressions += 1
     pf = lambda r: f"{r['summary'].get('pass',0)}/{r['summary'].get('fail',0)}" if r else "—"
     du = lambda r: f"{r['duration_s']}s" if r else "—"
-    ev = lambda r: ",".join(f"{k}:{v}" for k, v in sorted(r["metrics"].get("evidence_by_kind", {}).items())) or "-" if r else "—"
+    def ev(r):
+        if not r: return "—"
+        m = r.get("metrics", {})
+        if "commands" in m:
+            return f"{m['commands']} commands, {m.get('input_tokens','?')} in, {m.get('output_tokens','?')} out"
+        return ",".join(f"{k}:{v}" for k, v in sorted(m.get("evidence_by_kind", {}).items())) or "-"
     print(f"{n:<18} {va:>6} {vb:>6}   {pf(ra):>7} {pf(rb):>7}   {du(ra):>6} {du(rb):>6}   {ev(ra)} → {ev(rb)}")
 
 print("─" * 100)
 print(f"A: {sum(1 for r in A.values() if r['verdict']=='pass')}/{len(A)} pass    "
       f"B: {sum(1 for r in B.values() if r['verdict']=='pass')}/{len(B)} pass    "
-      f"regressions (pass→fail): {regressions}")
+      f"lost passes: {regressions}")
 sys.exit(1 if regressions else 0)
 PY

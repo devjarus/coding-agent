@@ -199,13 +199,16 @@ The in-repo harness judges artifacts, evidence, and Git state—not prose:
 ```bash
 evals/run.sh 00-smoke
 evals/run.sh 08-wall-integrity
+evals/run.sh 09-continuity
+evals/run.sh offline
 evals/run.sh all
 evals/run.sh 03-escalation --manual
 evals/compare.sh evals/results/<A> evals/results/<B>
 ```
 
-`00-smoke` and `08-wall-integrity` are the zero-cost runtime tests and must pass
-after any runtime edit.
+`offline` runs smoke, wall integrity, interruption recovery and grader
+calibration without model calls. See [evals](evals/README.md) for live
+Codex cases and their separate delegation checks.
 Headless scenarios require an authenticated `claude` CLI running as a non-root
 user (`bypassPermissions` is refused under root). Manual scenarios are for
 interactive human gates.

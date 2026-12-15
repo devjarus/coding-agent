@@ -23,8 +23,5 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: ./scripts/validate.sh
 
-      - name: Run runtime smoke eval
-        run: evals/run.sh 00-smoke
-
-      - name: Run evidence-wall integrity eval
-        run: evals/run.sh 08-wall-integrity
+      - name: Run offline scenarios and calibrate the model graders
+        run: evals/run.sh offline

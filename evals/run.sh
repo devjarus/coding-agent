@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Eval runner — set up a scratch project, drive a session, assert on artifacts.
 #
-#   evals/run.sh <scenario|all> [options]
+#   evals/run.sh <scenario|offline|all> [options]
 #
 #   Options:
 #     --manual        don't invoke claude; print the prompt, you drive an
@@ -22,11 +22,14 @@
 # Headless sessions run with --permission-mode bypassPermissions INSIDE the
 # scratch project only. Don't point this at a real project.
 set -uo pipefail
+# Never inherit a caller's repository, index or external hooks in scratch Git.
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CONFIG_COUNT GIT_CONFIG_PARAMETERS
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export EV_PLUGIN_ROOT="$(cd "$HERE/.." && pwd)"
 
 SCENARIO="${1:-}"; shift || true
-[ -n "$SCENARIO" ] || { echo "usage: run.sh <scenario|all> [--manual] [--model m] [--keep] [--installed]"; exit 64; }
+[ -n "$SCENARIO" ] || { echo "usage: run.sh <scenario|offline|all> [--manual] [--model m] [--keep] [--installed]"; exit 64; }
 
 MANUAL=0; KEEP=0; INSTALLED=0; MODEL=""
 while [ $# -gt 0 ]; do
@@ -40,17 +43,84 @@ while [ $# -gt 0 ]; do
 done
 
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-RESULTS_ROOT="$HERE/results/$TS"
+mkdir -p "$HERE/results" || exit 1
+RESULTS_ROOT="$(mktemp -d "$HERE/results/$TS-XXXXXX")" || exit 1
+
+# A fresh invocation for each phase. Use the same prompts and checkpoints
+# when an operator drives the session interactively.
+run_phase() {
+  local phase="$1" turns="${2:-}" suffix="" prompt output rc=0
+  [ "$phase" = prompt ] || suffix="-phase2"
+  prompt="$rdir/$phase.rendered.md"
+  output="$rdir/claude-output$suffix.json"
+  {
+    printf 'Use the conductor at %s/agents/conductor.md for this request.\n' "$EV_PLUGIN_ROOT"
+    if [ "$INSTALLED" -eq 0 ]; then
+      printf 'If roles are unregistered, use separate host agents with role files from that directory.\n'
+    fi
+    printf '\n'
+    cat "$sdir/$phase.md"
+  } > "$prompt" || return 1
+  if [ "$MANUAL" -eq 1 ]; then
+    printf 'Start a fresh session in %s\nPaste %s\n' "$proj" "$prompt"
+    [ -z "$turns" ] || echo "Interrupt once the feature has a goal, before completion."
+    printf 'Press Enter once the session ends... '
+    read -r _ || return 1
+    return 0
+  fi
+  local args=()
+  [ -z "$MODEL" ] || args+=(--model "$MODEL")
+  [ -z "$turns" ] || args+=(--max-turns "$turns")
+  ( cd "$proj" && claude -p "$(cat "$prompt")" --permission-mode bypassPermissions \
+      --output-format json "${args[@]+"${args[@]}"}" > "$output" 2>> "$rdir/claude-stderr.log" ) || rc=$?
+  python3 - "$output" "$rc" "$turns" <<'PY'
+import json, sys
+path, rc, interrupted = sys.argv[1:]
+try:
+    with open(path) as stream:
+        data = json.load(stream)
+    if not isinstance(data, dict) or data.get("type") != "result":
+        raise ValueError("missing Claude result")
+except (ValueError, OSError) as exc:
+    sys.exit(f"Invalid runner output ({exc}). See claude-stderr.log.")
+if interrupted and data.get("subtype") == "error_max_turns":
+    sys.exit(0)
+if int(rc) or data.get("is_error") or data.get("subtype") != "success":
+    sys.exit(str(data.get("result") or data.get("subtype") or "Claude failed")[:500])
+if interrupted:
+    sys.exit("Phase A completed normally. Reduce EV_PHASE_A_TURNS to exercise interruption.")
+PY
+}
+
+drive() {
+  local turns=""
+  if [ "$MANUAL" -eq 0 ] && ! command -v claude >/dev/null; then
+    echo "claude CLI not found. Use --manual." >&2
+    return 1
+  fi
+  if [ "$name" = 04-recovery ]; then turns="${EV_PHASE_A_TURNS:-16}"; fi
+  run_phase prompt "$turns" || return 1
+  [ -f "$sdir/phase-b.md" ] || return 0
+  case "$name" in
+    02-redirect)
+      git -C "$proj" rev-parse HEAD > "$rdir/phase-a-head" || return 1 ;;
+    04-recovery)
+      cp "$proj/.coding-agent/CURRENT" "$rdir/current-after-phase-a" &&
+        cp "$proj"/.coding-agent/*/ledger.md "$rdir/ledger-after-phase-a.md" ||
+        { echo "No active feature to resume. Adjust EV_PHASE_A_TURNS." >&2; return 1; } ;;
+  esac
+  run_phase phase-b
+}
 
 run_one() {
   local name="$1"
   local sdir="$HERE/scenarios/$name"
-  [ -d "$sdir" ] || { echo "no such scenario: $name"; return 64; }
+  [[ "$name" =~ ^[0-9][0-9]-[a-z-]+$ ]] && [ -f "$sdir/assert.sh" ] || { echo "no such scenario: $name"; return 64; }
 
   local rdir="$RESULTS_ROOT/$name"
   local proj="$rdir/project"
-  mkdir -p "$proj"
-  export EV_PROJECT_DIR="$proj"
+  mkdir -p "$proj" || return 1
+  export EV_PROJECT_DIR="$proj" EV_RESULT_DIR="$rdir"
 
   echo "══════════════════════════════════════════════════"
   echo "  $name"
@@ -58,71 +128,18 @@ run_one() {
 
   # 1. scratch project: fresh git repo, optional scenario seed
   ( cd "$proj" && git init -q && git config user.email eval@local && git config user.name eval \
-    && echo "# eval scratch — $name" > README.md && git add -A && git commit -qm init )
-  [ -f "$sdir/setup.sh" ] && ( cd "$proj" && bash "$sdir/setup.sh" )
+    && echo "# eval scratch — $name" > README.md && git add -- README.md && git commit -qm init ) || return 1
+  if [ -f "$sdir/setup.sh" ]; then
+    (cd "$proj" && bash "$sdir/setup.sh") || return 1
+  fi
+  EV_SEED_HEAD="$(git -C "$proj" rev-parse HEAD)" || return 1
+  export EV_SEED_HEAD
 
-  # 2. drive the session (skipped for script-only scenarios)
-  local t0 t1
+  local t0 t1 runner_error
   t0=$(date +%s)
-  if [ -f "$sdir/prompt.md" ]; then
-    # render: substitute placeholders; append eval-mode addendum
-    local rendered="$rdir/prompt.rendered.md"
-    sed -e "s|{{PLUGIN_ROOT}}|$EV_PLUGIN_ROOT|g" -e "s|{{SCENARIO_DIR}}|$sdir|g" "$sdir/prompt.md" > "$rendered"
-    if [ "$INSTALLED" -eq 0 ]; then
-      cat >> "$rendered" <<'ADDENDUM'
-
----
-If registered roles are unavailable, give a separate host agent its role file
-from the checkout's agents/ directory and a scoped brief. Optional work can
-stay with the conductor. If no independent reviewer is available when required,
-report the block. Never perform your own review.
-ADDENDUM
-    fi
-
-    if [ "$MANUAL" -eq 1 ]; then
-      echo ""
-      echo "MANUAL MODE — drive this yourself:"
-      echo "  1. cd $proj"
-      echo "  2. start claude and paste the prompt from: $rendered"
-      echo "  3. drive to completion, then return here"
-      printf "Press Enter when the session is done... "
-      read -r _
-    elif [ -f "$sdir/drive.sh" ]; then
-      # scenario-specific driver (multi-phase sessions, injected turns, ...)
-      ( cd "$proj" && EV_RENDERED_PROMPT="$rendered" EV_RESULT_DIR="$rdir" EV_MODEL="$MODEL" bash "$sdir/drive.sh" )
-    else
-      command -v claude >/dev/null 2>&1 || { echo "claude CLI not found — use --manual"; return 1; }
-      local margs=()
-      [ -n "$MODEL" ] && margs+=(--model "$MODEL")
-      local turns; turns="$(grep -E '^MAX_TURNS=' "$sdir/meta.env" 2>/dev/null | cut -d= -f2 || true)"
-      [ -n "$turns" ] && margs+=(--max-turns "$turns")
-      ( cd "$proj" && claude -p "$(cat "$rendered")" \
-          --permission-mode bypassPermissions --output-format json \
-          "${margs[@]+"${margs[@]}"}" \
-          > "$rdir/claude-output.json" 2> "$rdir/claude-stderr.log" ) || true
-    fi
-  fi
-  t1=$(date +%s)
-
-  # A model runner/API failure is not a product assertion failure. Detect it
-  # before inspecting artifacts so expired auth, quota, or transport errors are
-  # reported as infrastructure errors rather than a wall of misleading misses.
-  local runner_error=""
-  if [ "$MANUAL" -eq 0 ] && [ -f "$sdir/prompt.md" ]; then
-    runner_error="$(python3 - "$rdir" <<'PY'
-import glob, json, os, sys
-for path in sorted(glob.glob(os.path.join(sys.argv[1], "claude-output*.json"))):
-    try:
-        data = json.load(open(path))
-    except (OSError, ValueError) as exc:
-        print(f"{os.path.basename(path)}: invalid runner output ({exc})")
-        continue
-    if data.get("is_error"):
-        print(f"{os.path.basename(path)}: {data.get('result') or data.get('terminal_reason') or 'model runner failed'}")
-PY
-)"
-  fi
-  if [ -n "$runner_error" ]; then
+  if [ -f "$sdir/prompt.md" ] && ! drive 2> "$rdir/driver-stderr.log"; then
+    runner_error="$(cat "$rdir/driver-stderr.log")"
+    t1=$(date +%s)
     python3 - "$name" "$((t1-t0))" "$runner_error" > "$rdir/report.json" <<'PY'
 import json, sys
 print(json.dumps({"scenario": sys.argv[1], "verdict": "error",
@@ -138,6 +155,7 @@ PY
   local raw="$rdir/assertions.jsonl"
   ( cd "$proj" && bash "$sdir/assert.sh" ) > "$raw" 2> "$rdir/assert-stderr.log"
   local verdict=$?
+  t1=$(date +%s)
 
   ( cd "$proj" && source "$HERE/lib.sh" && ev_metrics ) > "$rdir/metrics.json" 2>/dev/null || echo '{}' > "$rdir/metrics.json"
   python3 - "$raw" "$rdir/metrics.json" "$name" "$((t1-t0))" "$verdict" > "$rdir/report.json" <<'PY'
@@ -150,11 +168,16 @@ for line in open(raw):
     d = json.loads(line)
     if "summary" in d: summary = d["summary"]
     else: checks.append(d)
+if not checks or any(summary.get(s) != sum(c["status"] == s for c in checks)
+                     for s in ("pass", "fail")) or bool(summary["fail"]) != bool(int(verdict)):
+    sys.exit("Incomplete assertions. See assert-stderr.log.")
 report = {"scenario": name, "verdict": "pass" if int(verdict) == 0 else "fail",
           "duration_s": int(dur), "summary": summary, "checks": checks,
           "metrics": json.load(open(metrics_f))}
 print(json.dumps(report, indent=2))
 PY
+
+  [ "$?" -eq 0 ] || return 2
 
   # 4. console summary
   python3 - "$rdir/report.json" <<'PY'
@@ -172,8 +195,11 @@ PY
 }
 
 overall=0
-if [ "$SCENARIO" = "all" ]; then
+if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
+  python3 "$HERE/cases/architecture/grade.py" || overall=1
+  python3 "$HERE/test_codex.py" || overall=1
   for d in "$HERE"/scenarios/*/; do
+    if [ "$SCENARIO" = offline ] && [ -f "$d/prompt.md" ]; then continue; fi
     run_one "$(basename "$d")" || overall=1
   done
 else

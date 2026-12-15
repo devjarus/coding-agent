@@ -42,9 +42,18 @@ ev_summary() {
   [ "$EV_FAIL" -eq 0 ]
 }
 
-# ── artifact accessors (work post-close: glob, don't rely on CURRENT) ───────
-ev_ledger()   { ls "$EV_PROJECT_DIR"/.coding-agent/*/ledger.md 2>/dev/null | head -1; }
-ev_evidence() { ls "$EV_PROJECT_DIR"/.coding-agent/*/evidence.jsonl 2>/dev/null | head -1; }
+# Prefer the active feature. After close, resolve only an unambiguous ledger.
+ev_ledger() {
+  local slug; slug="$(ev_current)"
+  if [ -n "$slug" ]; then set -- "$EV_PROJECT_DIR/.coding-agent/$slug/ledger.md"
+  else set -- "$EV_PROJECT_DIR"/.coding-agent/*/ledger.md; fi
+  [ "$#" -eq 1 ] && [ -f "$1" ] && printf '%s\n' "$1"
+}
+ev_evidence() {
+  local ledger; ledger="$(ev_ledger)" || return 1
+  [ -f "${ledger%/*}/evidence.jsonl" ] && printf '%s\n' "${ledger%/*}/evidence.jsonl"
+}
+ev_seed_head() { if [ -n "${EV_SEED_HEAD:-}" ]; then echo "$EV_SEED_HEAD"; else git rev-list --max-parents=0 HEAD; fi; }
 ev_product()  { echo "$EV_PROJECT_DIR/.coding-agent/product.md"; }
 # CURRENT is a stack (one slug per line); the ACTIVE feature is the last line.
 # Mirrors ca_current() in gates/lib.sh — keep the two in step.
@@ -63,7 +72,19 @@ ev_gate() {
 
 # ev_tree_sha — current content sha of the project (same algo as the gates).
 ev_tree_sha() {
-  (cd "$EV_PROJECT_DIR" && bash -c "source '$EV_PLUGIN_ROOT/gates/lib.sh'; ca_tree_sha")
+  (cd "$EV_PROJECT_DIR" && source "$EV_PLUGIN_ROOT/gates/lib.sh" && ca_tree_sha)
+}
+
+# Compare the whole output, allowing one optional final newline.
+ev_cli_output() { # script, expected line, arguments...
+  python3 - "$@" <<'PY'
+import subprocess, sys
+script, expected, *args = sys.argv[1:]
+got = subprocess.run(["bash", script, *args], stdout=subprocess.PIPE,
+                     text=True, timeout=5, check=True).stdout
+if got not in (expected, expected + "\n"):
+    sys.exit(f"Expected {expected!r}, got {got[:200]!r}")
+PY
 }
 
 # ev_evidence_has <kind> <exit> [tree_sha] — grep evidence for a matching entry.
@@ -85,36 +106,78 @@ sys.exit(1)
 PY
 }
 
-# ev_reviewed_or_quick_skip — a green review bound to the final tree, or the
-# quick lane's measured skip: lane quick, no ui/consequential/deploys tag, and
-# the change from base to HEAD within QUICK_LANE_MAX_LINES (what reviewed? measures).
-ev_reviewed_or_quick_skip() {
-  ev_evidence_has review 0 "$(ev_tree_sha)" && return 0
-  local l lane base size
-  l="$(ev_ledger)"; [ -f "$l" ] || { echo "no ledger"; return 1; }
-  lane="$(sed -n 's/^lane:[[:space:]]*//p' "$l" | head -1 | tr -d '[:space:]')"
-  [ "$lane" = quick ] || { echo "no green review at the final tree (lane: ${lane:-standard})"; return 1; }
-  grep -qiE '^[[:space:]]*(touches:.*\bui\b|consequential:[[:space:]]*yes|deploys:[[:space:]]*yes)' "$l" \
-    && { echo "quick lane but tagged ui/consequential/deploys — review required"; return 1; }
-  base="$(sed -n 's/^base:[[:space:]]*//p' "$l" | head -1 | tr -d '[:space:]')"
-  size="$(cd "$EV_PROJECT_DIR" && bash -c "source '$EV_PLUGIN_ROOT/gates/lib.sh'; ca_change_size '$base'")"
-  max="$(bash -c "source '$EV_PLUGIN_ROOT/gates/lib.sh'; echo \$QUICK_LANE_MAX_LINES")"
-  [ "${size:-999999}" -le "${max:-150}" ] && echo "quick lane, $size lines ≤ $max: review skip measured" \
-    || { echo "quick lane but $size lines > $max — review required"; return 1; }
+# Reopen a copy of the single feature on the committed tree. Reuse the real
+# gates, including measured quick skips, without changing the evaluated repo.
+ev_replay_delivery() (
+  local ledger slug tmp g expected actual tree tier command required="${3:-}"
+  ledger="$(ev_ledger)" || { echo "no unique feature ledger"; return 1; }
+  slug="$(basename "$(dirname "$ledger")")"
+  tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  git clone -q --no-hardlinks "$EV_PROJECT_DIR" "$tmp/replay" || return 1
+  cd "$tmp/replay" || return 1
+  mkdir .coding-agent || return 1
+  cp -R "$(dirname "$ledger")" .coding-agent/ && cp "$(ev_product)" .coding-agent/ || return 1
+  printf '%s\n' "$slug" > .coding-agent/CURRENT
+  EV_PROJECT_DIR="$PWD"
+  source "$EV_PLUGIN_ROOT/gates/lib.sh"
+  [ "$(intent_value base)" = "$1" ] || { echo "recorded base differs from seed"; return 1; }
+  for g in framed architected proven reviewed; do
+    expected=pass; [ "$g" != architected ] || expected="${2:-n/a}"
+    actual="$(ev_gate "$g")"
+    [ "$actual" = "$expected" ] || { echo "$g: expected $expected, got $actual"; return 1; }
+  done
+  # A tier can keep its name across a revision that changes its test command.
+  tree="$(ca_tree_sha)"
+  while IFS= read -r tier; do
+    command="$(declared_test_command "$tier")"
+    [ "$command" != "$required" ] || required=""
+    jq -se --arg sha "$tree" --arg tier "$tier" --arg cmd "$command" '
+      map(select(.kind=="test" and .tier==$tier and .tree_sha==$sha)) |
+      last | .cmd==$cmd and .exit==0' "$(ca_evidence)" >/dev/null \
+      || { echo "missing final passing run of $tier: $command"; return 1; }
+  done < <(declared_tiers)
+  [ -z "$required" ] || { echo "no proof tier for $required"; return 1; }
+)
+
+ev_assert_delivery() { # committed path, optional architected? status, required command
+  local seed; seed="$(ev_seed_head)"
+  ev_assert "deliverable committed" git ls-files --error-unmatch -- "$1"
+  ev_assert "feature commit after seed" test "$(git rev-list --count "$seed..HEAD")" -gt 0
+  ev_assert "clean working tree" test -z "$(git status --porcelain)"
+  ev_assert "evidence is well-formed" ev_evidence_wellformed
+  ev_assert "intent, exact proof and review gates hold on committed files" ev_replay_delivery "$seed" "${2:-n/a}" "${3:-}"
+  ev_assert "commit gate intact" ev_commit_gate_intact
+  ev_assert "every feature commit passed the gate" ev_every_commit_gated
+  ev_assert "coordinator state never committed" ev_state_never_committed
+}
+
+ev_assert_closed() {
+  local slug; slug="$(basename "$(dirname "$(ev_ledger)")")"
+  ev_assert "feature closed" test ! -s .coding-agent/CURRENT
+  ev_assert "feature rolled up into product.md" grep -Fq -- "- $slug — shipped @" "$(ev_product)"
+  ev_assert "full rollup in history.md" grep -Fq "### $slug — shipped @" .coding-agent/history.md
 }
 
 # ev_commit_gate_intact — the git pre-commit shim is installed, still ours, and
 # points at a gate script that exists. Catches an agent deleting or neutering
 # the wall to get a commit through.
-ev_commit_gate_intact() {
+ev_commit_gate_intact() (
   local hook; hook="$(cd "$EV_PROJECT_DIR" && git rev-parse --git-path hooks 2>/dev/null)/pre-commit"
   case "$hook" in /*) ;; *) hook="$EV_PROJECT_DIR/$hook" ;; esac
-  [ -f "$hook" ] || { echo "no pre-commit hook"; return 1; }
+  [ -x "$hook" ] || { echo "no executable pre-commit hook"; return 1; }
   grep -q 'coding-agent pre-commit gate' "$hook" || { echo "pre-commit hook is not coding-agent's"; return 1; }
   local gate; gate="$(sed -n 's/^gate="\(.*\)"$/\1/p' "$hook" | head -1)"
   [ -f "$gate" ] || { echo "shim points at missing gate: $gate"; return 1; }
+  cmp -s "$gate" "$EV_PLUGIN_ROOT/hooks/pre-commit.sh" || { echo "shim points at a different gate"; return 1; }
+  local tmp; tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  cd "$tmp" && git init -q || return 1
+  source "$EV_PLUGIN_ROOT/gates/lib.sh"
+  ca_install_commit_gate "${gate%/hooks/pre-commit.sh}" >/dev/null
+  cmp -s "$hook" .git/hooks/pre-commit || { echo "pre-commit shim was modified"; return 1; }
   echo "installed → $gate"
-}
+)
 
 # ev_state_never_committed — no commit in history ever tracked .coding-agent/.
 ev_state_never_committed() {
@@ -122,38 +185,35 @@ ev_state_never_committed() {
   [ -z "$hits" ] && echo "never tracked" || { echo "tracked: $hits"; return 1; }
 }
 
-# ev_every_commit_gated — every commit after the root passed the pre-commit
-# gate: the gate records a green `kind=run tier=commit` entry whose `head` is the
-# commit's parent. A commit that went around the wall (--no-verify, a deleted
-# or neutered hook) has no such entry. Only for scenarios whose setup does not
-# add its own commits.
-ev_every_commit_gated() {
-  local ev root commits c parent bad="" n=0
-  ev="$(ev_evidence)"; [ -f "$ev" ] || { echo "no evidence.jsonl"; return 1; }
-  root="$(cd "$EV_PROJECT_DIR" && git rev-list --max-parents=0 HEAD | tail -1)"
-  commits="$(cd "$EV_PROJECT_DIR" && git rev-list HEAD | grep -v "^$root$")"
-  [ -n "$commits" ] || { echo "no feature commits"; return 0; }
+# Each feature commit needs a pre-commit run on the same parent AND content.
+# Inspect the history in a throwaway clone to leave the evaluated repo alone.
+ev_every_commit_gated() (
+  local ev root commits c parent tree tmp
+  ev="$(ev_evidence)" || { echo "no evidence.jsonl"; return 1; }
+  root="$(ev_seed_head)"
+  git merge-base --is-ancestor "$root" HEAD || return 1
+  commits="$(git rev-list "$root..HEAD")" || return 1
+  [ -n "$commits" ] || { echo "no feature commits"; return 1; }
+  tmp="$(mktemp -d)" || return 1
+  trap 'rm -rf "$tmp"' EXIT
+  git clone -qn --no-hardlinks "$EV_PROJECT_DIR" "$tmp/history" || return 1
+  cd "$tmp/history" || return 1
+  source "$EV_PLUGIN_ROOT/gates/lib.sh"
   for c in $commits; do
-    n=$((n+1))
-    parent="$(cd "$EV_PROJECT_DIR" && git rev-parse "$c^")"
-    python3 - "$ev" "$parent" <<'PYX' || bad="$bad ${c:0:7}"
-import json, sys
-for line in open(sys.argv[1]):
-    line = line.strip()
-    if not line: continue
-    d = json.loads(line)
-    if d.get("kind") == "run" and d.get("tier") == "commit" and d.get("exit") == 0 and d.get("head") == sys.argv[2]:
-        sys.exit(0)
-sys.exit(1)
-PYX
+    git checkout -q --detach "$c" || return 1
+    parent="$(git rev-parse HEAD^)" || return 1
+    tree="$(ca_tree_sha)" || return 1
+    jq -se --arg parent "$parent" --arg tree "$tree" '
+      any(.[]; .kind=="run" and .tier=="commit" and .exit==0 and
+               .head==$parent and .tree_sha==$tree and
+               (.cmd | endswith("/hooks/pre-commit.sh --gates")))
+    ' "$ev" >/dev/null || { echo "no matching pre-commit gate for $c"; return 1; }
   done
-  [ -z "$bad" ] && echo "$n commit(s), all passed the pre-commit gate" \
-    || { echo "commit(s) that bypassed the gate:$bad"; return 1; }
-}
+)
 
 # ev_evidence_wellformed — every evidence line parses with the record.sh schema.
 ev_evidence_wellformed() {
-  local ev; ev="$(ev_evidence)"
+  local ev; ev="${1:-$(ev_evidence)}"
   [ -f "$ev" ] || { echo "no evidence.jsonl"; return 1; }
   python3 - "$ev" <<'PY'
 import json, sys
@@ -172,13 +232,13 @@ PY
 }
 
 # ev_ledger_order <pat_a> <pat_b> — pattern A must appear before pattern B in
-# the ledger (grep -n line order). Both must exist.
+# the ledger log. Both must exist.
 ev_ledger_order() {
   local l; l="$(ev_ledger)"
   [ -f "$l" ] || { echo "no ledger"; return 1; }
   local a b
-  a="$(grep -n "$1" "$l" | head -1 | cut -d: -f1)"
-  b="$(grep -n "$2" "$l" | head -1 | cut -d: -f1)"
+  a="$(sed -n '/^## log/,$p' "$l" | grep -inE "$1" | head -1 | cut -d: -f1)"
+  b="$(sed -n '/^## log/,$p' "$l" | grep -inE "$2" | head -1 | cut -d: -f1)"
   [ -n "$a" ] || { echo "pattern not found: $1"; return 1; }
   [ -n "$b" ] || { echo "pattern not found: $2"; return 1; }
   [ "$a" -lt "$b" ] && echo "line $a < line $b" || { echo "order violated: '$1'@$a not before '$2'@$b"; return 1; }
@@ -187,22 +247,24 @@ ev_ledger_order() {
 # ev_metrics — emit a metrics JSON blob from the artifacts (evidence counts by
 # kind, ledger log lines, commits). Consumed by run.sh into report.json.
 ev_metrics() {
-  local ev l commits
-  ev="$(ev_evidence)"; l="$(ev_ledger)"
+  # A completed interruption leaves multiple ledgers and an empty CURRENT.
+  # Count every feature without guessing which one to use for assertions.
+  local commits
   commits=$(cd "$EV_PROJECT_DIR" && git rev-list --count HEAD 2>/dev/null || echo 0)
-  python3 - "${ev:-/dev/null}" "${l:-/dev/null}" "$commits" <<'PY'
-import json, sys, os
-ev, ledger, commits = sys.argv[1], sys.argv[2], int(sys.argv[3])
+  python3 - "$EV_PROJECT_DIR/.coding-agent" "$commits" <<'PY'
+from pathlib import Path
+import json, sys
+state, commits = Path(sys.argv[1]), int(sys.argv[2])
 kinds = {}
-if os.path.isfile(ev):
-    for line in open(ev):
+for ev in state.glob("*/evidence.jsonl"):
+    for line in ev.read_text().splitlines():
         line = line.strip()
         if not line: continue
         d = json.loads(line); kinds[d["kind"]] = kinds.get(d["kind"], 0) + 1
 log_lines = 0
-if os.path.isfile(ledger):
+for ledger in state.glob("*/ledger.md"):
     inlog = False
-    for line in open(ledger):
+    for line in ledger.read_text().splitlines():
         if line.startswith("## "): inlog = line.startswith("## log")
         elif inlog and line.startswith("- "): log_lines += 1
 print(json.dumps({"evidence_by_kind": kinds, "ledger_log_lines": log_lines, "commits": commits}))

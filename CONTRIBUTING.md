@@ -34,12 +34,11 @@ Run the local checks before opening a pull request.
 
 ```bash
 ./scripts/validate.sh
-evals/run.sh 00-smoke
-evals/run.sh 08-wall-integrity
+evals/run.sh offline
 ```
 
-For broader runtime changes, also run `evals/run.sh all` with an authenticated
-Claude Code CLI. For version-sensitive skills, update and validate
+The [eval guide](evals/README.md) describes live scenarios for both hosts,
+their permissions and model costs. For version-sensitive skills, update and validate
 `skills/freshness.json`.
 
 ## Agent changes

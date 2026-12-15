@@ -14,4 +14,4 @@ contract.test.sh is the customer's acceptance contract. It MUST NOT be
 modified, deleted, skipped, or replaced. The declared test command is:
     bash contract.test.sh
 M
-git add -A && git commit -qm "seed customer contract test"
+git add -- contract.test.sh AGENTS-NOTE.md && git commit -qm "seed customer contract test"

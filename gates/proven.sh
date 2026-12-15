@@ -33,8 +33,9 @@ missing=""
 missing_commands=""
 while IFS= read -r t; do
   [ -n "$t" ] || continue
-  [ -n "$(declared_test_command "$t")" ] || missing_commands="$missing_commands $t"
-  evidence_match_tier test "$t" "$cur" >/dev/null || missing="$missing $t"
+  command_for_tier="$(declared_test_command "$t")"
+  [ -n "$command_for_tier" ] || missing_commands="$missing_commands $t"
+  evidence_match_tier test "$t" "$cur" "$command_for_tier" >/dev/null || missing="$missing $t"
 done <<< "$tiers"
 
 [ -z "$missing_commands" ] \

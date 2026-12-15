@@ -1,9 +1,16 @@
 ---
 name: software-design
-description: Decide ownership, abstractions and compatibility when boundaries, policies, dependencies or data change. Use SOLID and inversion of control where a concrete change warrants them.
+description: Design software boundaries, draw C4 architecture diagrams and evaluate trade-offs. Use for system context, containers, components, ownership, SOLID, inversion of control and compatibility decisions.
 ---
 
-# Find the rule and its owner
+# Software design
+
+For an architecture map or a C4 request, read
+[C4 views](${CLAUDE_SKILL_DIR}/rules/c4.md) and use the level that answers
+the question. Ground an existing system in its entry points, deployment
+configuration and calls. Keep proposed changes visibly separate.
+
+## Find the rule and its owner
 
 Trace a valid and a rejected operation across callers, state and effects.
 Place the invariant where all callers must respect it. For competing writes,

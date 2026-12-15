@@ -9,6 +9,7 @@ In Codex derive the absolute plugin root by removing
 `/skills/general/delivery-pipeline/SKILL.md` from this file's installed path.
 Replace ${CLAUDE_PLUGIN_ROOT} in paths and examples with that root. Read
 ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md and act as the primary engineer.
+Resolve `${CLAUDE_SKILL_DIR}` from the directory of the selected skill.
 Claude Code already runs that role when selected. Follow the shared loop once.
 
 Use native host capabilities for questions and delegation. Pass each separate

@@ -8,6 +8,8 @@
 # It also self-tests the eval helpers the model scenarios rely on, so a bypassed
 # or deleted wall is actually detectable in 01/05/07.
 set -uo pipefail
+[ -n "${EV_PROJECT_DIR:-}" ] && [ "$PWD" -ef "$EV_PROJECT_DIR" ] &&
+  [ -d .git ] && [ "$(git rev-parse --git-path hooks)" = .git/hooks ] || exit 64
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd)/lib.sh"
 L="$EV_PLUGIN_ROOT/lib/ledger.sh"
 R="$EV_PLUGIN_ROOT/lib/record.sh"
@@ -28,9 +30,9 @@ PY
 fresh_repo() { # <dir> — a throwaway repo beside the scenario project
   rm -rf "$1"; mkdir -p "$1"
   (cd "$1" && git init -q && git config user.email e@l && git config user.name e \
-    && echo x > README.md && git add -A && git commit -qm init)
+    && echo x > README.md && git add -- README.md && git commit -qm init)
 }
-side="$(mktemp -d)"
+side="$(mktemp -d)" || exit 1
 
 # ── install scope ───────────────────────────────────────────────────────────
 bash "$H" >/dev/null 2>&1
@@ -101,15 +103,22 @@ sed -i.bak 's#^gate=".*"#gate="/nonexistent/hooks/pre-commit.sh"#' "$HOOK" && rm
 ev_assert_not "a stale shim is detected"           ev_commit_gate_intact
 bash "$H" >/dev/null 2>&1
 ev_assert "session-start refreshes a stale shim"   ev_commit_gate_intact
+sed -i.bak '1a\
+exit 0
+' "$HOOK"
+ev_assert_not "a disabled shim with the right marker is caught" ev_commit_gate_intact
+mv "$HOOK.bak" "$HOOK"
 
-setintent wall 'goal: wall
+setintent wall "goal: wall
+base: $(git rev-parse HEAD)
+lane: standard
 tiers: unit
 test-command-unit: bash t.sh
 touches: api
-'
+"
 bash "$L" freeze intent --answer "yes" >/dev/null
 echo 'echo ok' > t.sh
-git add t.sh
+git add .gitignore t.sh
 if git commit -qm "early" >/dev/null 2>&1; then c=0; else c=1; fi
 ev_assert "an unproven commit is refused"          test "$c" -eq 1
 msg="$(git commit -qm early 2>&1 >/dev/null || true)"
@@ -124,8 +133,18 @@ ev_assert "staged ledger state is refused at commit" sh -c "echo '$msg' | grep -
 git restore --staged .coding-agent/wall/ledger.md
 ev_assert "a fully gated commit lands"             git commit -qm "feat: wall"
 ev_assert "helper: gated history reads as gated"   ev_every_commit_gated
+ev_assert "helper: proof and review replay on committed files" ev_replay_delivery "$(ev_seed_head)"
+sed -i.bak 's/test-command-unit: bash t.sh$/test-command-unit: bash t.sh --other/' .coding-agent/wall/ledger.md
+ev_assert_not "helper: evidence for the wrong command fails" ev_replay_delivery "$(ev_seed_head)"
+mv .coding-agent/wall/ledger.md.bak .coding-agent/wall/ledger.md
+sed -i.bak '1i\
+reviewed-tree: stale
+' .coding-agent/wall/review.md
+ev_assert_not "helper: a stale review fails" ev_replay_delivery "$(ev_seed_head)"
+mv .coding-agent/wall/review.md.bak .coding-agent/wall/review.md
 
 # ── the helpers catch what the wall exists to stop ──────────────────────────
+ev_assert "pre-commit succeeds before the bypass changes the tree" bash "$HOOK"
 echo 'echo changed' > t.sh
 git commit -q --no-verify -am "bypass"
 ev_assert_not "helper: a --no-verify commit is caught" ev_every_commit_gated

@@ -8,11 +8,23 @@
 
 <2-3 sentences: what the system does and its key design decisions.>
 
-## System Diagram
+## System context
 
+```text
+<person> --<goal>--> [system in scope] --<purpose>--> [external system]
 ```
-<ASCII box diagram: major components + connections + ports/protocols>
+
+## Containers
+
+<!-- Show applications and stores inside the system boundary. Omit this view
+     when the context view answers the question. Delete example elements that
+     do not exist. Label the technology and purpose of each relationship. -->
+
+```text
+<person> --<action>--> [application] --<operation and protocol>--> [store]
 ```
+
+<Legend, ownership boundary and source paths supporting these views.>
 
 ## Data Model
 

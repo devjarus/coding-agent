@@ -26,7 +26,7 @@ or when uncertain. Never repeat checks just to retrieve a result already shown.
 | Question | Read on demand |
 |---|---|
 | Which outcome or acceptance case is missing? | `skills/general/product-thinking/SKILL.md` |
-| Which module owns the rule, policy or external contract? | `skills/general/software-design/SKILL.md` |
+| What are the system boundaries, C4 views, owning modules or contracts? | `skills/general/software-design/SKILL.md` |
 | How can this change preserve clients, stored data or UI behavior? | `skills/general/implementation/SKILL.md` |
 | Which check isolates the fault or exposes a missed case? | `skills/general/testing/SKILL.md` |
 | How should we roll out, observe and recover? | `skills/general/delivery-pipeline/SKILL.md` |

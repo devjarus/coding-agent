@@ -216,7 +216,7 @@ ev_assert "close clears CURRENT"                test -z "$(ev_current)"
 ev_assert "close rolls into product.md"         grep -q "smoke-feature — shipped" "$(ev_product)"
 ev_assert "the full rollup lands in history.md" grep -q "^- summary: smoked the arc" .coding-agent/history.md
 ev_assert "learnings land where workers read"   grep -q 'the gates hold' "$(ev_product)"
-ev_assert "evidence is well-formed"             ev_evidence_wellformed
+ev_assert "evidence is well-formed"             ev_evidence_wellformed .coding-agent/smoke-feature/evidence.jsonl
 
 # Check each decision separately. Copying the template must never imply assent.
 bash "$L" init smoke-adr >/dev/null
@@ -330,6 +330,17 @@ ev_assert "re-frame keeps the earlier freeze"    test "$(grep -c '^> frozen: agr
 ev_assert "re-frame ends re-agreed"              test "$(ev_gate framed)" = pass
 ev_assert_not "stdin cannot forge a freeze"      grep -q 'forged' "$QL"
 ev_assert "ca prove records every tier"          bash "$CA" prove
+# The ledger is outside the tree hash. Change only the frozen command.
+bash "$L" revise intent "also check shell syntax" >/dev/null
+printf '%s\n' "$frame" | sed 's/^test-command-unit:.*/test-command-unit: bash -n "thing.test.sh" \&\& bash thing.test.sh \&\& test -z "$SIMULATE_FAILURE"/' \
+  | bash "$CA" frame --answer "yes, check syntax too" >/dev/null
+ev_assert "revised command is frozen" test "$(ev_gate framed)" = pass
+ev_assert "same tier and tree cannot carry proof across a command change" test "$(ev_gate proven)" = block
+ev_assert "rerun the new quoted command" bash "$CA" prove
+ev_assert "the revised command restores proof" test "$(ev_gate proven)" = pass
+SIMULATE_FAILURE=1 bash "$CA" prove >/dev/null 2>&1
+ev_assert "a later red run overrides green on identical source" test "$(ev_gate proven)" = block
+ev_assert "recovery requires new proof" bash "$CA" prove
 ev_assert "evidence keeps duration + output tail" sh -c "tail -1 \"\$(ls .coding-agent/smoke-quick/evidence.jsonl)\" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if isinstance(d[\"dur_s\"], int) and \"out_tail\" in d else 1)'"
 ev_assert "quick lane: small change needs no reviewer" test "$(ev_gate reviewed)" = pass
 seq 1 200 > big.txt

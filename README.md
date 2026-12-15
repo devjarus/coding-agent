@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.1-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.2-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -36,7 +36,7 @@ inherit the selected model. The host controls agent availability and permissions
 |---|---|
 | [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Starting and resuming work, authorized releases and recovery |
 | [product-thinking](skills/general/product-thinking/SKILL.md) | Outcomes, scope and acceptance examples |
-| [software-design](skills/general/software-design/SKILL.md) | Ownership, useful abstractions, SOLID and inversion of control |
+| [software-design](skills/general/software-design/SKILL.md) | C4 diagrams, ownership, SOLID, useful abstractions and inversion of control |
 | [implementation](skills/general/implementation/SKILL.md) | Compatible edits, data changes, user interfaces and design review |
 | [testing](skills/general/testing/SKILL.md) | Regression tests, diagnosis, failure modes and integration risks |
 
@@ -44,6 +44,16 @@ The [engineering principles](principles.md) apply across languages. Framework
 decisions start with the project's code and versions. The v7 specialist
 commands are retired. Migrate any direct references to the skills above or
 configure an optional specialist in the host. No MCP servers are bundled.
+
+### Map an existing system
+
+Ask for the [C4 views](skills/general/software-design/rules/c4.md) that
+answer your question. The guide loads on demand. A read-only map can stay
+in the conversation without starting a feature.
+
+> Use software-design to map our checkout flow. Show system context and
+> containers, then zoom into the payments service's components. Cite the
+> code behind each connection. Separate proposals from what runs today.
 
 ## Install
 
@@ -106,12 +116,12 @@ There is no build step. Run these checks from the checkout.
 
 ```bash
 ./scripts/validate.sh
-evals/run.sh 00-smoke
-evals/run.sh 08-wall-integrity
+evals/run.sh offline
 bench/selftest.sh
 ```
 
-See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
+The [eval guide](evals/README.md) covers offline checks, live Codex trials
+and Claude Code scenarios. See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
 [documentation index](docs/README.md), [contributor guide](AGENTS.md),
 [contributing](CONTRIBUTING.md) and [benchmark goals](bench/GOAL.md).
 

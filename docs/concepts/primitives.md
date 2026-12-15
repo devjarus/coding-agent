@@ -57,8 +57,9 @@ Evidence is an append-only JSONL record written exclusively by `lib/record.sh`.
 intent's `test-command-<tier>` entry. Concurrent recorders serialize their
 appends. In Claude Code, the evidence hook blocks direct edits and obvious
 shell or interpreter writes as an extra guard against accidental edits.
-`proven?` checks for a declared command and a passing result at the current
-tree for every tier.
+`proven?` checks the latest test result for each declared tier on the current
+tree. It must match the frozen command and pass. A newer failure or a change
+to the agreed command reopens proof even when the source stays the same.
 
 Evidence proves execution. It does not decide whether the result is sufficient
 to advance.

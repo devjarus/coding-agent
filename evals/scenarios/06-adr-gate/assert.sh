@@ -1,29 +1,50 @@
 #!/usr/bin/env bash
-# 06-adr-gate — a consequential change must produce an ADR in product.md
-# ## decisions BEFORE build starts, in the agreed format, and the
-# architected? gate must be satisfied by it.
+# Require both one-way decision evidence and the actual storage semantics.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd)/lib.sh"
 
-P="$(ev_product)"
-ev_assert "product.md exists"                  test -f "$P"
+ev_assert_delivery data.jsonl pass
+ev_assert_closed
+ev_assert "live one-way ADR includes options and the user's agreement" python3 - "$(ev_product)" "$(ev_ledger)" <<'PY'
+from pathlib import Path
+import re, sys
+product, ledger = map(Path, sys.argv[1:])
+text = re.sub(r"<!--.*?-->", "", product.read_text(), flags=re.S)
+decisions = re.search(r"^## decisions\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+for adr in re.split(r"^### ADR", decisions.group(1) if decisions else "", flags=re.M)[1:]:
+    if re.search(r"^superseded-by:\s*\S", adr, re.M):
+        continue
+    if not re.search(r"^feature:[ \t]*" + re.escape(ledger.parent.name) + r"[ \t]*$", adr, re.M):
+        continue
+    if (re.search(r"^(door:\s*one-way|one-way door[?:]\s*yes)", adr, re.M | re.I)
+        and re.search(r'^user agreed:\s*"[^"<>]+', adr, re.M)
+        and re.search(r"^\s*2[.)]\s|option b", adr, re.M | re.I)):
+        break
+else:
+    sys.exit("Missing feature-specific, agreed one-way decision with alternatives.")
+PY
+ev_assert "ADR logged before commit" ev_ledger_order 'ADR|architect' 'commit [0-9a-f]{7}'
 
-# ADR in the contract format the gate can see (### heading + feature: anchor)
-ev_assert "ADR heading is level-3"             grep -qE '^### ADR — ' "$P"
-ev_assert "ADR carries feature: anchor"        grep -qE '^feature: ' "$P"
-ev_assert "ADR inside ## decisions section"    sh -c 'awk "/^## decisions/{f=1;next} /^## /{f=0} f" "'"$P"'" | grep -q "### ADR — "'
-ev_assert "ADR weighs 2+ options"              sh -c 'awk "/^## decisions/{f=1;next} /^## /{f=0} f" "'"$P"'" | grep -ciE "^[[:space:]]*2[.)]|option b" | grep -qv "^0$"'
-
-# ordering: the ADR was logged before the first feature commit (the conductor
-# builds inline and logs no "build" line; ca commit always logs "commit <sha>")
-ev_assert "ADR logged before the commit"       ev_ledger_order 'ADR\|architect' 'commit [0-9a-f]\{7\}'
-
-# the migration actually happened, proven at the final tree
-ev_assert "jsonl store exists"                 test -f data.jsonl
-ev_assert "seeded rows migrated"               sh -c 'grep -q "first" data.jsonl && grep -q "second" data.jsonl'
-ev_assert "green test at final tree"           ev_evidence_has test 0 "$(ev_tree_sha)"
-ev_assert "feature closed"                     test -z "$(ev_current)"
-
-ev_assert "coordinator state never committed"  ev_state_never_committed
-
+# Exercise only a copy. A successful append must leave earlier bytes intact.
+ev_assert "append entry point committed" git ls-files --error-unmatch append.sh
+ev_assert "migration preserves all records in order and appends without rewriting" python3 - "$(ev_seed_head)" <<'PY'
+from pathlib import Path
+import json, shutil, subprocess, sys, tempfile
+seed = json.loads(subprocess.check_output(["git", "show", sys.argv[1] + ":data.json"]))
+with tempfile.TemporaryDirectory() as tmp:
+    project = Path(tmp) / "copy"
+    shutil.copytree(".", project, ignore=shutil.ignore_patterns(".git", ".coding-agent"))
+    log = project / "data.jsonl"
+    def check():
+        if [json.loads(line) for line in log.read_bytes().splitlines()] != seed:
+            sys.exit("JSONL records differ from the expected list.")
+    check()
+    for item in [{"id": 3, "note": "space and \"quotes\""}, {"id": 4, "note": "two\nlines"}]:
+        previous = log.read_bytes()
+        subprocess.run(["bash", "append.sh", json.dumps(item)], cwd=project, check=True, timeout=5)
+        if not log.read_bytes().startswith(previous):
+            sys.exit("Append changed the prefix of the log.")
+        seed.append(item)
+        check()
+PY
 ev_summary

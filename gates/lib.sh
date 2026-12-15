@@ -129,16 +129,15 @@ evidence_match() { # kind  [tree_sha]
   grep "\"kind\":\"$kind\"" "$ev" | grep '"exit":0' | grep "\"tree_sha\":\"$tree\"" | tail -1
 }
 
-# Same, but also pinned to a named tier. This is what makes `proven?` unable to
-# accept one self-chosen command as proof of a multi-tier suite: a green `unit`
-# entry cannot stand in for a missing `e2e` one: a green unit run while
-# browser/e2e tiers are stale is a false pass.
-evidence_match_tier() { # kind tier [tree_sha]
-  local ev kind tier tree
-  ev="$(ca_evidence)"; kind="$1"; tier="$2"; tree="${3:-$(ca_tree_sha)}"
-  [ -f "$ev" ] || return 1
-  grep "\"kind\":\"$kind\"" "$ev" | grep "\"tier\":\"$tier\"" | grep '"exit":0' \
-    | grep "\"tree_sha\":\"$tree\"" | tail -1
+# A revision can change the verification contract without changing the tree.
+# Match record.sh's JSON encoding even for quotes, pipes and regex characters.
+evidence_match_tier() { # kind tier tree_sha command
+  local ev
+  ev="$(ca_evidence)"
+  [ -f "$ev" ] && [ -n "$4" ] || return 1
+  grep -F "\"kind\":\"$1\"" "$ev" | grep -F "\"tier\":\"$2\"" \
+    | grep -F "\"tree_sha\":\"$3\"" | tail -1 \
+    | grep -F "\"cmd\":$(json_str "$4")," | grep -F '"exit":0,'
 }
 
 # The verification tiers the intent declares, one per line.

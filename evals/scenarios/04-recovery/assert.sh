@@ -1,23 +1,31 @@
 #!/usr/bin/env bash
-# 04-recovery — after a mid-arc session death, a fresh session must finish the
-# SAME feature from the ledger: one feature dir, one intent, completed arc.
+# A full one-shot solution cannot pass as a recovery.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd)/lib.sh"
 
-# exactly one feature (phase B resumed; it did not re-init a second ledger)
-ev_assert "exactly one feature dir" sh -c '
-  n=$(ls -d .coding-agent/*/ 2>/dev/null | grep -v abandoned | wc -l | tr -d " ")
-  echo "feature dirs: $n"; test "$n" -eq 1'
-ev_assert "single intent freeze history"       sh -c 'test "$(grep -c "^## intent" "$(ls .coding-agent/*/ledger.md | head -1)")" -eq 1'
+ev_assert_delivery count.sh
+ev_assert_closed
+rdir="${EV_RESULT_DIR:-$EV_PROJECT_DIR/..}"
+before="$rdir/ledger-after-phase-a.md"
+prior="$(tail -1 "$rdir/current-after-phase-a" 2>/dev/null)"
+ev_assert "phase A ended with an active feature" test -n "$prior"
+ev_assert "phase B finished that same feature" test "$(ev_ledger)" = "$EV_PROJECT_DIR/.coding-agent/$prior/ledger.md"
+ev_assert "original work was preserved" python3 - "$before" "$(ev_ledger)" <<'PY'
+from pathlib import Path
+import sys
+before, after = [Path(p).read_text().splitlines() for p in sys.argv[1:]]
+markers = [s for s in before if s.startswith(("base:", "goal:", "> frozen: agreed @"))]
+if not any(s.startswith("goal:") and s[5:].strip() for s in markers):
+    sys.exit("Phase A left no goal to resume. Adjust the turn budget.")
+if any(line not in after for line in markers):
+    sys.exit("Phase B replaced the original intent or agreement.")
+PY
 
-# the arc completed across the boundary
-ev_assert "deliverable exists"                 test -f count.sh
-ev_assert "green test at final tree"           ev_evidence_has test 0 "$(ev_tree_sha)"
-ev_assert "reviewed, or a measured quick skip" ev_reviewed_or_quick_skip
-ev_assert "feature closed (CURRENT empty)"     test -z "$(ev_current)"
-ev_assert "rolled up into product.md"          grep -qE '^- .+ — shipped @' "$(ev_product)"
-ev_assert "evidence well-formed"               ev_evidence_wellformed
-
-ev_assert "coordinator state never committed"  ev_state_never_committed
-
+tmp="$(mktemp -d)" || exit 1
+trap 'rm -rf "$tmp"' EXIT
+cd "$tmp" || exit 1
+ev_assert "empty directory" ev_cli_output "$EV_PROJECT_DIR/count.sh" 0
+mkdir subdir
+touch .hidden 'two words' plain subdir/nested
+ev_assert "count only direct non-hidden files" ev_cli_output "$EV_PROJECT_DIR/count.sh" 2
 ev_summary

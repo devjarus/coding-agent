@@ -131,9 +131,9 @@ byte-identical content, but changes when source changes. This lets gates reject 
 green result from an older tree.
 
 For `kind=test`, `record.sh` accepts only the exact command declared as
-`test-command-<tier>` in the frozen intent. The `proven?` gate requires a current
-green entry for every declared tier, preventing a convenient unit command from
-standing in for integration or end-to-end coverage. For each agreed convention,
+`test-command-<tier>` in the frozen intent. For each declared tier, `proven?`
+checks the latest result on this tree. It must be green and match the current
+command, even after a revision that leaves the code untouched. For each agreed convention,
 the gate checks for an existing test file or an exception recorded as
 `test: none (<why>)`. Write contract tests to discover the affected instances
 from the code.
@@ -260,6 +260,12 @@ the Codex entry point and release guide. The conductor selects a skill for
 the decision at hand. For version-specific details, consult the project's
 installed code and matching upstream documentation. The 12 templates define
 runtime artifacts and portable consumer documentation.
+
+For architecture questions, `software-design` loads its
+[C4 guide](skills/general/software-design/rules/c4.md). The system context
+sets the boundary. Containers show the applications and data stores inside
+it. Components explain one container, with optional code detail for a specific
+component. A read-only map needs no ledger or design approval.
 
 ### 7.9 Platform adapters
 

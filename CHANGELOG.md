@@ -5,6 +5,34 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.2] — 2026-12-15 — Architecture maps and behavioral evaluations
+
+### Added
+
+- On-demand C4 guidance in `software-design`, with context and container
+  views in the architecture template. The catalog stays at five skills.
+- Four live Codex cases covering architecture, regression testing, research
+  and parallel implementation. Reports separate artifact checks from
+  delegation that needs independent trace evidence.
+- An offline continuity scenario that interrupts a feature, ships a narrow
+  hotfix, catches a regression on resume and verifies both work histories.
+
+### Changed
+
+- Claude scenarios use shorter requests and exercise the generated scripts
+  on new inputs. Multi-session cases save the first session's state before
+  redirect or recovery. Delivery checks replay gates on committed files.
+- CI runs all three offline scenarios and calibrates the graders on both
+  correct and deliberately broken examples.
+
+### Fixed
+
+- `proven?` checks the latest test result for each tier on the current tree
+  against the frozen command. Revising the command or seeing a later failure
+  invalidates an earlier pass even with unchanged source.
+- Scratch runs isolate Git configuration from user hooks. The comparison
+  tool reports a missing or errored result that previously passed.
+
 ## [8.0.0-rc.1] — 2026-12-15 — Four roles and five engineering skills
 
 ### Added

@@ -210,6 +210,10 @@ for route in routes:
     assert skill.read_text().splitlines()[1] == "name: " + skill.parent.name, route
     assert str(skill.relative_to(root)) in conductor, route
 
+design = root / "skills/general/software-design"
+assert "${CLAUDE_SKILL_DIR}/rules/c4.md" in (design / "SKILL.md").read_text()
+assert (design / "rules/c4.md").stat().st_size > 0
+
 # Allow only the tools each delegate needs. In particular, the read-only roles
 # have neither a shell nor a way to spawn a writer in Claude Code.
 read = {"Read", "Grep", "Glob"}
