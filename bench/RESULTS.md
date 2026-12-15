@@ -1,5 +1,34 @@
 # v8 candidate (2026-12-15)
 
+## Quick-fix gate trace
+
+One offline run of `a06c313` in a disposable Git checkout used the
+[library seed](redesign/seed), a due-today regression through `report.status`
+and the reference fix. The fixture ran the startup hook, opened a quick
+feature with its agreed command, reproduced the failing test and used
+`ca prove`, `ca commit` with explicit paths and `ca close`. The installed Git
+hook ran. The [smoke fixture's tracing technique](../evals/scenarios/00-smoke/assert.sh)
+counted gate scripts, including processes launched from the hook.
+
+| Gate script invocations | Start | Prove | Commit and hook | Close | Total |
+|---|---:|---:|---:|---:|---:|
+| rc.2 | 4 | 6 | 15 | 8 | 33 |
+| Scratch copy without the post-commit hint | 4 | 6 | 7 | 8 | 25 |
+
+The scratch copy omitted only the final `show_next --brief` in the
+`commit` branch of [ca.sh](../lib/ca.sh). Both runs recorded one green
+unit test and one successful pre-commit check. In a separate failure probe
+on the scratch copy, editing source after commit blocked close and left the
+feature active. Restoring the verified bytes made `ca next` point to close.
+The original commit remained at HEAD. The table excludes that probe and
+the explicit status check.
+
+This isolates one repeated scan. The proposed combined command has yet to
+be implemented. The counts say nothing about model turns, spend or elapsed
+time. See the [design and experiment order](../docs/v8-design.md).
+
+## Source footprint and initial trials
+
 Run [`bench/footprint.py`](footprint.py) from a checkout containing `24c1775`
 to compare the source with v7.3.3. The rows overlap.
 

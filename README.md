@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.2-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.3-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -13,7 +13,9 @@ human decisions when the work calls for them.
 **v8 is a local release candidate.** Both hosts expose the same five skills.
 The candidate preserves v7 project state and the delivery entry point.
 Its cost and quality comparison with v7.3.3 is still open.
-See the [design and research](docs/v8-design.md) and [measurements](bench/RESULTS.md).
+See the [proposed workflow and model policy](docs/v8-design.md) and
+[measurements](bench/RESULTS.md). The [runtime guide](docs/concepts/workflow.md)
+describes the behavior available today.
 
 ## What changes with the task
 

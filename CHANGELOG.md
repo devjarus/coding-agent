@@ -5,6 +5,15 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.3] — 2026-12-15 — Workflow design and measurements
+
+### Changed
+
+- Documented the proposed quick-fix workflow, research and parallel work
+  criteria, optional model selection and the experiments needed to adopt them.
+- Recorded a disposable comparison of gate invocations with and without a
+  redundant status scan. Runtime behavior remains the same as rc.2.
+
 ## [8.0.0-rc.2] — 2026-12-15 — Architecture maps and behavioral evaluations
 
 ### Added

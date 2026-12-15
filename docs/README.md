@@ -8,7 +8,7 @@ primary engineer works alone, delegates research or runs parallel builds.
 | Document | Owns |
 |---|---|
 | [README](../README.md) | Product overview, install, first use, and navigation |
-| [v8 design](v8-design.md) | Research behind the redesign and how to evaluate it |
+| [v8 design](v8-design.md) | Proposed workflow, model choices, delegation and rollout criteria |
 | [Architecture](../ARCHITECTURE.md) | High-level topology and component-level contracts |
 | [C4 views](../skills/general/software-design/rules/c4.md) | Mapping a project's architecture at the right level of detail |
 | [Evaluations](../evals/README.md) | Offline checks, scenario coverage and live model trials |
