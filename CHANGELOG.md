@@ -5,6 +5,15 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.3] — 2026-12-14 — Documentation corrections
+
+### Fixed
+
+- Document persistent installation and updates from a local checkout for both hosts.
+- Align the README and runtime guides with host-specific hooks, verification
+  requirements, and the order of documentation, review, and commit.
+- Correct eval prerequisites and the setup for comparing benchmark controls.
+
 ## [7.3.2] — 2026-12-14 — Accurate commit hook installation status
 
 ### Fixed

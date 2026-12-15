@@ -46,8 +46,8 @@ review, architecture options, diagnosis, the design surface, deployment.
 └───────────┘   └──────────┘   └────────┘   └───────────┘
 ```
 
-`ca next` runs every gate in order and prints the next action; every other
-`ca` step ends by printing it too. At each step the conductor:
+`ca next` runs every gate in order and prints the next action. Successful
+intermediate commands print the next action too. At each step the conductor:
 
 1. takes the first applicable unmet gate;
 2. does the work (quick/standard) or dispatches the owning kind;
@@ -125,6 +125,8 @@ comments. The designer may record the verdict but cannot create it, and
 recorded command. Approval binds to the look-contract, not the source tree:
 building the design does not reopen the gate, but editing `design.html` does.
 Whether the build matches the approved design is a review question.
+If the user explicitly declines visual review, the conductor can record their
+words with `ca waive design --answer`.
 
 ## 6. Build and prove
 
@@ -142,7 +144,13 @@ snapshot, and named skills. Either way, whoever builds:
 `proven?` requires all declared tiers to be green at the current tree. A UI
 feature must declare an end-to-end tier that exercises the live path.
 
-## 7. Review and repair
+## 7. Documentation, review, and repair
+
+When the change affects behavior, architecture, component contracts, commands,
+or deployment, the conductor updates the relevant consumer docs before
+review. These can include `docs/architecture.md`, `docs/dataflow.md`, and
+`docs/components/<name>.md`. Each fact has one owning document. If an edit
+changes the tree after proof, rerun all declared verification tiers.
 
 Review is a separate agent from whoever built, and it runs before the commit,
 so the reviewer reads the working tree against the recorded `base`. Standard
@@ -162,24 +170,12 @@ Blocking findings route to a scoped build, then a fresh review. After the same
 gate blocks twice with no new evidence id, the conductor stops and asks the user
 rather than spinning.
 
-## 8. Clean, commit, document
+## 8. Clean and commit
 
 The conductor stages only attributable paths. `clean?` scans the staged diff for
-staged coordinator state, hardcoded secrets, and debugger statements. The conductor
-then commits, and the git pre-commit gate re-runs `framed?` through `clean?`
-and refuses the commit at the first block. That holds even when the model
-skipped a gate or the commit message claims nothing.
-
-When product behavior, architecture, component contracts, commands, or
-deployment changed, the conductor refreshes portable consumer documentation:
-
-- `docs/architecture.md` for system topology and component inventory;
-- `docs/dataflow.md` for end-to-end movement and state transitions;
-- `docs/components/<name>.md` for substantial component contracts;
-- README, AGENTS, PRODUCT, DESIGN, docs index, or deployment guide only when
-  their owned facts changed.
-
-Each fact has one owning document; other files link instead of copying.
+staged coordinator state, hardcoded secrets, and debugger statements. When the
+[Git hook is installed](../../ARCHITECTURE.md#76-hooks), it reruns `framed?`
+through `clean?` at commit time and refuses the commit at the first block.
 
 ## 9. Ship and observe
 
@@ -197,6 +193,6 @@ outcome: the full rollup is appended to `history.md`, `product.md` keeps one-lin
 views of the newest features and learnings, and `CURRENT` pops. If the feature
 interrupted another one, that earlier ledger becomes active again.
 
-On any new session, the start hook injects the agreed conventions and, when a
-feature is active, its ledger tail. Running the
-ordered gates reconstructs the exact next action.
+Claude Code's session hook and Codex's explicit preflight inject the agreed
+conventions, backlog titles, and the active feature's ledger tail. Running the
+ordered gates reconstructs the next action.

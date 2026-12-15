@@ -3,9 +3,10 @@
 Coding Agent guides Claude Code and Codex from an agreed requirement to a verified change, with human approval for consequential decisions.
 
 The software delivery workflow covers planning, implementation, review, and
-authorized deployment. Each gate checks the evidence for the current code.
+authorized deployment. Executable gates check that the requirements for each
+stage are met.
 
-[![Version](https://img.shields.io/badge/version-7.3.2-blue)]()
+[![Version](https://img.shields.io/badge/version-7.3.3-blue)]()
 [![Agents](https://img.shields.io/badge/agents-6-green)]()
 [![Skills](https://img.shields.io/badge/skills-60-green)]()
 [![Gates](https://img.shields.io/badge/gates-8-green)]()
@@ -31,11 +32,11 @@ authorized deployment. Each gate checks the evidence for the current code.
 - **Architecture as dialogue.** Before a consequential ADR is written, the
   planner can pause and return one to three system- or component-level questions.
   The conductor asks you, records your answers, and then resumes planning.
-- **Evidence instead of narration.** Tests, reviews, design approval, deploys,
-  and health checks are recorded against the current source tree. “It passed”
-  without a matching evidence entry does not clear a gate.
-- **A commit wall.** While a feature is active, a git pre-commit gate refuses any
-  commit that lands past an unmet gate, whatever the commit message says.
+- **Recorded verification.** Tests, reviews, deploys, and health checks are
+  recorded against the current source tree. Design approval binds to the
+  approved `design.html`.
+- **A commit wall.** When the Git hook is in place and a feature is active, it
+  refuses to commit while a pre-commit gate is unmet.
 - **Human authority at one-way doors.** Intent, irreversible architecture,
   visual approval, destructive actions, deployment, and push stay with you.
 - **Five engineering procedures on demand.** Frame and plan, model the domain,
@@ -83,9 +84,7 @@ See [Architecture](ARCHITECTURE.md) and [Primitives](docs/concepts/primitives.md
 ## The delivery arc
 
 ```text
-Frame → [Architect] → [Design] → Build → Prove → Review → [Ship → Observe]
-  │          │            │         │       │        │        │       │
-framed? architected? designed?      proven? reviewed? clean? shipped? observed?
+Frame → [Architect] → [Design] → Build → Prove → Review → Commit → [Ship → Observe]
 ```
 
 Brackets mark conditional stages. A documentation-only change does not need a UI
@@ -100,10 +99,10 @@ need deployment gates. The gate sequence stays fixed while applicability flexes.
 
 | Gate | What it requires |
 |---|---|
-| `framed?` | A non-empty intent carrying the user’s recorded agreement |
+| `framed?` | A non-empty intent and delivery plan with the user's recorded agreement |
 | `architected?` | A live ADR for consequential work; explicit agreement for a one-way door |
 | `designed?` | The human's browser verdict still matches `design.html` byte-for-byte (re-checked on every run), or the user declined visual review in their own words |
-| `proven?` | Every declared verification tier green at the current tree |
+| `proven?` | Current passing evidence for every declared tier, including `e2e` for UI changes, plus a test reference or documented exception for each agreed convention |
 | `reviewed?` | A current qualitative review with zero blocking findings (quick lane: a measured small, low-risk diff) |
 | `clean?` | No coordinator state, hardcoded secrets, or debugger statements in the staged diff |
 | `shipped?` | Successful deployment evidence when deployment is in scope |
@@ -142,27 +141,29 @@ Project coordination lives under `.coding-agent/` and is gitignored:
     └── design-verdict.json SHA-bound human verdict, when applicable
 ```
 
-The ledger is written only by the conductor. Evidence is written only by
-`lib/record.sh`; a hook rejects direct edits and obvious shell or interpreter
-writes. Gate results can be recomputed after session restart or context
-compaction.
+The conductor owns the ledger, and `lib/record.sh` appends evidence. Claude
+Code's evidence hook guards against accidental direct writes. Gate results can
+be recomputed after a session restart or context compaction.
 
-`ledger.sh init` also installs a small git `pre-commit` shim. While a feature is
-active it runs `framed?` through `clean?` and refuses the commit at the first
-block; with no active feature it does nothing. It never overwrites a hook it did
-not write and skips repositories that use `core.hooksPath` (husky and similar),
-telling you to call `hooks/pre-commit.sh` from your own hook instead.
+Feature initialization attempts to install a small Git `pre-commit` shim. If
+the plugin reports that installation was skipped, see the
+[hook integration guide](ARCHITECTURE.md#76-hooks) for managed hooks and
+protected Git directories.
 
 ## Install
+
+Run these commands from the root of the checkout containing the version you
+want to use.
 
 ### Codex
 
 ```bash
-codex plugin marketplace add /path/to/coding-agent
+codex plugin marketplace add "$PWD"
 codex plugin add coding-agent@coding-agent-local
 ```
 
-Start a new task, then invoke the delivery skill:
+After a local version bump, rerun `codex plugin add coding-agent@coding-agent-local`.
+Start a new chat and invoke the delivery skill:
 
 > Use `$coding-agent:delivery-pipeline` to implement this feature end to end.
 
@@ -172,9 +173,13 @@ Codex subagents.
 ### Claude Code
 
 ```bash
-git clone https://github.com/devjarus/coding-agent ~/.claude/plugins/coding-agent
-claude --plugin-dir ~/.claude/plugins/coding-agent
+claude plugin install coding-agent --marketplace "$PWD" --scope user
 ```
+
+After a local version bump, run
+`claude plugin update coding-agent@coding-agent-local --scope user` and restart
+Claude Code. For a single session from the working tree, use
+`claude --plugin-dir "$PWD"`.
 
 The manifest registers `conductor`, `planner`, `developer`, `diagnostician`,
 `designer`, and `deployer`, with the conductor selected by `settings.json`.
@@ -204,12 +209,13 @@ five procedures and can read the other packaged skills by path.
 You: Build a notes API with Node and SQLite. Add POST /notes and GET /notes?tag.
 
 Conductor  → picks the standard lane and asks you to confirm the frame
-Planner    → asks one data-ownership question, then records the chosen ADR
-Conductor  → writes tests and implementation; `ca prove` records each tier
+Planner    → returns a data-ownership question if it affects the design
+Conductor  → asks you and records the decision when an ADR is needed
+Conductor  → writes tests, implementation, and affected docs; `ca prove` records each tier
 Developer  → reviews the diff read-only and writes review.md; `ca verdict`
 Conductor  → `ca commit` stages only attributable paths, runs clean?, commits
-             (the pre-commit gate re-checks every gate before the commit lands)
-Conductor  → refreshes affected project docs and asks before push/deployment
+             (the installed Git hook checks framed? through clean?)
+Conductor  → closes the feature with a summary and learnings
 ```
 
 ## Documentation

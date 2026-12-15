@@ -47,10 +47,10 @@ questions, or the building of quick and standard changes.
 
 1. Read the consumer project's `AGENTS.md` and inspect git state. Preserve all
    pre-existing work.
-2. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"` once. Codex runs no
-   lifecycle hooks, so this is the explicit preflight: it gitignores
-   `.coding-agent/` before any state is written and refreshes the git
-   pre-commit gate. Read its output for resume state.
+2. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"` once. This plugin
+   runs that preflight explicitly in Codex. It ignores `.coding-agent/` before
+   writing state and attempts to refresh the Git pre-commit gate. Read its
+   output for resume state and any reason the hook refresh was skipped.
 3. If `.coding-agent/CURRENT` identifies an active feature ledger, resume it. Read the
    ledger tail and evidence file; do not initialize competing state.
 4. Otherwise initialize product and feature state with the absolute scripts:

@@ -132,9 +132,8 @@ prove → review → clean → commit → deploy → observe
                                       └────────────────┴─► rollback last known-healthy → diagnose
 ```
 
-The commit step is guarded twice: the conductor runs `clean?` on the staged
-diff, and the git pre-commit gate re-runs the arc up to `clean?` before the
-commit lands.
+The conductor runs `clean?` on the staged diff. When the Git hook is in place,
+it also reruns the gates through `clean?` before the commit lands.
 
 A known-healthy rollback target requires both a successful deploy and a later
 successful observation at the same tree. The previous commit is not assumed to
@@ -145,7 +144,7 @@ be safe merely because it is previous.
 On session start:
 
 1. ensure `.coding-agent/` is gitignored;
-2. refresh the git pre-commit gate if the project already uses the runtime;
+2. attempt to refresh the Git pre-commit gate if the project already uses the runtime;
 3. read the last non-empty `CURRENT` entry;
 4. inject the active ledger tail;
 5. read its evidence file;
@@ -161,7 +160,7 @@ The product ledger survives across features:
 | Section | Growth rule |
 |---|---|
 | Vision/current state | conductor-owned current snapshot |
-| Conventions | one line per agreed rule, naming its contract test; only the user's words change one |
+| Conventions | one line per agreed rule with its contract test or `test: none (<why>)`. Only the user's words change a rule |
 | Decisions | append decisions; mark supersession; superseded ADRs may move to `history.md` |
 | Backlog | deferred work with its spec; delete an item when it ships |
 | Shipped | newest 12, one line each; full rollups in `history.md` |

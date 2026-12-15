@@ -82,8 +82,9 @@ whole sequence in one call and prints the next action.
 
 ## 3. Role architecture
 
-The six files under `agents/` are six registered roles. The conductor is the
-main loop; a dispatch creates a separate, stateless specialist instance.
+The six files under `agents/` define the roles. Claude Code registers them,
+and the Codex delivery skill uses them as instructions for the main chat and
+its subagents. A dispatch creates a separate, stateless specialist instance.
 
 Writes stay single-threaded: the conductor builds quick and standard changes
 itself, and specialists contribute judgment (review, architecture, diagnosis,
@@ -109,7 +110,7 @@ writes `review.md`.
 ```text
 .coding-agent/
 ├── CURRENT                     stack; last non-empty line is active
-├── product.md                  product-wide memory, read every session (≤ 12 KB)
+├── product.md                  product-wide memory, read every session (12 KB target)
 │   ├── vision/current state
 │   ├── conventions             agreed rules, each naming its contract test
 │   ├── decisions               live/superseded ADRs
@@ -147,7 +148,7 @@ Each evidence line records:
 id · kind · tier · command · exit · stdout_sha · tree_sha · head · timestamp · duration · output tail
 ```
 
-`tree_sha` hashes the content and paths of tracked and untracked project files
+`tree_sha` hashes the content and paths of tracked and non-ignored untracked project files
 while excluding `.coding-agent/`. It is stable across staging and committing
 byte-identical content, but changes when source changes. This lets gates reject a
 green result from an older tree.
@@ -155,10 +156,10 @@ green result from an older tree.
 For `kind=test`, `record.sh` accepts only the exact command declared as
 `test-command-<tier>` in the frozen intent. The `proven?` gate requires a current
 green entry for every declared tier, preventing a convenient unit command from
-standing in for integration or end-to-end coverage. It also blocks while any
-`product.md ## conventions` line names no existing test: an agreed rule is
-enforced by a contract test that discovers every instance from the code, so the
-next endpoint is checked without anyone remembering the rule.
+standing in for integration or end-to-end coverage. For each agreed convention,
+the gate checks for an existing test file or an exception recorded as
+`test: none (<why>)`. Write contract tests to discover the affected instances
+from the code.
 
 ## 6. Architecture decisions
 
@@ -184,9 +185,11 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 ### 7.1 `agents/conductor.md`
 
 - **Input:** user request, gate results, worker returns, durable state.
-- **Output:** user questions, bounded dispatches, ledger/product updates, explicit
-  staging/commit actions when authorized.
-- **Invariant:** no code writing and no claim-based advancement.
+- **Output:** user questions, bounded dispatches, ledger and product updates,
+  source and test changes in the quick and standard lanes, and explicit
+  staging and commit actions when authorized.
+- **Invariant:** the conductor owns ledger and product state and advances when
+  the applicable gates pass.
 - **Failure behavior:** log every block; after two same-gate blocks with no new
   evidence, stop and ask the user.
 
@@ -206,7 +209,8 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   `verdict`, `waive design`, `commit` (explicit paths → `clean?` → commit),
   `close`.
 - Composes `ledger.sh`, `record.sh`, and the gates; loosens none of them.
-- Every step prints the next action, so the model spends turns on judgment.
+- Successful intermediate steps print the next action. Failed proof reports
+  the blocked gate, and `close` reports the final outcome.
 
 ### 7.3a `lib/ledger.sh`
 
@@ -214,9 +218,10 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 - Implements feature interruption as a stack in `CURRENT`.
 - Freezes intent only when given the user’s recorded answer.
 - Supports revision markers, incident framing, rollback lookup, block history,
-  and feature rollup/close. Close appends the full rollup to `history.md` and
-  keeps `product.md` bounded (newest 12 shipped and 10 learnings, one line each).
-- On `init`, installs the git pre-commit gate (see 7.6).
+  and feature rollup/close. Close appends the full rollup to `history.md`,
+  retains the newest 12 shipped entries and 10 learnings in `product.md`, and
+  warns if the file exceeds 12,000 bytes.
+- On `init`, attempts to install the Git pre-commit gate (see 7.6).
 
 ### 7.4 `lib/record.sh`
 
@@ -233,34 +238,37 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 - `gates/lib.sh` owns root resolution, ledger parsing, hashing, evidence lookup,
   declared tiers, intent tags, strict design-verdict verification, and the
   pre-commit gate installer.
-- Most gates bind evidence to the current tree. `designed?` is the exception by
-  design: it re-verifies the human's verdict against `design.html` on every run,
-  so approval survives the build that implements it but not an edit to the
-  look-contract. It also passes on a waiver that quotes the user declining
-  visual review.
+- Test, review, deploy, and observe evidence is checked against the current
+  tree. `designed?` checks the human's verdict against `design.html` on every
+  run. Editing that file invalidates the approval. The gate also accepts a
+  waiver that quotes the user declining visual review.
 - `reviewed?` lets the quick lane skip review only while the diff since the
   recorded `base` is ≤ 150 lines and the intent has no `ui`, `consequential`, or
   `deploys` tag. The lane is measured, not trusted.
 
 ### 7.6 `hooks/`
 
-- `session-start.sh` ensures `.coding-agent/` is ignored before state is written,
-  refreshes the pre-commit gate in projects already using the runtime, then
-  injects the agreed conventions (every session, capped at 3 KB) and, on resume,
+- `session-start.sh` ensures `.coding-agent/` is ignored before state is written.
+  In projects already using the runtime, it attempts to refresh the pre-commit
+  gate and injects agreed conventions (up to 3,000 bytes), backlog titles, and
   the active ledger tail.
-- `evidence-wall.sh` (PreToolUse) denies Edit/Write to `evidence.jsonl` and Bash
+- In Claude Code, `evidence-wall.sh` (PreToolUse) denies Edit/Write to `evidence.jsonl` and Bash
   commands that name it alongside a write mechanism (redirection, `tee`, in-place
   editors, file-moving tools, interpreter writes). It catches accidents, not a
   determined forger: an indirectly built path still gets through.
-- `pre-commit.sh` is a git hook, not a lifecycle hook. The shim `ledger.sh init`
-  installs calls it; while a feature is active it runs `framed?` through
-  `clean?` and refuses the commit at the first block. The check runs through
-  `record.sh` (`kind=run tier=commit`), so every gated commit leaves evidence
-  whose `head` is its parent; a commit without one went around the wall. It
-  proves the working tree the gates see, not a partially staged snapshot. It
-  never overwrites a foreign hook and skips a managed `core.hooksPath`.
-- Codex runs no lifecycle hooks: the `delivery-pipeline` skill runs
-  `session-start.sh` explicitly, and the git gate works there unchanged.
+- When installed or called by an existing Git hook, `pre-commit.sh` runs
+  `framed?` through `clean?` for the active feature and refuses the commit at the
+  first block. It records `kind=run tier=commit` with the commit's parent as
+  `head`. Proof covers the working tree. A partially staged snapshot receives
+  staged hygiene checks only.
+- The installer reports a skipped install for a foreign hook, a managed
+  `core.hooksPath`, or a directory it cannot write. A failed refresh preserves
+  an existing shim. With a managed or foreign hook, call `hooks/pre-commit.sh`
+  from that hook using the absolute plugin path. If Git's hook directory is
+  protected, install from a shell with write access or run the pre-commit gates
+  manually before committing.
+- The Codex adapter runs `session-start.sh` explicitly. The installed Git hook
+  runs on either host.
 - Hooks are safety rails; workflow transitions remain visible in gates.
 
 ### 7.7 Design-review surface

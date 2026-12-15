@@ -70,8 +70,9 @@ coding-agent/
   before drafting an ADR.
 - **Explicit staging:** never stage `.coding-agent/`, unrelated changes, or a
   repo-wide pathspec. `clean?` blocks staged coordinator state.
-- **Commit wall:** while a feature is active, the git pre-commit gate refuses a
-  commit past an unmet gate. Agents never pass `--no-verify`.
+- **Commit wall:** when installed or integrated into an existing Git hook, the
+  pre-commit gate refuses commits past unmet gates for an active feature. Agents
+  never pass `--no-verify`. See [hook integration](ARCHITECTURE.md#76-hooks).
 - **Human design verdict:** `designed?` re-verifies the browser verdict against
   `design.html` itself; a recorded command alone is never approval. Only the
   user's own words can waive it (`ca waive design --answer`).

@@ -29,8 +29,9 @@ Properties:
 - **Closure rolls knowledge forward, bounded:** the full rollup goes to
   `history.md`; `product.md` keeps one-line views of the newest features and
   learnings, so what every session reads stays short as the product grows.
-- **Conventions are enforced, not remembered:** each agreed rule names the
-  contract test that checks every instance; `proven?` blocks while one doesn't.
+- **Conventions are checked:** each agreed rule names a contract test that
+  checks every instance, or records an exception as `test: none (<why>)`.
+  `proven?` blocks while a convention has neither.
 
 The ledger records decisions and transitions. It does not prove that a command
 ran successfully.
@@ -57,12 +58,12 @@ Every entry carries:
 | `dur_s` | Wall-clock seconds the command ran |
 | `out_tail` | Last lines of output (≤1.5 KB), so a red run is diagnosable later |
 
-Test evidence is accepted only when its command exactly matches the frozen
-intent’s `test-command-<tier>` contract. The evidence-wall hook rejects direct
-edits and obvious shell or interpreter writes, and concurrent recorders
-serialize their append. The wall guards against accidents; it is not a hard
-security boundary, so gates still check every line against the current tree
-and frozen command.
+`record.sh` accepts a test command only when it exactly matches the frozen
+intent's `test-command-<tier>` entry. Concurrent recorders serialize their
+appends. In Claude Code, the evidence hook blocks direct edits and obvious
+shell or interpreter writes as an extra guard against accidental edits.
+`proven?` checks for a declared command and a passing result at the current
+tree for every tier.
 
 Evidence proves execution. It does not decide whether the result is sufficient
 to advance.

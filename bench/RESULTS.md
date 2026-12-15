@@ -1,14 +1,16 @@
 # SDLC routing migration (2026-12-11)
 
-The v7.3.0 candidate uses five existing skills for routine delivery. A local
+The v7.3.0 release uses five existing skills for routine delivery. A local
 host discovery check found six roles and six core skills in Claude Code, all
 60 skills in Codex, and zero bundled MCP servers on both hosts. On v7.2.1 the
 same Claude host discovered the six roles and zero skill commands. The four
 skills named by the old developer preload list occupied 21,308 bytes on disk.
-Actual prompt tokens, latency, task quality and cost still need paired runs.
+Later v7.3.2 checks verified installation on both hosts and accurate reporting
+when Codex protects the Git hook directory. Comparing prompt tokens, latency,
+task quality, and cost still requires paired runs.
 
 Compare three configurations on the same pinned Claude model and task fixtures:
-v7.2.1 (`0f151f5`), this candidate, and native with `rules3`. Use independent
+v7.2.1 (`0f151f5`), v7.3.0 (`23f6c69`), and native with `rules3`. Use independent
 scratch directories for the two plugin snapshots. Score three repetitions each
 on `small-pricing-fix`, `longrun-library`, and a frontend task exercising
 version-matched docs. The frontend fixture is still needed. Record correctness,
@@ -42,8 +44,9 @@ yet measures what its review and gates add beyond the hidden tests.
      erosion and verbosity. The best test of whether review/gates keep a
      codebase from rotting. Check first that its harness is public.
    - [Terminal-Bench 2.0](https://www.tbench.ai/docs/run-terminal-bench-2-0) via
-     Harbor — a 20-task slice as the correctness floor. Harbor runs
-     `claude-code`; a custom agent (`--agent-import-path`) adds `--plugin-dir`.
+     Harbor — a 20-task slice as the correctness floor. The custom Harbor agent
+     loads the plugin with `--plugin-dir`. See the
+     [external benchmark guide](external/README.md) for commands.
    - [SWE-EVO](https://github.com/bdqnghi/SWE-EVO) — release-note-sized changes
      to mature Python repos, with partial credit; for real-codebase evidence.
 4. Related finding to keep in mind: *Evaluating AGENTS.md* (ICLR 2026) found

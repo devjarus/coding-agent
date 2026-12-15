@@ -14,13 +14,9 @@ worker decision.
 
 ## Development setup
 
-```bash
-git clone https://github.com/devjarus/coding-agent
-cd coding-agent
-claude --plugin-dir "$(pwd)"
-```
-
-No build step is required.
+Run `claude --plugin-dir "$PWD"` from the checkout root to test the working tree
+in a single session. For a persistent install on either host, see
+[Install](README.md#install). There is no build step.
 
 ## What to contribute
 
@@ -28,7 +24,8 @@ No build step is required.
 - Clearer, shorter role instructions
 - Deterministic assertions for previously prose-only claims
 - Engineering skills with a defined trigger and bounded scope
-- MCP integrations that support research, testing, design review, or deployment
+- Guidance for using optional host integrations for research, testing, design
+  review, or deployment
 - Scenario evals derived from real failures
 - Documentation corrections grounded in the current runtime
 
@@ -42,8 +39,9 @@ evals/run.sh 00-smoke
 evals/run.sh 08-wall-integrity
 ```
 
-For broader runtime changes, also run `evals/run.sh all`. For version-sensitive
-skills, update and validate `skills/freshness.json`.
+For broader runtime changes, also run `evals/run.sh all` with an authenticated
+Claude Code CLI. For version-sensitive skills, update and validate
+`skills/freshness.json`.
 
 ## Agent changes
 

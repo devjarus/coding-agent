@@ -60,22 +60,24 @@ run after each phase including earlier phases' tests.
 | `memory` | native with built-in auto-memory switched on |
 | `rules` | native plus a two-line `CLAUDE.md` asking for conventions as discovered-instance tests (`bench/arms/rules/`) — the control for whether the plugin is needed for that |
 | `rules3` | `rules` plus a third line: write deferred work's full spec to `BACKLOG.md` and build from it (`bench/arms/rules3/`) |
+| `plugin` | the plugin snapshot, loaded with `--plugin-dir` |
 
 Any directory under `bench/arms/<name>/` is a seed arm: native Claude Code with
 its files committed into the repo before session 1. External benchmarks
 (Terminal-Bench, SlopCodeBench, SWE-EVO) and their Harbor adapter are in
 [external/README.md](external/README.md).
-| `plugin` | the plugin snapshot, loaded with `--plugin-dir` |
 
 ## Rules of the comparison
 
-1. Same prompt, same seed repo, same machine, and the same pinned model
-   (`--model`, default `claude-sonnet-5`; subagents inherit it). The only
-   difference is `--plugin-dir`.
-2. The plugin arm loads the plugin exactly as users do (registered agents,
-   hooks, conductor as main agent), from a snapshot that excludes `bench/`, so
-   the hidden tests are unreachable.
-3. Runs happen outside the repository, so no agent can walk up to the tests.
+1. Use the same prompt, seed repo, machine, and pinned model for all arms.
+   Pass the model with `--model`. Each arm adds only the behavior listed above.
+2. Use a clean, authenticated Claude Code configuration for every arm. Keep
+   user-installed plugins and other add-ons disabled so the controls run with
+   just their specified setup. The plugin arm loads its snapshot with
+   `--plugin-dir`, including the registered agents, hooks, and conductor.
+3. Keep the scratch work directory outside the source checkout, including when
+   passing `--work`. The hidden tests stay outside the task working copy and
+   the plugin snapshot.
 4. One rep is directional. Claims need `min_reps_to_claim` reps per arm.
 5. Architecture changes are justified by a scoreboard delta, and a component
    that does not move a number is a candidate for deletion.
@@ -92,14 +94,16 @@ Latest numbers and what they mean: [RESULTS.md](RESULTS.md).
 ```bash
 bench/selftest.sh                                        # zero cost: hidden tests pass on references
 bench/run.sh small-pricing-fix --arm both                # one task, native + plugin
-bench/run.sh longrun-library --arm rules --work /tmp/lr  # one arm: native|memory|rules|plugin
-bench/run.sh all --arm both --reps 3                     # the full claim
+bench/run.sh longrun-library --arm rules --work /tmp/lr  # rules control
+bench/run.sh all --arm both --reps 3                     # native and plugin only
+bench/run.sh longrun-library --arm rules --reps 3        # replicate the rules control
 bench/report.py <results-dir>...                         # scoreboard vs goal.json
 bench/rescore.py <results-dir>...                        # re-score after the hidden suites change
 ```
 
-**Running it locally.** Requirements: an authenticated `claude` CLI, Python 3,
-git. No Docker. `--permission-mode bypassPermissions` is refused under root, so
+**Running it locally.** The runner needs an authenticated `claude` CLI, Python 3,
+Git, and `timeout` on `PATH` (available with GNU coreutils). No Docker is
+required. `--permission-mode bypassPermissions` is refused under root, so
 run as a normal user (in a disposable container as root, set `IS_SANDBOX=1`).
 Work goes to `/tmp/ca-bench/<timestamp>-<label>` unless `--work` is given.
 Rough cost per run on the default model: single-session tasks $0.2–1.5 native;
