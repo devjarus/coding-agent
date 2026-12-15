@@ -174,7 +174,7 @@ intent_touches() { # tag
 # core.hooksPath (husky and friends keep hooks in tracked files). Prints one
 # status line: installed | skipped: <why>.
 ca_install_commit_gate() { # [plugin_root]
-  local plugin="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}" hooks hook
+  local plugin="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}" hooks hook shim
   git rev-parse --git-dir >/dev/null 2>&1 || { echo "skipped: not a git repository"; return 0; }
   if [ -n "$(git config --get core.hooksPath 2>/dev/null)" ]; then
     echo "skipped: core.hooksPath is set — add '$plugin/hooks/pre-commit.sh' to your managed pre-commit hook"
@@ -187,7 +187,13 @@ ca_install_commit_gate() { # [plugin_root]
     echo "skipped: an existing pre-commit hook is not coding-agent's — call '$plugin/hooks/pre-commit.sh' from it"
     return 0
   fi
-  cat > "$hook" <<SHIM
+  # Prepare the executable beside the target so a failed refresh leaves the
+  # existing hook intact.
+  shim="$(mktemp "$hooks/.coding-agent-pre-commit.XXXXXX")" || {
+    echo "skipped: cannot create the pre-commit shim in $hooks"
+    return 0
+  }
+  if cat > "$shim" <<SHIM && chmod +rx "$shim" && mv -f "$shim" "$hook"
 #!/bin/sh
 # coding-agent pre-commit gate — installed by the coding-agent plugin; delete this
 # file to disable. Blocks a commit while the active feature has an unmet gate.
@@ -196,8 +202,12 @@ gate="$plugin/hooks/pre-commit.sh"
 echo "coding-agent: \$gate not found — commit not gated (start a new session to refresh)" >&2
 exit 0
 SHIM
-  chmod +x "$hook"
-  echo "installed"
+  then
+    echo "installed"
+  else
+    rm -f "$shim"
+    echo "skipped: cannot install the executable pre-commit shim in $hooks"
+  fi
 }
 
 # A value from the intent section, e.g. `intent_value lane`.

@@ -8,7 +8,7 @@
       "name": "coding-agent",
       "source": "./",
       "description": "Software delivery workflow for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
-      "version": "7.3.1"
+      "version": "7.3.2"
     }
   ]
 }

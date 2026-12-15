@@ -50,6 +50,28 @@ ev_assert "a managed hooksPath is reported"        sh -c "echo '$out' | grep -q 
 ev_assert_not "nothing is written into hooksPath"  test -e "$side/managed/.husky/pre-commit"
 ev_assert "the skip reaches the session context"   sh -c "cd '$side/managed' && bash '$H' | grep -q 'commit gate not installed'"
 
+fresh_repo "$side/unwritable"
+out="$(cd "$side/unwritable" || exit 1
+  mktemp() { return 1; }
+  export -f mktemp
+  bash "$L" init f)"
+ev_assert "an unwritable hooks directory is reported as skipped" has "$out" 'commit gate: skipped: cannot create the pre-commit shim'
+ev_assert_not "a failed initial install leaves no hook" test -e "$side/unwritable/.git/hooks/pre-commit"
+
+fresh_repo "$side/failed-refresh"
+(cd "$side/failed-refresh" && bash "$L" init f >/dev/null)
+installed_shim="$side/failed-refresh/.git/hooks/pre-commit"
+printf '# prior shim\n' >> "$installed_shim"
+cp -p "$installed_shim" "$side/original-shim"
+# Simulate a denied refresh without depending on the process user's privileges.
+out="$(cd "$side/failed-refresh" || exit 1
+  chmod() { return 1; }
+  export -f chmod
+  bash "$H")"
+ev_assert "a failed hook refresh reaches the session context" has "$out" 'cannot install the executable pre-commit shim'
+ev_assert "a failed hook refresh preserves the executable" test -x "$installed_shim"
+ev_assert "a failed hook refresh preserves the prior shim" cmp -s "$installed_shim" "$side/original-shim"
+
 # The hook records a shell command before it checks gates. Keep that command
 # runnable when the plugin lives under a path containing spaces.
 spaced_plugin="$side/plugin with spaces"

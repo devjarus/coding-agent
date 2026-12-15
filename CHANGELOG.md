@@ -5,6 +5,13 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [7.3.2] — 2026-12-14 — Accurate commit hook installation status
+
+### Fixed
+
+- Report the commit hook as skipped when Git's hook directory is protected or
+  the shim cannot be installed. A failed refresh leaves an existing shim intact.
+
 ## [7.3.1] — 2026-12-12 — Product terminology
 
 ### Changed

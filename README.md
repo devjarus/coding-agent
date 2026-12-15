@@ -5,7 +5,7 @@ Coding Agent guides Claude Code and Codex from an agreed requirement to a verifi
 The software delivery workflow covers planning, implementation, review, and
 authorized deployment. Each gate checks the evidence for the current code.
 
-[![Version](https://img.shields.io/badge/version-7.3.1-blue)]()
+[![Version](https://img.shields.io/badge/version-7.3.2-blue)]()
 [![Agents](https://img.shields.io/badge/agents-6-green)]()
 [![Skills](https://img.shields.io/badge/skills-60-green)]()
 [![Gates](https://img.shields.io/badge/gates-8-green)]()
