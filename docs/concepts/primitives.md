@@ -1,8 +1,7 @@
 # Runtime primitives
 
-coding-agent is built on exactly three state-and-control primitives: **ledger**,
-**evidence**, and **gate**. Roles, skills, hooks, and workflows operate on these
-primitives; they do not introduce another state model.
+The **ledger** preserves intent, **evidence** records execution and a **gate**
+checks whether the work can advance. All four roles share these primitives.
 
 ## Ledger
 
@@ -17,8 +16,6 @@ A ledger is the durable account of what a feature means and what happened to it.
     └── ledger.md       intent, plan, status, and chronological log
 ```
 
-Properties:
-
 - **Single writer:** only the conductor edits ledger state.
 - **Human agreement is quoted:** freezing intent requires the user’s actual
   reply, not an agent-authored `approved: true` field.
@@ -26,15 +23,15 @@ Properties:
   the user agrees again.
 - **Interruptions are stacked:** an incident can become active without losing
   the feature it interrupted.
-- **Closure rolls knowledge forward, bounded:** the full rollup goes to
-  `history.md`; `product.md` keeps one-line views of the newest features and
-  learnings, so what every session reads stays short as the product grows.
+- **Closure** — the full rollup goes to `history.md`. Recent features and
+  learnings each occupy one line in `product.md`.
 - **Conventions are checked:** each agreed rule names a contract test that
   checks every instance, or records an exception as `test: none (<why>)`.
   `proven?` blocks while a convention has neither.
 
-The ledger records decisions and transitions. It does not prove that a command
-ran successfully.
+The conductor keeps decisions and transitions in the ledger. A research
+finding belongs there only if it affects the work or a future decision.
+Full search transcripts and intermediate agent context stay out of the ledger.
 
 ## Evidence
 
@@ -43,8 +40,6 @@ Evidence is an append-only JSONL record written exclusively by `lib/record.sh`.
 ```json
 {"id":7,"kind":"test","tier":"e2e","cmd":"npm run test:e2e","exit":0,"stdout_sha":"…","tree_sha":"…","head":"…","at":"…","dur_s":12,"out_tail":"…"}
 ```
-
-Every entry carries:
 
 | Field | Meaning |
 |---|---|
@@ -77,14 +72,12 @@ Git state.
 {"gate":"proven","status":"block","reason":"no passing test at current tree for tier: e2e"}
 ```
 
-Every gate returns one of:
+- `pass` — applicable and satisfied
+- `block` — applicable but missing or contradictory evidence
+- `n/a` — not applicable to this feature
 
-- `pass` — applicable and satisfied;
-- `block` — applicable but missing or contradictory evidence;
-- `n/a` — not applicable to this feature.
-
-Gates are read-only. They report what is missing; the conductor routes work to
-the owning role and reruns the predicate.
+Gates are read-only. They report what is missing. The conductor resolves the
+block directly or assigns a bounded task and checks the result.
 
 ## Composition
 
@@ -98,24 +91,15 @@ gate decides whether the current claim is justified
 safe transition to the next delivery stage
 ```
 
-The delivery workflow, agent roles, and skills are compositions around this
-equation:
-
-- A **role** is a bounded actor contract.
-- A **skill** is reusable knowledge loaded when relevant.
-- A **hook** protects an invariant at a tool or git boundary: the evidence wall
-  at tool calls, the pre-commit gate at `git commit`.
-- A **workflow** is the conductor repeatedly running ordered gates and routing
-  blocked work.
-
-They are useful concepts, but the durable runtime can always be reconstructed
-from the three primitives.
+A role defines what an agent can do. A skill supplies guidance for the current
+decision. Hooks run at specific boundaries, such as session start or a commit.
+The [workflow](workflow.md) ties these together. An agent's return can guide
+the conductor, but only recorded evidence counts for an execution claim.
 
 ## Why only three
 
-More artifact types and protocol-specific state make recovery harder: after a
-long session, the coordinator must remember which file and which transition was
-authoritative. Here, recovery is mechanical:
+These three primitives let a new session reconstruct the current state from
+the repository.
 
 1. Read `CURRENT` and the active ledger.
 2. Read `evidence.jsonl`.

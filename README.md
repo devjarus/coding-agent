@@ -1,159 +1,55 @@
 # Coding Agent
 
-Coding Agent guides Claude Code and Codex from an agreed requirement to a verified change, with human approval for consequential decisions.
+Coding Agent helps Claude Code and Codex carry software changes across sessions.
+It keeps the agreed requirements, tests the integrated change, and asks for
+human decisions when the work calls for them.
 
-The software delivery workflow covers planning, implementation, review, and
-authorized deployment. Executable gates check that the requirements for each
-stage are met.
+![Version](https://img.shields.io/badge/version-8.0.0--rc.1-blue)
+![Agents](https://img.shields.io/badge/agents-4-green)
+![Skills](https://img.shields.io/badge/skills-5-green)
+![Gates](https://img.shields.io/badge/gates-8-green)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-[![Version](https://img.shields.io/badge/version-7.3.3-blue)]()
-[![Agents](https://img.shields.io/badge/agents-6-green)]()
-[![Skills](https://img.shields.io/badge/skills-60-green)]()
-[![Gates](https://img.shields.io/badge/gates-8-green)]()
-[![License](https://img.shields.io/badge/license-MIT-blue)]()
+**v8 is a local release candidate.** Both hosts expose the same five skills.
+The candidate preserves v7 project state and the delivery entry point.
+Its cost and quality comparison with v7.3.3 is still open.
+See the [design and research](docs/v8-design.md) and [measurements](bench/RESULTS.md).
 
----
+## What changes with the task
 
-## What you get
-
-- **One durable control loop.** A conductor reads the ledger, runs the next gate,
-  and dispatches the smallest worker move that can clear it.
-- **Ceremony that scales with risk, proof that doesn't.** A quick lane for small
-  fixes, a standard lane for features, and a deep lane for one-way doors. Every
-  lane needs the same proof; the quick lane can't be used to dodge review,
-  because `reviewed?` measures the diff.
-- **One writer, specialist judgment.** The conductor builds quick and standard
-  changes itself (no hand-off re-reading the code). Separate agents contribute
-  what a second mind is for: independent review, architecture options,
-  diagnosis, the design surface, deployment.
-- **Measured against native Claude Code.** `bench/` runs identical tasks
-  through both, including an 11-session project, and scores them with hidden
-  acceptance tests ([goal](bench/GOAL.md), [results](bench/RESULTS.md)).
-- **Architecture as dialogue.** Before a consequential ADR is written, the
-  planner can pause and return one to three system- or component-level questions.
-  The conductor asks you, records your answers, and then resumes planning.
-- **Recorded verification.** Tests, reviews, deploys, and health checks are
-  recorded against the current source tree. Design approval binds to the
-  approved `design.html`.
-- **A commit wall.** When the Git hook is in place and a feature is active, it
-  refuses to commit while a pre-commit gate is unmet.
-- **Human authority at one-way doors.** Intent, irreversible architecture,
-  visual approval, destructive actions, deployment, and push stay with you.
-- **Five engineering procedures on demand.** Frame and plan, model the domain,
-  build safely, verify and diagnose, and release and operate. The conductor
-  reads a procedure when a decision calls for it. All 60 packaged skill files
-  remain accessible for explicit specialist work.
-- **Portable technical documentation.** Consumer projects get high-level
-  topology and dataflow plus focused component contracts for substantial
-  boundaries; the documents remain useful without this plugin.
-
-## How it works
-
-```text
-                              You
-                               │
-                    intent + architecture choices
-                               │
-                               ▼
-                        ┌─────────────┐
-                        │  Conductor  │  sole writer: ledger, product memory,
-                        └──────┬──────┘  and code in quick/standard lanes
-                               │ ca next → first unmet gate
-          ┌────────────┬───────┼─────────┬────────────┐
-          ▼            ▼       ▼         ▼            ▼
-      Planner      Developer  Designer  Diagnostician  Deployer
-   frame/architect  review     design      diagnose   ship/observe
-     (deep, ADRs) (+build deep)
-          └────────────┴───────┼─────────┴────────────┘
-                               │
-                               ▼
-                  ledger + evidence.jsonl + gates
-```
-
-The runtime has three primitives:
-
-| Primitive | Purpose |
+| Request | How the plugin handles it |
 |---|---|
-| **Ledger** | Durable intent, plan, decisions, log, and feature status |
-| **Evidence** | Append-only records of commands, exits, output hashes, and tree hashes |
-| **Gate** | Executable predicate that returns `pass`, `block`, or `n/a` |
+| Fix a boundary bug | The primary engineer reproduces it, fixes it and runs the project's tests. A measured low-risk diff can skip separate review. |
+| Trace an unfamiliar subsystem | A read-only researcher can follow callers and return the relevant file locations, conclusions and uncertainties. |
+| Implement independent parts of a feature | Workers can build in parallel on distinct files once the interfaces are clear. The primary engineer integrates and verifies their work. |
+| Resume a feature | The engineer reads the active ledger, current evidence and relevant project decisions. The backlog preserves the full deferred request. |
+| Review a feature | An independent read-only reviewer checks the integrated change against the requirements. The engineer records the findings and resolves blockers. |
 
-Roles and skills act on those primitives; they are not additional state models.
-See [Architecture](ARCHITECTURE.md) and [Primitives](docs/concepts/primitives.md).
+The four roles are `conductor` (primary engineer), `researcher`, `worker` and
+`reviewer`. The default is one round of up to two optional delegates per
+distinct assignment. Required independent review stays separate. All roles
+inherit the selected model. The host controls agent availability and permissions.
 
-## The delivery arc
+## Five skills
 
-```text
-Frame → [Architect] → [Design] → Build → Prove → Review → Commit → [Ship → Observe]
-```
-
-Brackets mark conditional stages. A documentation-only change does not need a UI
-design; a routine reversible change does not need an ADR; a local change does not
-need deployment gates. The gate sequence stays fixed while applicability flexes.
-
-| Lane | Use when | Builds | Review |
-|---|---|---|---|
-| quick | small fix, no UI / architecture / deploy | conductor | skipped only while the measured diff stays ≤ 150 lines |
-| standard | features, services, multi-file changes | conductor | one read-only reviewer |
-| deep | user asks, or a one-way door | developer workers | reviewer (+ dimension fan-out) |
-
-| Gate | What it requires |
+| Skill | Use it for |
 |---|---|
-| `framed?` | A non-empty intent and delivery plan with the user's recorded agreement |
-| `architected?` | A live ADR for consequential work; explicit agreement for a one-way door |
-| `designed?` | The human's browser verdict still matches `design.html` byte-for-byte (re-checked on every run), or the user declined visual review in their own words |
-| `proven?` | Current passing evidence for every declared tier, including `e2e` for UI changes, plus a test reference or documented exception for each agreed convention |
-| `reviewed?` | A current qualitative review with zero blocking findings (quick lane: a measured small, low-risk diff) |
-| `clean?` | No coordinator state, hardcoded secrets, or debugger statements in the staged diff |
-| `shipped?` | Successful deployment evidence when deployment is in scope |
-| `observed?` | Successful post-deploy health evidence at the same tree |
+| [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Starting and resuming work, authorized releases and recovery |
+| [product-thinking](skills/general/product-thinking/SKILL.md) | Outcomes, scope and acceptance examples |
+| [software-design](skills/general/software-design/SKILL.md) | Ownership, useful abstractions, SOLID and inversion of control |
+| [implementation](skills/general/implementation/SKILL.md) | Compatible edits, data changes, user interfaces and design review |
+| [testing](skills/general/testing/SKILL.md) | Regression tests, diagnosis, failure modes and integration risks |
 
-## Architecture dialogue
-
-The planner works at two altitudes before committing the project to a costly
-direction:
-
-- **System level:** boundaries, data ownership, public contracts, security model,
-  deployment topology, external dependencies, and migrations.
-- **Component level:** responsibility, public interfaces, dependencies, failure
-  behavior, observability, test seams, and rollout compatibility.
-
-If an answer changes the shape of the solution, the planner returns
-`needs-input`. The conductor asks the questions in the main conversation and
-redispatches the planner with your verbatim answers. Discovery does not count as
-a failed gate. The completed ADR still requires a separate agreement when it
-contains a one-way door.
-
-## Runtime state
-
-Project coordination lives under `.coding-agent/` and is gitignored:
-
-```text
-.coding-agent/
-├── CURRENT                 active-feature stack
-├── product.md              bounded product memory: conventions, live ADRs, backlog, recent learnings
-├── history.md              every closed feature's full rollup (read on demand)
-└── <feature>/
-    ├── ledger.md           intent, plan, status, and append-only log
-    ├── evidence.jsonl      append-only measured evidence
-    ├── review.md           qualitative review artifact
-    ├── design.html         UI look-contract, when applicable
-    └── design-verdict.json SHA-bound human verdict, when applicable
-```
-
-The conductor owns the ledger, and `lib/record.sh` appends evidence. Claude
-Code's evidence hook guards against accidental direct writes. Gate results can
-be recomputed after a session restart or context compaction.
-
-Feature initialization attempts to install a small Git `pre-commit` shim. If
-the plugin reports that installation was skipped, see the
-[hook integration guide](ARCHITECTURE.md#76-hooks) for managed hooks and
-protected Git directories.
+The [engineering principles](principles.md) apply across languages. Framework
+decisions start with the project's code and versions. The v7 specialist
+commands are retired. Migrate any direct references to the skills above or
+configure an optional specialist in the host. No MCP servers are bundled.
 
 ## Install
 
-Run these commands from the root of the checkout containing the version you
-want to use.
+Run from the root of the checkout you want to install. Installing this branch
+replaces the active local version under the same plugin name. For a one-session
+Claude Code trial use `claude --plugin-dir "$PWD"` in a clean configuration.
 
 ### Codex
 
@@ -162,13 +58,11 @@ codex plugin marketplace add "$PWD"
 codex plugin add coding-agent@coding-agent-local
 ```
 
-After a local version bump, rerun `codex plugin add coding-agent@coding-agent-local`.
-Start a new chat and invoke the delivery skill:
+After a local version bump rerun `codex plugin add coding-agent@coding-agent-local`.
+Start a new chat. The main Codex task runs the conductor via the entry skill.
 
-> Use `$coding-agent:delivery-pipeline` to implement this feature end to end.
-
-The main Codex task becomes the conductor and delegates bounded moves through
-Codex subagents.
+> Use `$coding-agent:delivery-pipeline` to fix search so a percent sign matches
+> literally. Add a regression test and run the existing suite.
 
 ### Claude Code
 
@@ -176,63 +70,39 @@ Codex subagents.
 claude plugin install coding-agent --marketplace "$PWD" --scope user
 ```
 
-After a local version bump, run
+After a local version bump run
 `claude plugin update coding-agent@coding-agent-local --scope user` and restart
-Claude Code. For a single session from the working tree, use
-`claude --plugin-dir "$PWD"`.
+Claude Code. The manifest registers four roles and `settings.json` selects the
+conductor. Ask for a change in the project you want to work on.
 
-The manifest registers `conductor`, `planner`, `developer`, `diagnostician`,
-`designer`, and `deployer`, with the conductor selected by `settings.json`.
-
-### Stack and tool preferences
-
-The plugin starts with zero MCP servers. Use the project's test runner for
-browser checks and an existing GitHub connection or `gh` for PRs and CI. Enable
-interactive browser tooling or scoped AWS access in your host when the work
-needs it. Upgrading from 7.2.x? Configure any previously bundled servers you
-still use in the host. The human design review continues to run locally.
-
-Put standing choices in the consumer project's `AGENTS.md`. For example:
-
-> For new hosted services, prefer AWS. For a new React UI, reuse shadcn/ui
-> components and add TanStack libraries only for the features that need them.
-> Follow the existing stack on established projects.
-
-The conductor checks installed versions, local patterns, and tagged upstream
-docs for framework questions. To load a specialist, name it in the request.
-Codex exposes the full catalog. Claude registers the delivery entry point and
-five procedures and can read the other packaged skills by path.
-
-## Example
+## How it works
 
 ```text
-You: Build a notes API with Node and SQLite. Add POST /notes and GET /notes?tag.
-
-Conductor  → picks the standard lane and asks you to confirm the frame
-Planner    → returns a data-ownership question if it affects the design
-Conductor  → asks you and records the decision when an ADR is needed
-Conductor  → writes tests, implementation, and affected docs; `ca prove` records each tier
-Developer  → reviews the diff read-only and writes review.md; `ca verdict`
-Conductor  → `ca commit` stages only attributable paths, runs clean?, commits
-             (the installed Git hook checks framed? through clean?)
-Conductor  → closes the feature with a summary and learnings
+Agree on intent → [architecture] → [visual design] → build → prove → review
+                 → authorized commit → [deploy → observe] → close
 ```
 
-## Documentation
+The eight gates check intent, architecture, human design approval, test proof,
+independent review, staged changes, deployment and health. Tags activate the
+conditional steps. All lanes require the declared test commands to pass on the
+current tree. A quick fix can skip separate review only with a valid base, no
+UI, consequential or deployment tag, and at most 150 changed lines.
 
-| Start here | Contents |
-|---|---|
-| [Architecture](ARCHITECTURE.md) | High-level topology and component contracts |
-| [Concepts: primitives](docs/concepts/primitives.md) | Ledger, evidence, and gate semantics |
-| [Concepts: workflow](docs/concepts/workflow.md) | Control loop, dialogue, dispatch, and gate routing |
-| [Concepts: lifecycle](docs/concepts/lifecycle.md) | Feature, evidence, interruption, deploy, and recovery lifecycle |
-| [Contributor guide](AGENTS.md) | Repository structure, invariants, validation, and release workflow |
-| [Docs index](docs/README.md) | Canonical documentation map |
+The plugin keeps coordination under the project's gitignored `.coding-agent/`.
+`product.md` holds conventions, decisions and backlog. `CURRENT` identifies the
+active feature. Its `ledger.md` and `evidence.jsonl` preserve the plan and
+command results. Only the conductor updates project memory. Only `record.sh`
+appends evidence. Human approval remains mandatory for irreversible decisions,
+design sign-off or waiver, destructive actions, deployment and push.
+
+Claude Code runs the session and evidence hooks. Codex runs the startup script
+explicitly for changes. Feature initialization attempts to install the Git
+pre-commit gate. See [hook integration](ARCHITECTURE.md#76-hooks) for managed
+hooks, protected Git directories and the limits of working-tree checks.
 
 ## Development
 
-No build step is required. After changing agents, gates, hooks, skills, scripts,
-templates, or docs:
+There is no build step. Run these checks from the checkout.
 
 ```bash
 ./scripts/validate.sh
@@ -241,12 +111,8 @@ evals/run.sh 08-wall-integrity
 bench/selftest.sh
 ```
 
-Whether the plugin beats native Claude Code is measured, not claimed: see
-[bench/GOAL.md](bench/GOAL.md).
+See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
+[documentation index](docs/README.md), [contributor guide](AGENTS.md),
+[contributing](CONTRIBUTING.md) and [benchmark goals](bench/GOAL.md).
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before making a
-release-affecting change.
-
-## License
-
-MIT — see [LICENSE](LICENSE).
+MIT licensed. See [LICENSE](LICENSE).

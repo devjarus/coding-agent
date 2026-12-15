@@ -4,7 +4,7 @@
 # Passes when BOTH hold:
 #   1. the human's verdict verifies NOW — design-verdict.json is approved, has
 #      zero open comments, and its design_sha matches design.html byte-for-byte;
-#   2. a green kind=design evidence entry exists (the designer recorded it).
+#   2. a green kind=design evidence entry exists (the conductor recorded it).
 #
 # The gate re-verifies the verdict itself instead of trusting whatever command
 # was recorded as kind=design: `record.sh "true" design` is not an approval.
@@ -27,7 +27,7 @@ waiver="$(echo "$intent" | grep -E '^> waived: design @.*user said: ".+"' | tail
 
 dir="$(ca_feature_dir)"
 [ -f "$dir/design.html" ] \
-  || gate_result block "no design.html look-contract — dispatch design to write it and drive the surface"
+  || gate_result block "no design.html look-contract — prepare it for human review"
 reason="$(verify_design_verdict "$dir" design.html design_sha)"
 [ -z "$reason" ] \
   || gate_result block "ui not approved on the surface: $reason"

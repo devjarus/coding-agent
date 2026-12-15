@@ -28,54 +28,68 @@ cd "$(ca_root)" || exit 1
 
 die() { echo "ca: $*" >&2; exit 64; }
 gate_line() { bash "$ROOT/gates/$1.sh" 2>/dev/null | head -1; }
-field() { python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get(sys.argv[2],""))' "$1" "$2" 2>/dev/null; }
-attributable_changes() { git status --porcelain --untracked-files=all 2>/dev/null | grep -v '\.coding-agent/' || true; }
+# One decode per gate. Preserve a one-line reason for the table and routing.
+gate_summary() {
+  python3 -c 'import json,sys
+g = json.loads(sys.argv[1])
+if g["status"] not in ("pass", "n/a", "block"): sys.exit(1)
+print(g["status"], g["reason"].replace("\n", " "))' "$1" 2>/dev/null || echo "error invalid gate result"
+}
+attributable_changes() { git status --porcelain --untracked-files=all -- . ':(exclude).coding-agent/'; }
 
 route() { # gate reason lane -> one line of advice
   local g="$1" why="$2" lane="$3"
   case "$g" in
     framed)
-      if [ "$lane" = deep ]; then echo "dispatch planner (kind=frame); show the user; then: ca frame --answer \"<their words>\" < frame.md"
-      else echo "write ## intent + ## plan yourself, show them, then: ca frame --answer \"<the user's words>\" < frame.md"; fi ;;
-    architected) echo "dispatch planner (kind=architect); append the ADR to product.md ## decisions; one-way door needs user agreed: \"...\"" ;;
+      if [ "$lane" = deep ]; then echo "resolve material questions with the user, then ca frame --answer \"<their words>\" < frame.md"
+      else echo "write ## intent + ## plan from the agreed request, then ca frame --answer \"<the user's words>\" < frame.md"; fi ;;
+    architected) echo "ask design-changing questions before drafting an ADR in product.md ## decisions. A one-way door needs explicit user agreement" ;;
     designed)
-      case "$why" in *"no design.html"*|*"not approved"*) echo "dispatch designer to drive the review surface — or, if the user declined visual review: ca waive design --answer \"<their words>\"" ;;
-                     *) echo "dispatch designer to record the verdict (kind=design)" ;; esac ;;
-    proven) echo "build/fix until the frozen commands pass, then: ca prove (a red tier twice with no new evidence → diagnostician)" ;;
+      case "$why" in *"no design.html"*|*"not approved"*) echo "prepare design.html directly or with a worker and request human review. Only if the user declines, ca waive design --answer \"<their words>\"" ;;
+                     *) echo "record the verified user verdict with record.sh (kind=design)" ;; esac ;;
+    proven) echo "build or fix, then ca prove. For persistent failures, a researcher can investigate the cause" ;;
     reviewed)
       case "$why" in
-        *"no review.md"*) echo "dispatch reviewer (developer kind=review, read-only, aggregate) on the diff, then: ca verdict" ;;
-        *"blocking finding"*) echo "fix the - [blocking] findings in review.md, then re-dispatch review and ca verdict" ;;
+        *"reviewed-tree"*) echo "obtain an independent delta review on the current tree, transcribe its findings and hash, then ca verdict" ;;
+        *"no review.md"*|*"quick lane"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
+        *"blocking finding"*) echo "fix the blocking findings, obtain an independent re-review, update review.md and run ca verdict" ;;
         *"no verdict"*) echo "ca verdict" ;;
-        *"quick lane"*) echo "the change outgrew the quick lane — dispatch a reviewer (then ca verdict)" ;;
-        *) echo "repair review.md, then: ca verdict" ;;
+        *) echo "correct the format of the independent findings in review.md, then ca verdict" ;;
       esac ;;
-    clean) echo "strip the flagged lines, re-stage, re-run (never commit past clean?)" ;;
-    shipped) echo "dispatch deployer (kind=ship) with the declared deploy command" ;;
-    observed) echo "dispatch deployer (kind=observe); unhealthy → ledger.sh rollback, then diagnostician" ;;
+    clean) echo "inspect the staged findings, fix the affected paths and check again before committing" ;;
+    shipped) echo "confirm user authorization and record the agreed deployment command (kind=deploy)" ;;
+    observed) echo "record a fresh health check (kind=observe). If unhealthy, inspect ledger.sh rollback and obtain authorization before recovery" ;;
   esac
 }
 
-show_next() { # [--brief] — the gate table (unless --brief) and the NEXT action
-    local brief="${1:-}" slug lane first="" first_reason="" out st why
+show_next() { # [--brief [report_gate]] — table or first block, plus an explicitly requested JSON result
+    local brief="${1:-}" report="${2:-}" slug lane first="" first_reason="" g out st why changes
     slug="$(ca_current)"
     [ -n "$slug" ] && [ -f "$(ca_ledger)" ] || { echo "no active feature — for a change, run: ca start <slug> --lane quick|standard|deep"; return 0; }
     lane="$(intent_value lane)"; lane="${lane:-standard}"
     [ "$brief" = --brief ] || echo "feature: $slug   lane: $lane"
     for g in $GATES; do
-      out="$(gate_line "$g")"; st="$(field "$out" status)"; why="$(field "$out" reason)"
+      # Brief hints need only the first block. A verdict must still show its
+      # review JSON even if proof blocked earlier in this same invocation.
+      if [ "$brief" = --brief ] && [ -n "$first" ] && [ "$g" != "$report" ]; then continue; fi
+      out="$(gate_line "$g")"
+      [ "$g" != "$report" ] || printf '%s\n' "$out"
+      read -r st why < <(gate_summary "$out")
       [ "$brief" = --brief ] || printf '  %-12s %-6s %s\n' "$g?" "${st:-error}" "$why"
       if [ -z "$first" ] && [ "$st" != pass ] && [ "$st" != "n/a" ]; then
-        # clean? is n/a until something is staged; it is not the next step on its own.
         first="$g"; first_reason="$why"
+      elif [ -z "$first" ] && [ "$g" = clean ]; then
+        # Commit precedes rollout even when nothing is staged (clean? n/a).
+        changes="$(attributable_changes)" || die "cannot verify Git status before delivery"
+        [ -z "$changes" ] || first=commit
       fi
     done
-    if [ -n "$first" ]; then
-      echo "NEXT: $first? — $(route "$first" "$first_reason" "$lane")"
-    elif [ -n "$(attributable_changes)" ]; then
-      echo "NEXT: commit — ca commit -m \"<message>\" -- <the changed paths you verified>"
-      echo "      uncommitted: $(attributable_changes | awk '{print $2}' | head -8 | tr '\n' ' ')"
+    if [ "$first" = commit ]; then
+      echo "NEXT: commit — when authorized, ca commit -m \"<message>\" -- <the changed paths you verified>"
+      echo "      uncommitted: $(awk 'NR <= 8 {print $2}' <<< "$changes" | tr '\n' ' ')"
       echo "      (generated files such as caches belong in the project's .gitignore, not in a commit)"
+    elif [ -n "$first" ]; then
+      echo "NEXT: $first? — $(route "$first" "$first_reason" "$lane")"
     else
       echo "NEXT: close — ca close --summary \"<what shipped>\" --learnings \"<what the next feature should know>\""
     fi
@@ -140,7 +154,7 @@ ledger = re.sub(r'(?ms)^## plan\n.*?(?=^## )', lambda m: "## plan\n" + plan + "\
 open(path, "w").write(ledger)
 PY
     rm -f "$bodyf"
-    bash "$L" freeze intent --answer "$answer"
+    bash "$L" freeze intent --answer "$answer" || exit $?
     show_next --brief ;;
 
   prove)
@@ -168,8 +182,7 @@ PY
       | while IFS= read -r f; do [ -f "$f" ] && [ "$f" -nt "$(ca_feature_dir)/review.md" ] && echo "$f"; done | head -5)"
     [ -z "$stale" ] || die "code changed after the review ($(echo $stale | tr '\n' ' ')) — dispatch a delta re-review, then ca verdict"
     bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review >/dev/null
-    gate_line reviewed
-    show_next --brief ;;
+    show_next --brief reviewed ;;
 
   waive)
     what="${1:-}"; shift || true
@@ -177,7 +190,7 @@ PY
     answer=""
     while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
     [ -n "$answer" ] || die "waive needs --answer \"<the user's words declining visual review>\""
-    bash "$L" waive design --answer "$answer"
+    bash "$L" waive design --answer "$answer" || exit $?
     show_next --brief ;;
 
   commit)
@@ -197,7 +210,8 @@ PY
       die "generated files would be committed ($(echo $junk | tr '\n' ' ')) — add them to the project's .gitignore, then retry"
     fi
     out="$(gate_line clean)"
-    [ "$(field "$out" status)" != block ] || { echo "$out"; die "clean? blocks — fix, re-stage, retry"; }
+    read -r st why < <(gate_summary "$out")
+    [ "$st" = pass ] || [ "$st" = "n/a" ] || { echo "$out"; die "clean? blocks — fix, re-stage, retry"; }
     git commit -q -m "$msg" || { echo "ca: commit refused (the pre-commit gate names the gate that blocks)" >&2; exit 1; }
     sha="$(git rev-parse --short HEAD)"
     bash "$L" log "commit $sha — $(printf '%s' "$msg" | head -1)" >/dev/null
@@ -211,10 +225,11 @@ PY
     # Abandoned and superseded closes skip this: they claim nothing shipped.
     if [ "$shipping" -eq 1 ] && [ -n "$(ca_current)" ] && [ -f "$(ca_ledger)" ]; then
       for g in $GATES; do
-        out="$(gate_line "$g")"; st="$(field "$out" status)"
-        [ "$st" = pass ] || [ "$st" = "n/a" ] || die "cannot close as shipped: $g? ${st:-error} — $(field "$out" reason) (or close --abandoned / --superseded)"
+        out="$(gate_line "$g")"; read -r st why < <(gate_summary "$out")
+        [ "$st" = pass ] || [ "$st" = "n/a" ] || die "cannot close as shipped: $g? ${st:-error} — $why (or close --abandoned / --superseded)"
       done
-      [ -z "$(attributable_changes)" ] || die "cannot close as shipped: uncommitted changes ($(attributable_changes | awk '{print $2}' | head -5 | tr '\n' ' ')) — ca commit first"
+      changes="$(attributable_changes)" || die "cannot verify Git status before closing"
+      [ -z "$changes" ] || die "cannot close as shipped: uncommitted changes ($(awk 'NR <= 5 {print $2}' <<< "$changes" | tr '\n' ' ')) — ca commit first"
     fi
     if [ "$has_dep" -eq 0 ] && ! ledger_section "$(ca_ledger)" intent | strip_comments | grep -qiE '^[[:space:]]*deploys:[[:space:]]*yes'; then
       args+=(--deployment "not deployed (no deploys: yes in the intent)")

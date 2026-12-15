@@ -56,16 +56,16 @@ codex_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))
   || error "manifest version mismatch: Claude=$claude_version Codex=$codex_version"
 
 manifest_ok=1
-for role in conductor planner developer diagnostician designer deployer; do
+for role in conductor researcher worker reviewer; do
   python3 - "$PLUGIN_ROOT/.claude-plugin/plugin.json" "./agents/$role.md" <<'PY' >/dev/null 2>&1 || manifest_ok=0
 import json,sys
 raise SystemExit(0 if sys.argv[2] in json.load(open(sys.argv[1]))["agents"] else 1)
 PY
 done
 manifest_count="$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["agents"]))' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null || echo 0)"
-[ "$manifest_ok" -eq 1 ] && [ "$manifest_count" -eq 6 ] \
-  && pass "Claude manifest registers only the six canonical roles" \
-  || error "Claude manifest agent list is not the canonical six-role set"
+[ "$manifest_ok" -eq 1 ] && [ "$manifest_count" -eq 4 ] \
+  && pass "Claude manifest registers only the four canonical roles" \
+  || error "Claude manifest agent list is not the canonical four-role set"
 
 python3 - "$PLUGIN_ROOT/.claude-plugin/plugin.json" <<'PY' >/dev/null 2>&1 || error "Claude manifest must register only ./hooks/hooks.json"
 import json,sys
@@ -83,8 +83,8 @@ template_count="$(find "$PLUGIN_ROOT/templates" -maxdepth 1 -type f | wc -l | tr
 mcp_count="$(jq -er '.mcpServers | objects | length' "$PLUGIN_ROOT/.mcp.json" 2>/dev/null || echo invalid)"
 printf '  inventory: %s agents · %s skills · %s gates · %s templates · %s MCP servers\n' \
   "$agent_count" "$skill_count" "$gate_count" "$template_count" "$mcp_count"
-[ "$agent_count" -eq 6 ] || error "expected 6 agents, found $agent_count"
-[ "$skill_count" -eq 60 ] || error "expected 60 skills, found $skill_count"
+[ "$agent_count" -eq 4 ] || error "expected 4 agents, found $agent_count"
+[ "$skill_count" -eq 5 ] || error "expected 5 skills, found $skill_count"
 [ "$gate_count" -eq 8 ] || error "expected 8 gates, found $gate_count"
 [ "$template_count" -eq 12 ] || error "expected 12 templates, found $template_count"
 [ "$mcp_count" = 0 ] || error "expected an empty MCP server map, found $mcp_count"
@@ -102,8 +102,7 @@ for file in "$PLUGIN_ROOT"/agents/*.md; do
   name="$(echo "$fm" | sed -n 's/^name:[[:space:]]*//p' | head -1)"
   [ "$name" = "$base" ] || { error "$rel declares name '$name'"; agent_ok=0; }
   model="$(echo "$fm" | sed -n 's/^model:[[:space:]]*//p' | head -1)"
-  echo "$model" | grep -qE '^(opus|sonnet|haiku|inherit|claude-(opus|sonnet|haiku)-[0-9]+)' \
-    || { error "$rel has unsupported model '$model'"; agent_ok=0; }
+  [ "$model" = inherit ] || { error "$rel must inherit the user's model"; agent_ok=0; }
   effort="$(echo "$fm" | sed -n 's/^effort:[[:space:]]*//p' | head -1)"
   echo "$effort" | grep -qE '^(low|medium|high|xhigh|max)$' \
     || { error "$rel has unsupported effort '$effort'"; agent_ok=0; }
@@ -171,20 +170,13 @@ grep -q 'verify_design_verdict' "$PLUGIN_ROOT/gates/designed.sh" || { error "des
 grep -q 'coding-agent/' "$PLUGIN_ROOT/gates/clean.sh" || { error "clean? does not block staged coordinator state"; gate_ok=0; }
 grep -q 'ca_install_commit_gate' "$PLUGIN_ROOT/lib/ledger.sh" || { error "ledger.sh init does not install the pre-commit gate"; gate_ok=0; }
 [ -x "$PLUGIN_ROOT/hooks/pre-commit.sh" ] || { error "hooks/pre-commit.sh missing or not executable"; gate_ok=0; }
-grep -q 'git add -- <explicit changed_paths' "$PLUGIN_ROOT/agents/conductor.md" || { error "conductor lacks explicit attributable staging"; gate_ok=0; }
-grep -q 'aggregate: false' "$PLUGIN_ROOT/agents/conductor.md" || { error "parallel review isolation contract missing"; gate_ok=0; }
-if grep -qE 'browser_(click|evaluate|fill_form)' "$PLUGIN_ROOT/agents/designer.md"; then
-  error "designer exposes approval-capable browser tools"; gate_ok=0
+grep -q 'ca commit .* -- <explicit paths>' "$PLUGIN_ROOT/agents/conductor.md" || { error "conductor lacks explicit attributable staging"; gate_ok=0; }
+if grep -qE 'browser_(click|evaluate|fill_form)' "$PLUGIN_ROOT"/agents/*.md; then
+  error "role exposes approval-capable browser tools"; gate_ok=0
 fi
 [ "$gate_ok" -eq 1 ] && pass "gate, evidence, design, and shared-workspace invariants present"
 
-echo "▸ principles + referenced skills"
-principle_ok=1
-for anchor in operating frame architect build prove diagnose review design ship; do
-  grep -qE "^## $anchor([[:space:]]|$)" "$PLUGIN_ROOT/principles.md" \
-    || { error "principles.md missing '$anchor' tier"; principle_ok=0; }
-done
-[ "$principle_ok" -eq 1 ] && pass "principle tier exists for every dispatch kind"
+echo "▸ delegation + referenced skills"
 
 if grep -q '^skills:' "$PLUGIN_ROOT"/agents/*.md; then
   error "agent prompts must load skills by task instead of preloading them"
@@ -201,15 +193,39 @@ root = Path(sys.argv[1])
 entry = "./skills/general/delivery-pipeline"
 claude = json.loads((root / ".claude-plugin/plugin.json").read_text())
 codex = json.loads((root / ".codex-plugin/plugin.json").read_text())
-routes = set(claude["skills"])
-assert len(routes) == len(claude["skills"]) == 6 and entry in routes
+marketplace = json.loads((root / ".claude-plugin/marketplace.json").read_text())
+listing = marketplace["plugins"][0]
+assert listing["version"] == claude["version"]
+assert listing["description"] == claude["description"] == codex["description"]
+routes = {"./skills/general/" + name for name in
+          ("delivery-pipeline", "product-thinking", "software-design", "implementation", "testing")}
+assert set(claude["skills"]) == routes and len(claude["skills"]) == len(routes)
 assert codex["skills"] == "./skills/" and codex["mcpServers"] == "./.mcp.json"
 conductor = (root / "agents/conductor.md").read_text()
+assert "principles.md" in conductor and (root / "principles.md").stat().st_size > 0
+assert "agents/conductor.md" in (root / entry / "SKILL.md").read_text()
 for route in routes:
     skill = root / route / "SKILL.md"
     assert skill.is_file(), skill
-    if route != entry:
-        assert str(skill.relative_to(root)) in conductor, route
+    assert skill.read_text().splitlines()[1] == "name: " + skill.parent.name, route
+    assert str(skill.relative_to(root)) in conductor, route
+
+# Allow only the tools each delegate needs. In particular, the read-only roles
+# have neither a shell nor a way to spawn a writer in Claude Code.
+read = {"Read", "Grep", "Glob"}
+for role, allowed in {
+    "researcher": read | {"WebSearch", "WebFetch"},
+    "worker": read | {"Write", "Edit", "Bash"},
+    "reviewer": read,
+}.items():
+    path = f"agents/{role}.md"
+    body = (root / path).read_text()
+    assert path in conductor, path
+    tools = next(line[7:] for line in body.split("---", 2)[1].splitlines() if line.startswith("tools: "))
+    assert tools.startswith("[") and tools.endswith("]"), path
+    assert {s.strip() for s in tools[1:-1].split(",")} == allowed, path
+    for key in ("did", "changed_paths", "evidence_ids", "gate_status", "open_questions", "skipped_or_assumed"):
+        assert key in body, (path, key)
 PYTHON
 
 echo "▸ documentation + retired terminology"
@@ -258,7 +274,8 @@ fi
 [ "$stale_ok" -eq 1 ] && pass "no retired runtime path remains in executable sources"
 
 echo "▸ design surface + skill freshness"
-python3 -m py_compile "$PLUGIN_ROOT/scripts/design-review-server.py" 2>/dev/null \
+# Syntax checks should also work when the host's bytecode cache is read-only.
+python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/design-review-server.py" \
   && pass "design-review server compiles" \
   || error "design-review server does not compile"
 if "$PLUGIN_ROOT/scripts/validate-skill-freshness.sh" >/dev/null; then

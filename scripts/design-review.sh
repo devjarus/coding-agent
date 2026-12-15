@@ -5,8 +5,7 @@
 # a browser with inline commenting, and writes the user's output back to the
 # feature dir as design-comments.json + design-verdict.json (sha-bound; see
 # design-review-server.py). The conductor reads those files after the user
-# returns to the chat — comments route to the planner, and an approved verdict
-# clears the `designed?` gate.
+# returns to the chat, addresses feedback and records a verified approval.
 #
 # Usage:
 #   design-review.sh start <feature_dir> [--port N] [--round N]   # background + opens browser
@@ -18,7 +17,7 @@
 # approved on the surface (design-verdict.json verdict=approved, zero open
 # comments) AND design.html is byte-identical to what was approved. The verdict
 # also carries ledger_sha for audit, but verify does not bind to it: the ledger
-# is a running log. The designer records verify via record.sh, and `designed?`
+# is a running log. The conductor records verify via record.sh, and `designed?`
 # re-runs the same verdict check itself rather than trusting the record.
 #
 # State: <feature_dir>/design-review.pid while running.

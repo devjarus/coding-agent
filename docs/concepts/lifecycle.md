@@ -22,7 +22,7 @@ compact or disappear without changing the meaning of an active feature.
 ```
 
 - **Draft:** intent or plan can still change.
-- **Frozen:** the user’s answer is recorded; `framed?` can pass.
+- **Frozen** — the user’s answer is recorded so `framed?` can pass.
 - **Active:** work advances through applicable gates.
 - **Closed:** outcome and learnings are rolled into product memory.
 - **Abandoned/superseded:** work stops, but the learning is still retained.
@@ -40,8 +40,8 @@ command runs ─► evidence appended ─► gate matches current tree ─► pa
                                           stale
 ```
 
-Stale evidence remains part of the audit trail; it simply cannot satisfy a gate
-for the new tree. The remedy is a fresh recorded run, never editing an old line.
+Stale evidence remains in the audit trail. Run the command again to produce
+evidence for the new tree.
 
 ## Decision lifecycle
 
@@ -84,23 +84,20 @@ Closing the interrupting feature pops the stack and restores the previous one.
 gate blocks
    │
    ├─ log reason
-   ├─ dispatch owning kind
+   ├─ resolve directly or delegate a bounded task
    ├─ new evidence or attributable change? ─► rerun
    │
    └─ same block twice, no new evidence ─► escalate to user
 ```
 
-A fresh evidence id is progress even when it is red; it changes what is known.
-An identical block with no new evidence is a sign that the current mental model
-is not producing information.
+A fresh evidence ID resets the block count even when the test fails.
+For repeated failures, isolate the cause before retrying.
 
-Diagnosis uses a stricter red-to-green arc:
-
-1. record the failing reproduction;
-2. isolate and name the cause;
-3. make the smallest scoped fix;
-4. record the identical reproduction going green;
-5. rerun every declared test tier because the tree changed.
+1. Record the failing reproduction.
+2. Identify the cause.
+3. Make the smallest scoped fix.
+4. Record the identical reproduction passing.
+5. Rerun every declared test tier because the tree changed.
 
 ## Design lifecycle
 
@@ -116,11 +113,11 @@ look-contract → browser comments → revision → human approval
                                    approval invalidated
 ```
 
-The designer controls iteration but not approval. The user’s verdict is written
-by the review surface, then verified and recorded as evidence. `designed?`
-re-verifies it on every run. Unlike test evidence, design approval is not
-tree-bound: implementing the approved design changes source but does not void
-the approval.
+The conductor or an assigned worker iterates on the design. Only the user
+approves it. The review app writes the verdict and the conductor records its
+verification as evidence. `designed?` re-verifies it on each run. Approval
+binds to `design.html`, so implementing the approved design in source code
+preserves that approval.
 
 ## Deployment lifecycle
 
@@ -141,30 +138,26 @@ be safe merely because it is previous.
 
 ## Session recovery
 
-On session start:
-
-1. ensure `.coding-agent/` is gitignored;
-2. attempt to refresh the Git pre-commit gate if the project already uses the runtime;
-3. read the last non-empty `CURRENT` entry;
-4. inject the active ledger tail;
-5. read its evidence file;
-6. run gates from the beginning and stop at the first applicable block.
-
-This is why the runtime does not need a separate recovery protocol. The normal
-loop is itself the recovery algorithm.
+The session preflight ensures `.coding-agent/` is gitignored and attempts to
+refresh the Git pre-commit gate in projects using the runtime. It reads the
+last non-empty `CURRENT` entry and returns the active ledger tail. The
+conductor checks the associated evidence and worktree, runs `ca next` and
+resumes at the first applicable block.
 
 ## Product-memory lifecycle
 
-The product ledger survives across features:
+The product ledger survives across features.
 
 | Section | Growth rule |
 |---|---|
 | Vision/current state | conductor-owned current snapshot |
 | Conventions | one line per agreed rule with its contract test or `test: none (<why>)`. Only the user's words change a rule |
-| Decisions | append decisions; mark supersession; superseded ADRs may move to `history.md` |
-| Backlog | deferred work with its spec; delete an item when it ships |
-| Shipped | newest 12, one line each; full rollups in `history.md` |
-| Learnings | newest 10, one line each; a rule for all future work belongs in Conventions |
+| Decisions | Append decisions and mark supersession. Superseded ADRs may move to `history.md` |
+| Backlog | Preserve the full deferred specification in the user's words until it ships |
+| Shipped | Newest 12, one line each, with full rollups in `history.md` |
+| Learnings | Newest 10, one line each. A rule for all future work belongs in Conventions |
 
-Workers receive only the smallest relevant slice. This keeps long-lived history
-durable without flooding each dispatch with every past feature.
+Each delegate receives only the relevant excerpt. Before a handoff the
+conductor keeps the current decision, unfinished work and next check in the
+ledger. On resume, inspect the tree for partial changes before assigning the
+same files again. The next session can continue without access to old workers.

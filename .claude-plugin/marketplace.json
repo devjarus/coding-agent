@@ -1,5 +1,6 @@
 {
   "name": "coding-agent-local",
+  "description": "Local Coding Agent releases for software delivery.",
   "owner": {
     "name": "Suraj"
   },
@@ -7,8 +8,8 @@
     {
       "name": "coding-agent",
       "source": "./",
-      "description": "Software delivery workflow for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
-      "version": "7.3.3"
+      "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
+      "version": "8.0.0-rc.1"
     }
   ]
 }

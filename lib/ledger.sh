@@ -14,6 +14,26 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../gates/lib.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 
+# An authorization limit can be the last sentence. Preserve the full reply
+# on one line. Passing it through ENVIRON keeps literal backslashes intact
+# (awk -v would interpret escape sequences as newlines, tabs, etc.).
+stamp_reply() {
+  local ledger tmp
+  ledger="$(ca_ledger)"
+  tmp="$(mktemp)" || return 1
+  CA_REPLY="$3" awk -v heading="## $1" -v marker="$2" -v ts="$(date -u +%FT%TZ)" '
+    BEGIN { reply=ENVIRON["CA_REPLY"]; gsub(/[\r\n]/, " ", reply) }
+    function stamp() { print "> " marker " @" ts " — user said: \"" reply "\"" }
+    /^## / { if (inside) stamp(); inside=($0 == heading); if (inside) found=1 }
+    { print }
+    END { if (inside) stamp(); if (!found) exit 1 }
+  ' "$ledger" > "$tmp" && mv "$tmp" "$ledger" || {
+    rm -f "$tmp"
+    echo "ledger.sh: could not record reply under ## $1" >&2
+    return 1
+  }
+}
+
 cmd="${1:-help}"; shift || true
 case "$cmd" in
   init)
@@ -64,14 +84,7 @@ case "$cmd" in
     [ -n "$answer" ] || { echo "ledger.sh freeze: --answer \"<what the user replied>\" is required." >&2
       echo "  Ask via AskUserQuestion first, then paste back what they actually said." >&2
       echo "  A freeze with no recorded answer is a forged approval; framed? will reject it." >&2; exit 64; }
-    # One line, quoted, no newlines — the marker must stay greppable.
-    answer="$(printf '%s' "$answer" | tr '\n' ' ' | cut -c1-200)"
-    l="$(ca_ledger)"; ts="$(date -u +%FT%TZ)"; tmp="$(mktemp)"
-    awk -v h="$sec" -v ts="$ts" -v a="$answer" '
-      /^## / { if(inhdr){ print "> frozen: agreed @" ts " — user said: \"" a "\""; inhdr=0 } if($0 ~ "^## "h){ inhdr=1 } }
-      { print }
-      END { if(inhdr) print "> frozen: agreed @" ts " — user said: \"" a "\"" }
-    ' "$l" > "$tmp" && mv "$tmp" "$l"
+    stamp_reply "$sec" "frozen: agreed" "$answer" || exit 1
     echo "frozen: $sec (agreement recorded)" ;;
   waive)
     # Record the user's explicit decision to skip a human review step. Only the
@@ -82,13 +95,7 @@ case "$cmd" in
     answer=""
     while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) shift ;; esac; done
     [ -n "$answer" ] || { echo "ledger.sh waive: --answer \"<what the user said>\" is required" >&2; exit 64; }
-    answer="$(printf '%s' "$answer" | tr '\n' ' ' | cut -c1-200)"
-    l="$(ca_ledger)"; ts="$(date -u +%FT%TZ)"; tmp="$(mktemp)"
-    awk -v ts="$ts" -v a="$answer" '
-      /^## / { if(inhdr){ print "> waived: design @" ts " — user said: \"" a "\""; inhdr=0 } if($0 ~ "^## intent"){ inhdr=1 } }
-      { print }
-      END { if(inhdr) print "> waived: design @" ts " — user said: \"" a "\"" }
-    ' "$l" > "$tmp" && mv "$tmp" "$l"
+    stamp_reply intent "waived: design" "$answer" || exit 1
     echo "waived: design (user's words recorded)" ;;
   revise)
     # Re-open a frozen section: append a revision marker at its end. framed? (and
@@ -107,7 +114,7 @@ case "$cmd" in
     # which means an incident would otherwise wait on a drafted-and-agreed intent
     # before anyone may reproduce it. But an incident already HAS its intent, and
     # it is already evidence: "make this red run green". So build the intent from
-    # the failing entry instead of dispatching a planner for it.
+    # the failing entry directly.
     #
     #   ledger.sh incident <slug> --from <feature> --evidence <id>
     #
@@ -190,8 +197,8 @@ PY
     [ -n "$target" ] || { echo "no known-healthy release to roll back to (need a green deploy confirmed by a green observe at the same tree)" >&2; exit 1; }
     set -- $target
     echo "rollback target: evidence #$1  head=$2  tree=$3  deployed=$4"
-    echo "  to execute: dispatch the deployer with kind=rollback and this head, then record"
-    echo "  the redeploy (kind=deploy) and a fresh health check (kind=observe)." ;;
+    echo "  After user authorization, the conductor records the agreed rollback to this"
+    echo "  head (kind=deploy) and a fresh health check (kind=observe)." ;;
   blocks)
     # Prior gate blocks for <gate>, oldest first. The two-strike ladder counts
     # strikes by reading these back rather than from working memory — a strike

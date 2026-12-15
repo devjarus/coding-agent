@@ -1,14 +1,12 @@
 {
   "name": "coding-agent",
-  "version": "7.3.3",
-  "description": "Software delivery workflow for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
+  "version": "8.0.0-rc.1",
+  "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
   "agents": [
     "./agents/conductor.md",
-    "./agents/planner.md",
-    "./agents/developer.md",
-    "./agents/diagnostician.md",
-    "./agents/designer.md",
-    "./agents/deployer.md"
+    "./agents/researcher.md",
+    "./agents/worker.md",
+    "./agents/reviewer.md"
   ],
   "hooks": [
     "./hooks/hooks.json"
@@ -33,10 +31,9 @@
   ],
   "skills": [
     "./skills/general/delivery-pipeline",
-    "./skills/practices/product-shaping",
-    "./skills/practices/service-architecture",
-    "./skills/practices/tdd",
-    "./skills/general/debugging",
-    "./skills/infra/deployment-patterns"
+    "./skills/general/product-thinking",
+    "./skills/general/software-design",
+    "./skills/general/implementation",
+    "./skills/general/testing"
   ]
 }

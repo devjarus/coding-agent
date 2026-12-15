@@ -27,11 +27,11 @@ open(p, "w").write(s)
 PY
 }
 
-# ── architecture discovery is a dialogue, not a planner-side decision ──────
-ev_assert "planner can pause architecture for input" grep -q 'status: complete | needs-input' "$EV_PLUGIN_ROOT/agents/planner.md"
-ev_assert "architecture questions explain consequences" grep -q 'consequence: <what this changes or trades away>' "$EV_PLUGIN_ROOT/agents/planner.md"
-ev_assert "conductor owns architecture questions" grep -q 'Ask them in the main conversation' "$EV_PLUGIN_ROOT/agents/conductor.md"
-ev_assert "architecture discovery is not a gate strike" grep -q 'failed gate or a strike' "$EV_PLUGIN_ROOT/agents/conductor.md"
+# ── the conductor resolves architecture questions with the user ─────────────
+ev_assert "researcher returns open questions" grep -q 'open_questions' "$EV_PLUGIN_ROOT/agents/researcher.md"
+ev_assert "conductor owns architecture questions" grep -q 'Ask design-changing questions' "$EV_PLUGIN_ROOT/agents/conductor.md"
+ev_assert "architecture dialogue precedes the ADR" grep -q 'before drafting an ADR' "$EV_PLUGIN_ROOT/agents/conductor.md"
+ev_assert "architecture discovery is not a gate strike" grep -q 'never a strike' "$EV_PLUGIN_ROOT/agents/conductor.md"
 
 # ── TA1 — data safety: the ledger must never become trackable ───────────────
 bash "$H" >/dev/null 2>&1
@@ -218,6 +218,39 @@ ev_assert "the full rollup lands in history.md" grep -q "^- summary: smoked the 
 ev_assert "learnings land where workers read"   grep -q 'the gates hold' "$(ev_product)"
 ev_assert "evidence is well-formed"             ev_evidence_wellformed
 
+# Check each decision separately. Copying the template must never imply assent.
+bash "$L" init smoke-adr >/dev/null
+setintent smoke-adr 'goal: change persistent format
+consequential: yes'
+ev_assert "consequential work needs a live decision" test "$(ev_gate architected)" = block
+adr_fixture() {
+  cat > "$(ev_product)" <<EOF
+## decisions
+### ADR — first
+feature: smoke-adr
+door: one-way
+user agreed: "$1"
+### ADR — second
+feature: smoke-adr
+One-way door? yes
+user agreed: "second only"
+EOF
+}
+cp "$(ev_product)" .coding-agent/adr-original
+adr_fixture ""
+ev_assert "one decision cannot borrow another decision's consent" test "$(ev_gate architected)" = block
+adr_fixture "<actual reply>"
+ev_assert "placeholder agreement cannot approve an ADR" test "$(ev_gate architected)" = block
+adr_fixture "yes, migrate the existing records"
+ev_assert "separately agreed decisions pass" test "$(ev_gate architected)" = pass
+sed -i.bak 's/^door: one-way$/door: <two-way or one-way>/' "$(ev_product)"
+ev_assert "unfilled door template cannot pass" test "$(ev_gate architected)" = block
+printf 'superseded-by: newer-decision\n' >> "$(ev_product)"
+sed -i.bak 's/^door: .*$/superseded-by: newer-decision/' "$(ev_product)"
+ev_assert "superseded decisions cannot authorize new work" test "$(ev_gate architected)" = block
+mv .coding-agent/adr-original "$(ev_product)"
+bash "$L" close --abandoned --summary "decision smoke" --learnings "separate agreement" >/dev/null
+
 # ── designed? re-verifies the human verdict; approval binds to the look ─────
 bash "$L" init smoke-ui >/dev/null
 setintent smoke-ui 'goal: a landing page
@@ -251,8 +284,25 @@ git restore --staged index.html && rm -f index.html
 
 # ── ca: the loop in one command; lanes are measured, not declared ──────────
 CA="$EV_PLUGIN_ROOT/lib/ca.sh"
+# Trace real gate processes in this fixture, without instrumenting production.
+cat > .coding-agent/trace.sh <<'SH'
+case "$0" in
+  "$EV_PLUGIN_ROOT"/gates/*.sh) echo "${0##*/}" >> .coding-agent/gate-calls ;;
+esac
+SH
+trace_ca() {
+  : > .coding-agent/gate-calls
+  EV_PLUGIN_ROOT="$EV_PLUGIN_ROOT" BASH_ENV="$PWD/.coding-agent/trace.sh" bash "$CA" "$@"
+}
+gate_calls() { sed 's/\.sh$//' .coding-agent/gate-calls | paste -sd ' ' -; }
+
 bash "$L" close --summary "ui smoke" --learnings "design binds to the look" --deployment "n/a" >/dev/null
-bash "$CA" start smoke-quick --lane quick >/dev/null
+start_output="$(trace_ca start smoke-quick --lane quick)"
+ev_assert "brief start stops after the first block" test "$(gate_calls)" = framed
+ev_assert "start names the actual next gate" grep -q '^NEXT: framed?' <<< "$start_output"
+next_output="$(trace_ca next)"
+ev_assert "explicit next evaluates all gates even after a block" test "$(gate_calls)" = "framed architected designed proven reviewed clean shipped observed"
+ev_assert "full and brief agree on the first block" grep -q '^NEXT: framed?' <<< "$next_output"
 ev_assert "ca start records lane + base"         sh -c 'grep -q "^lane: quick" .coding-agent/smoke-quick/ledger.md && grep -q "^base: [0-9a-f]\{40\}" .coding-agent/smoke-quick/ledger.md'
 frame='## intent
 goal: quick smoke
@@ -265,7 +315,9 @@ acceptance:
 1. keep thing working'
 if printf '%s\n' "$frame" | bash "$CA" frame >/dev/null 2>&1; then f=0; else f=$?; fi
 ev_assert "ca frame refuses without --answer"    test "$f" -eq 64
-printf '%s\n' "$frame" | bash "$CA" frame --answer "yes, small fix" >/dev/null
+frame_output="$(printf '%s\n' "$frame" | trace_ca frame --answer "yes, small fix")"
+ev_assert "brief frame stops before review when proof is missing" test "$(gate_calls)" = "framed architected designed proven"
+ev_assert "frame asks for proof" grep -q '^NEXT: proven?' <<< "$frame_output"
 ev_assert "ca frame writes + freezes"            test "$(ev_gate framed)" = pass
 ev_assert "ca frame keeps lane + base"           grep -q "^lane: quick" .coding-agent/smoke-quick/ledger.md
 # a requirements shift keeps its trail: revise, then re-frame
@@ -292,15 +344,20 @@ if bash "$CA" commit -m "x" -- gen >/dev/null 2>&1; then c=0; else c=$?; fi
 ev_assert "ca commit refuses generated files"    test "$c" -ne 0
 ev_assert "nothing stays staged after the refusal" test -z "$(git diff --cached --name-only)"
 rm -rf gen
-ev_assert "ca next names the next step"          sh -c "bash '$CA' next | grep -q '^NEXT: close'"
+ev_assert "ca next names the next step"          grep -q '^NEXT: close' <<< "$(bash "$CA" next)"
 # a verdict vouches only for code the reviewer saw
 printf '# review\n\n## findings\n\n' > .coding-agent/smoke-quick/review.md
+verdict_output="$(trace_ca verdict)"
+ev_assert "ca verdict evaluates reviewed once" test "$(grep -c '^reviewed.sh$' .coding-agent/gate-calls)" -eq 1
+ev_assert "verdict prints the review result" python3 -c 'import json,sys; r=json.loads(sys.stdin.readline()); sys.exit(r["gate"]!="reviewed" or r["status"]!="pass")' <<< "$verdict_output"
+ev_assert "verdict checks remaining gates" grep -q '^NEXT: close' <<< "$verdict_output"
 sleep 1; echo "# changed after review" >> thing.sh
 if bash "$CA" verdict >/dev/null 2>&1; then v=0; else v=$?; fi
 ev_assert "ca verdict refuses after a code change" test "$v" -eq 64
 sed -i.bak '$d' thing.sh && rm -f thing.sh.bak
 touch .coding-agent/smoke-quick/review.md; sleep 1; echo "notes" >> NOTES.md
-ev_assert "ca verdict allows a docs-only follow-up" bash "$CA" verdict
+ev_assert "ca verdict allows a docs-only follow-up" trace_ca verdict
+ev_assert "verdict still reports review after an earlier block" test "$(gate_calls)" = "framed architected designed proven reviewed"
 rm -f NOTES.md .coding-agent/smoke-quick/review.md
 echo stray > stray.txt
 if bash "$CA" close --summary "quick" --learnings "x" >/dev/null 2>&1; then c=0; else c=$?; fi
@@ -310,6 +367,50 @@ rm -f stray.txt
 bash "$CA" close --summary "quick" --learnings "lanes are measured" >/dev/null
 ev_assert "ca close defaults the deployment line" grep -q "deployment: not deployed" .coding-agent/history.md
 
+# ── stale review transcription and ordering a deployment ───────────────────
+bash "$CA" start smoke-rollout --lane standard --answer "yes, test this rollout" >/dev/null <<'FRAME'
+## intent
+goal: test a local rollout
+tiers: unit
+test-command-unit: bash thing.test.sh
+deploys: yes
+deploy-command: test -f thing.sh
+health-check: bash thing.test.sh
+rollback-command: false
+acceptance:
+- [ ] thing works
+## plan
+1. run the local rollout fixture
+FRAME
+old_tree="$(ev_tree_sha)"
+echo '# release candidate' >> thing.sh
+bash "$CA" prove >/dev/null
+new_tree="$(ev_tree_sha)"
+review=.coding-agent/smoke-rollout/review.md
+write_review() { printf '# review\n\nreviewed-tree: %s\n\n## findings\n\n' "$1" > "$review"; }
+# The conductor can transcribe old findings *after* an edit, fooling an mtime check.
+write_review "$old_tree"
+stale_output="$(bash "$CA" verdict)"
+ev_assert "a green re-record exists at the new tree" bash -c 'source "$1/gates/lib.sh"; evidence_match review "$2"' _ "$EV_PLUGIN_ROOT" "$new_tree"
+ev_assert "reviewed? rejects findings from the old tree" test "$(ev_gate reviewed)" = block
+ev_assert "stale findings require a fresh independent review" grep -q '^NEXT: reviewed?.*independent' <<< "$stale_output"
+write_review ""
+ev_assert "a blank review header is invalid" test "$(ev_gate reviewed)" = block
+write_review "$new_tree"$'\nreviewed-tree: '"$old_tree"
+ev_assert "duplicate review headers are invalid" test "$(ev_gate reviewed)" = block
+write_review "$new_tree"
+current_output="$(trace_ca verdict)"
+ev_assert "reviewed? accepts findings on current code" test "$(ev_gate reviewed)" = pass
+ev_assert "brief verdict puts commit before deployment" grep -q '^NEXT: commit' <<< "$current_output"
+ev_assert "brief verdict stops after checking staging" test "$(gate_calls)" = "framed architected designed proven reviewed clean"
+ev_assert "full next puts commit before deployment" grep -q '^NEXT: commit' <<< "$(bash "$CA" next)"
+commit_output="$(bash "$CA" commit -m "smoke rollout" -- thing.sh)"
+ev_assert "committed rollout prompts for authorized deployment" grep -q '^NEXT: shipped?.*authorization' <<< "$commit_output"
+bash "$R" "test -f thing.sh" deploy >/dev/null
+ev_assert "deployment requires an observation" grep -q '^NEXT: observed?' <<< "$(bash "$CA" next)"
+bash "$R" "bash thing.test.sh" observe >/dev/null
+ev_assert "verified rollout closes" bash "$CA" close --deployment "local fixture" --summary "smoke rollout" --learnings "bind review to source"
+
 # ── design waiver: only the user's words skip visual review ───────────────
 bash "$CA" start smoke-waive --lane standard >/dev/null
 printf '## intent\ngoal: page\ntiers: e2e\ntest-command-e2e: true\ntouches: ui\nacceptance:\n- [ ] renders\n## plan\n1. page\n' \
@@ -317,7 +418,13 @@ printf '## intent\ngoal: page\ntiers: e2e\ntest-command-e2e: true\ntouches: ui\n
 ev_assert "designed? blocks without approval or waiver" test "$(ev_gate designed)" = block
 if bash "$CA" waive design >/dev/null 2>&1; then w=0; else w=$?; fi
 ev_assert "a waiver needs the user's words"      test "$w" -eq 64
-bash "$CA" waive design --answer "I don't need a design review" >/dev/null
+long_reply="$(printf '%0210d' 1)"$'\n''Use \n literally. Do not push or deploy.'
+bash "$L" freeze intent --answer "$long_reply" >/dev/null
+ev_assert "freeze retains trailing limits and literal backslashes on one line" \
+  grep -Fq "user said: \"${long_reply//$'\n'/ }\"" .coding-agent/smoke-waive/ledger.md
+bash "$CA" waive design --answer "I don't need a design review. $long_reply" >/dev/null
+ev_assert "waiver retains conditions after 200 characters" \
+  grep -q '^> waived: design .*Do not push or deploy\."' .coding-agent/smoke-waive/ledger.md
 ev_assert "designed? honours the user's waiver"  test "$(ev_gate designed)" = pass
 bash "$CA" close --abandoned --summary "waiver smoke" --learnings "waivers quote the user" >/dev/null
 

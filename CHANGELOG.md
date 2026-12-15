@@ -5,6 +5,34 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.1] — 2026-12-15 — Four roles and five engineering skills
+
+### Added
+
+- Read-only researchers and independent reviewers, with scoped workers for
+  parallel implementation and a primary engineer responsible for integration.
+- A three-session benchmark for abstraction choices, context isolation and
+  parallel work, plus an offline comparison of prompt and skill sizes.
+
+### Changed
+
+- Both hosts expose delivery-pipeline, product-thinking, software-design,
+  implementation and testing. The entry skill retains its existing name.
+- Brief next-step hints stop at the first block. Full status and final checks
+  still evaluate the applicable gates. Existing project state stays readable.
+
+### Fixed
+
+- Preserve long agreement and waiver replies, including trailing constraints.
+- Reject stale review tree headers and prioritize committing verified changes
+  before deployment. Each irreversible decision needs its own recorded reply.
+
+### Removed
+
+- Retire the v7 planner, developer, diagnostician, designer and deployer
+  commands and the old specialist skill paths. Use the five core skills and
+  project-specific documentation for stack decisions.
+
 ## [7.3.3] — 2026-12-14 — Documentation corrections
 
 ### Fixed

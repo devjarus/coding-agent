@@ -1,8 +1,7 @@
 # Contributing to coding-agent
 
-Thanks for improving the plugin. Changes should address an observed failure,
-make an invariant executable, or add scoped knowledge that materially improves a
-worker decision.
+Changes should address an observed failure, make an invariant executable or
+improve an engineering decision. Include a case that demonstrates the benefit.
 
 ## Before you start
 
@@ -31,7 +30,7 @@ in a single session. For a persistent install on either host, see
 
 ## Validation
 
-Run before opening a pull request:
+Run the local checks before opening a pull request.
 
 ```bash
 ./scripts/validate.sh
@@ -45,48 +44,48 @@ Claude Code CLI. For version-sensitive skills, update and validate
 
 ## Agent changes
 
-- Keep a worker stateless and bounded to its dispatch.
+- Keep the conductor responsible for integration and final verification.
+- Keep researchers and reviewers read-only. Use a reviewer independent of
+  everyone who built the change.
+- Give parallel workers disjoint paths and a shared interface to implement.
 - Preserve the structured return contract.
-- Do not give workers ledger/product write access or nested delegation.
+- Only the conductor can dispatch agents and write ledger or product state.
 - Keep user questions and approvals in the conductor’s conversation.
 - Add a smoke assertion when the instruction protects a load-bearing behavior.
 
 ## Gate and library changes
 
-- Gates observe and return one JSON verdict; they do not repair state.
+- Gates observe state and return one JSON verdict without repairing anything.
 - Execution claims must remain bound to current evidence.
 - `record.sh` remains the only evidence writer.
 - Test evidence remains pinned to the frozen intent’s exact tier command.
-- The pre-commit gate runs the pre-commit prefix of the arc; a gate added before
-  `clean?` belongs in `hooks/pre-commit.sh` too.
-- `designed?` verifies the human's verdict itself; never let it pass on a
-  recorded command alone.
+- A gate added before `clean?` belongs in `hooks/pre-commit.sh` too.
+- `designed?` verifies the human's verdict directly. A recorded command alone
+  cannot satisfy it.
 - Shell scripts use `set -uo pipefail` and pass `bash -n`.
 
 ## Skill changes
 
-Use the standard shape:
-
 ```text
-skills/<category>/<skill-name>/
+skills/general/<skill-name>/
 ├── SKILL.md
 ├── rules/       optional
 └── scripts/     optional
 ```
 
-Descriptions should state when the skill applies in fewer than 250 characters.
-Keep the entry file below 500 lines, move detail to rules, and cite primary
-sources for version-sensitive guidance.
+Start with the five existing skills. Add a reusable decision rule only where
+it changes the outcome. For example, show when injecting a dependency makes
+a test deterministic and when a plain function is enough. Use installed code
+and primary sources for version-specific details.
+
+Describe each trigger in fewer than 250 characters. Keep the entry file below
+500 lines and move detail to rules. Pass skill paths on demand so routine
+changes can skip unrelated guidance.
 
 ## Pull requests
 
-Include:
-
-- the observed failure or capability gap;
-- the design choice and important trade-offs;
-- commands and scenarios run;
-- screenshots for design-surface changes;
-- any remaining risk or untested environment.
+Explain the observed gap, design trade-offs, checks run and any remaining
+risks or untested environments. Include screenshots for design-surface changes.
 
 Use one logical commit per change and follow the version/changelog rules in
 [AGENTS.md](AGENTS.md). If outside work inspired a skill, update

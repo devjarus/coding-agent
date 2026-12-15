@@ -2,11 +2,18 @@
 
 This plugin stands on the shoulders of many open source projects, communities, and individual contributors. Nothing here was built in isolation.
 
-## Skills Ecosystem
+## v8 architecture
+
+The [v8 design notes](docs/v8-design.md) connect Anthropic's work on context,
+long-running agents and independent evaluation with OpenAI's engineering
+posts on repository guidance, skill selection and behavior tests.
+
+## Earlier skills ecosystem
 
 ### [skills.sh](https://skills.sh)
 
-The agent skills marketplace was the single biggest inspiration for this plugin. Many of our skills are written from scratch but inspired by patterns and structures from skills published there:
+The agent skills marketplace inspired the specialist catalog in earlier releases.
+These credits cover the historical skills preserved in Git.
 
 | Our Skill | Inspired By |
 |-----------|-------------|
@@ -40,7 +47,7 @@ The pipeline architecture is directly inspired by Anthropic's research on buildi
   frozen before implementation, then checked against recorded evidence
 - **File-based handoffs** — durable ledger, evidence, review, and design artifacts
   let a fresh session reconstruct delivery state
-- **Prompt expansion** — the planner turns a short request into explicit intent,
+- **Prompt expansion** — the primary engineer turns a short request into explicit intent,
   architecture choices, acceptance criteria, and a bounded plan
 - **Tool use and MCP integration patterns**
 
@@ -73,7 +80,7 @@ These optional MCP integrations informed earlier releases and can be configured 
 
 ## Libraries & Tools
 
-Skills reference and recommend patterns from many libraries. Credit to their maintainers:
+Earlier skills drew on these libraries. Credit to their maintainers.
 
 - **Loggers:** pino, structlog, Logback + logstash-logback-encoder, slog, os.Logger, react-native-logs
 - **State management:** TanStack (Query, Router, Table, Form, Store), Zustand

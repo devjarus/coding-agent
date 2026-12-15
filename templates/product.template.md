@@ -24,13 +24,16 @@ Architecture-as-built, the stacks in play, the declared test command(s).
 <!-- ADRs append here; one per consequential decision. architected? reads this.
      Mark a replaced ADR `superseded-by: ADR-<n>`; once nothing in flight
      refers to it, move it to history.md to keep this file short. -->
-<!-- ### ADR-1: <decision>  @<ts>
-     - forces: <constraints in tension>
-     - options: 1) <A> tradeoffs  2) <B> tradeoffs  3) <C> tradeoffs
-     - chosen: <X> — because <which forces won>
-     - door: two-way | one-way (one-way needs user agreement)
-     - next seam: <where this is designed to bend later>
-     - feature: <slug> -->
+<!-- Copy this block outside the comment. Keep fields flush left. For a
+     one-way door, put the user's actual agreement between the quotes.
+### ADR — <decision>
+feature: <slug>
+1. <option A and trade-offs>
+2. <option B and trade-offs>
+chosen: <choice and reason>
+door: <two-way or one-way>
+user agreed: ""
+-->
 
 ## backlog
 Open threads and work the user deferred, with enough spec to build it later.

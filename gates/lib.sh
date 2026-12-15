@@ -4,9 +4,9 @@
 set -uo pipefail
 
 # The MAIN worktree root — where the single .coding-agent/ ledger lives. Uses
-# --git-common-dir (shared by all linked worktrees) so a `build` worker running
-# in an isolated worktree records evidence into the main repo's evidence.jsonl,
-# which the conductor's gates read. Falls back to show-toplevel, then pwd.
+# --git-common-dir (shared by all linked worktrees) to locate the conductor's
+# project state. Final proof runs after integration in the main worktree.
+# Falls back to show-toplevel, then pwd.
 ca_root() {
   local cdir
   if cdir="$(git rev-parse --git-common-dir 2>/dev/null)" && [ -n "$cdir" ]; then
@@ -150,7 +150,7 @@ declared_tiers() {
     | tr ',' '\n' | tr -d ' \t' | grep -v '^$'
 }
 
-# The exact user-approved command for one verification tier. The planner writes
+# The exact user-approved command for one verification tier. The conductor writes
 # these into the frozen intent as `test-command-<tier>: <command>`. Binding proof
 # to this map prevents a worker from relabeling an arbitrary green command as a
 # required tier.

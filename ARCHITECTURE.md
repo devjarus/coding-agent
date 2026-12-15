@@ -5,12 +5,9 @@ and Codex. Role prompts coordinate the work, the ledger preserves decisions,
 and executable gates check the evidence before a change advances. The runtime
 runs directly from the checkout without a build step or an application server.
 
-This document owns both architecture altitudes:
-
-- **High level:** runtime topology, control flow, state ownership, and trust
-  boundaries.
-- **Component level:** contracts for the conductor, workers, ledger, evidence
-  recorder, gates, hooks, design surface, skills, and platform adapters.
+The v8 candidate keeps the v7 ledger and evidence formats. It packages **4 roles,
+5 skills, 8 gates, 12 templates, 3 runtime libraries, 2 lifecycle hooks and a
+Git pre-commit gate**, with zero bundled MCP servers.
 
 Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
 [Lifecycle](docs/concepts/lifecycle.md), and [Primitives](docs/concepts/primitives.md).
@@ -18,42 +15,27 @@ Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
 ## 1. System topology
 
 ```text
-┌──────────────────────────────── Host: Claude Code or Codex ───────────────────────────────┐
-│                                                                                            │
-│  User conversation                                                                         │
-│          │                                                                                 │
-│          ▼                                                                                 │
-│  ┌────────────────┐       bounded dispatch       ┌────────────────────────────────────┐   │
-│  │   Conductor    │─────────────────────────────►│ planner · developer · diagnostician│   │
-│  │ sole state     │◄─────────────────────────────│ designer · deployer                 │   │
-│  │ writer         │       structured return      └────────────────────────────────────┘   │
-│  └───────┬────────┘                                                                         │
-│          │ reads/runs/writes                                                               │
-│          ▼                                                                                 │
-│  ┌──────────────────────────────── Consumer project ────────────────────────────────────┐  │
-│  │ source + tests + docs                                                                │  │
-│  │ .coding-agent/product.md                                                             │  │
-│  │ .coding-agent/CURRENT                                                                │  │
-│  │ .coding-agent/<feature>/{ledger.md,evidence.jsonl,review.md,design.*}                │  │
-│  └──────────────────────────────────────────────────────────────────────────────────────┘  │
-│          ▲                   ▲                         ▲                                     │
-│          │                   │                         │                                     │
-│      lib/*.sh           gates/*.sh              hooks/*.sh                                 │
-│   state/evidence         predicates          safety + resume                               │
-└──────────┬───────────────────┬─────────────────────────┬─────────────────────────────────────┘
-           │                   │                         │
-           ▼                   ▼                         ▼
-     skills/**           scripts/design-*       host capabilities
-  scoped knowledge       review surface      project CLI, GitHub, web
+User in Claude Code or Codex
+      │
+      ▼
+Conductor (primary engineer) ◄── skills on demand
+      │    ├── Researcher → findings and sources
+      │    ├── Worker     → scoped changes
+      │    └── Reviewer   → independent findings
+      ▼
+Integrated project tree + .coding-agent/ state
+      │
+      ├── lib/    → ledger and recorded evidence
+      ├── gates/  → current verdicts
+      └── hooks/  → resume and commit checks
 ```
 
-The plugin contributes capabilities; the consumer repository remains the source
-of truth for product code, tests, commands, conventions, and committed technical
-documentation.
+The consumer repository owns product code, tests, commands, conventions and
+committed technical documentation.
 
 ## 2. Control plane
 
-The conductor runs one ordered loop:
+The conductor resolves the first unmet gate and resumes the same loop.
 
 ```text
 read durable state
@@ -68,49 +50,44 @@ run first applicable unmet gate
                                                                   └─ two same blocks → user
 ```
 
-The sequence is fixed:
+Gates always run in this order.
 
 ```text
 framed → architected → designed → proven → reviewed → clean → shipped → observed
 ```
 
-Applicability is data-driven. Intent tags turn architecture, design, and deploy
-stages on or off; they do not create alternate pipelines. The **lane**
-(`quick`, `standard`, `deep`) sets who builds and whether a planner or reviewer
-is dispatched; it never changes what counts as proof. `lib/ca.sh next` runs the
-whole sequence in one call and prints the next action.
+Intent tags activate architecture, design and deployment checks within this
+one workflow. The lane (`quick`, `standard`, `deep`) guides delegation and
+review. All lanes require the same evidence for each declared test tier.
+Follow the next action printed by each successful step. Use `lib/ca.sh next`
+for the full gate table when resuming or investigating a block.
 
 ## 3. Role architecture
 
-The six files under `agents/` define the roles. Claude Code registers them,
-and the Codex delivery skill uses them as instructions for the main chat and
-its subagents. A dispatch creates a separate, stateless specialist instance.
+The four prompts in `agents/` define responsibilities. Each dispatch creates
+a fresh instance that inherits the host model. The conductor stays in the
+main conversation and can complete a small change alone.
 
-Writes stay single-threaded: the conductor builds quick and standard changes
-itself, and specialists contribute judgment (review, architecture, diagnosis,
-design, deployment). Deep-lane builds are delegated to developer workers with
-disjoint scopes. The bench measured why: delegating every build made the plugin
-7–12× native cost with no quality gain, because each worker re-reads the code.
+| Role | Responsibility | Write scope |
+|---|---|---|
+| **Conductor** | Plan, ask the user, implement, integrate, verify and handle authorized releases | Project files, ledger, product memory, returned review, explicit staging |
+| **Researcher** | Resolve a bounded repository, dependency or diagnostic question with sources | Read-only |
+| **Worker** | Implement an assigned change, test or UI design | Assigned paths only |
+| **Reviewer** | Check the integrated change against intent and evidence independently of its builders | Read-only |
 
-| Role | Kinds | Writes | Must not write |
-|---|---|---|---|
-| **Conductor** | coordination; build + prove in quick/standard | ledger, product memory, user-approved state, source/tests (quick/standard), explicit git staging | direct evidence, approvals on the user's behalf |
-| **Planner** | `frame`, `architect` | returned intent/plan/ADR artifact | ledger, source, user answers |
-| **Developer** | `review` (any lane); `build`, `prove` (deep) | one aggregate `review.md`; scoped source/tests in deep | ledger, product memory |
-| **Diagnostician** | `diagnose` | scoped fix and tests | ledger, speculative fixes without repro |
-| **Designer** | `design` | look-contract and design-review artifacts | approval verdict on the user’s behalf |
-| **Deployer** | `ship`, `rollback` | external deployment state via declared commands | source, deployment authority decisions |
-
-Review is always a separate agent from whoever built. Read-only dimension
-reviewers cannot modify the implementation, and only one aggregate reviewer
-writes `review.md`.
+The conductor gives each instance only the context needed for its assignment.
+Parallel implementations require agreed interfaces and disjoint file ownership.
+The conductor reconciles the results, verifies the integrated tree and records
+the independent reviewer's findings in `review.md`. The prompts define these
+responsibilities. The review gate checks the artifact and recorded verdict,
+but cannot authenticate who wrote the findings.
 
 ## 4. State model
 
 ```text
 .coding-agent/
 ├── CURRENT                     stack; last non-empty line is active
-├── product.md                  product-wide memory, read every session (12 KB target)
+├── product.md                  project memory, read by section (12 KB target)
 │   ├── vision/current state
 │   ├── conventions             agreed rules, each naming its contract test
 │   ├── decisions               live/superseded ADRs
@@ -121,7 +98,7 @@ writes `review.md`.
 └── <feature>/
     ├── ledger.md               single-writer feature record
     ├── evidence.jsonl          append-only measured evidence
-    ├── review.md               review contract
+    ├── review.md               independent findings when review applies
     ├── design.html             optional look-contract
     ├── design-comments.json    optional comment batch
     └── design-verdict.json     optional SHA-bound human verdict
@@ -135,14 +112,14 @@ and vendor-neutral: README, AGENTS, PRODUCT, DESIGN, `docs/architecture.md`,
 
 1. The conductor is the only writer of `ledger.md`, `product.md`, and `CURRENT`.
 2. `lib/record.sh` is the only writer of `evidence.jsonl`.
-3. Workers return structured changes; the conductor checks them against their
-   pre-dispatch scope and snapshot.
+3. The conductor compares each worker's return with its assigned scope and
+   pre-dispatch snapshot.
 4. User approval is recorded from the user’s actual reply, never inferred.
 5. `.coding-agent/` is never staged.
 
 ## 5. Evidence binding
 
-Each evidence line records:
+Each evidence line carries the command, result and project identity.
 
 ```text
 id · kind · tier · command · exit · stdout_sha · tree_sha · head · timestamp · duration · output tail
@@ -164,18 +141,10 @@ from the code.
 ## 6. Architecture decisions
 
 Consequential work sets `consequential: yes`, enabling `architected?`.
-
-```text
-Planner inspects system + component choices
-       │
-       ├── unresolved design-changing choice
-       │        └─► needs-input (1–3 questions)
-       │                 └─► conductor asks user and redispatches
-       │
-       └── settled choices ─► ADR with options, trade-offs, decision, consequences
-                                  │
-                                  └─ one-way door? yes ─► explicit user agreement
-```
+The conductor investigates the trade-offs, optionally using a researcher,
+and resolves design-changing questions with the user before drafting an
+architecture decision record (ADR). Irreversible choices require explicit
+agreement. See [Architecture dialogue](docs/concepts/workflow.md#4-architecture-dialogue).
 
 ADRs live under `product.md ## decisions` and carry a stable `feature: <slug>`
 anchor. Superseded ADRs remain readable but stop satisfying the gate.
@@ -186,21 +155,21 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 
 - **Input:** user request, gate results, worker returns, durable state.
 - **Output:** user questions, bounded dispatches, ledger and product updates,
-  source and test changes in the quick and standard lanes, and explicit
-  staging and commit actions when authorized.
+  integrated changes, verification, and authorized Git and release actions.
 - **Invariant:** the conductor owns ledger and product state and advances when
   the applicable gates pass.
-- **Failure behavior:** log every block; after two same-gate blocks with no new
-  evidence, stop and ask the user.
+- **Failure behavior:** log every block. After two same-gate blocks with no
+  new evidence, stop and ask the user.
 
-### 7.2 Worker prompts in `agents/`
+### 7.2 Delegate prompts in `agents/`
 
-- **Input:** kind, gate, feature slug, scoped brief, relevant state slice,
-  allowed paths, pre-dispatch snapshot, named skills.
+- **Input:** scoped question or deliverable, relevant state and sources,
+  path boundaries, baseline and applicable skill paths.
 - **Output:** `did`, `changed_paths`, `evidence_ids`, `gate_status`,
   `open_questions`, and `skipped_or_assumed`.
-- **Invariant:** stateless between dispatches; no nested delegation; no ledger or
-  product-memory writes.
+- **Invariant:** no nested delegation or ledger and product-memory writes.
+  Any information needed after a dispatch must survive in its return, the
+  integrated files or a conductor-recorded decision.
 
 ### 7.3 `lib/ca.sh`
 
@@ -208,9 +177,10 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   commit, and optionally frame + freeze), `frame`, `prove` (every declared tier),
   `verdict`, `waive design`, `commit` (explicit paths → `clean?` → commit),
   `close`.
-- Composes `ledger.sh`, `record.sh`, and the gates; loosens none of them.
-- Successful intermediate steps print the next action. Failed proof reports
-  the blocked gate, and `close` reports the final outcome.
+- Calls `ledger.sh`, `record.sh` and the gates. Brief next-action hints stop
+  at the first block. `verdict` also reports the review gate. `next` checks all
+  eight gates, and `close` verifies the applicable gates before reporting a
+  shipped outcome.
 
 ### 7.3a `lib/ledger.sh`
 
@@ -233,8 +203,8 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 ### 7.5 `gates/`
 
 - Shell predicates source `gates/lib.sh` and emit one JSON verdict.
-- `pass` and `n/a` exit zero; `block` exits non-zero.
-- Gate scripts observe state; they do not repair it.
+- `pass` and `n/a` exit zero. `block` exits non-zero.
+- Gate scripts only observe state.
 - `gates/lib.sh` owns root resolution, ledger parsing, hashing, evidence lookup,
   declared tiers, intent tags, strict design-verdict verification, and the
   pre-commit gate installer.
@@ -244,7 +214,9 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   waiver that quotes the user declining visual review.
 - `reviewed?` lets the quick lane skip review only while the diff since the
   recorded `base` is ≤ 150 lines and the intent has no `ui`, `consequential`, or
-  `deploys` tag. The lane is measured, not trusted.
+  `deploys` tag. For a review artifact, the gate compares its `reviewed-tree:`
+  header with the current tree hash. Legacy reviews without that header still
+  require current review evidence.
 
 ### 7.6 `hooks/`
 
@@ -269,7 +241,7 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   manually before committing.
 - The Codex adapter runs `session-start.sh` explicitly. The installed Git hook
   runs on either host.
-- Hooks are safety rails; workflow transitions remain visible in gates.
+- Gates expose the workflow transitions independently of host hooks.
 
 ### 7.7 Design-review surface
 
@@ -282,18 +254,18 @@ appending to the ledger after approval.
 
 ### 7.8 Skills and templates
 
-The delivery entry point and five on-demand procedures cover framing, domain
-modeling, implementation, verification, and operations. The conductor routes by
-decision. Workers receive a skill path only when the brief needs it. All 60
-skills remain packaged, and the default MCP server map is empty. Templates
-define runtime artifacts and portable consumer documentation. Neither owns
-workflow state; the conductor, ledger, evidence recorder, and gates do.
+The five skills under `skills/general/` cover product thinking, software
+design, implementation, testing and delivery. `delivery-pipeline` doubles as
+the Codex entry point and release guide. The conductor selects a skill for
+the decision at hand. For version-specific details, consult the project's
+installed code and matching upstream documentation. The 12 templates define
+runtime artifacts and portable consumer documentation.
 
 ### 7.9 Platform adapters
 
-- **Claude Code:** `.claude-plugin/plugin.json` registers six roles, hooks, and the six core skill directories;
+- **Claude Code:** `.claude-plugin/plugin.json` registers four roles, hooks and five skill directories.
   `settings.json` selects the conductor.
-- **Codex:** `.codex-plugin/plugin.json` exposes the full skill tree;
+- **Codex:** `.codex-plugin/plugin.json` exposes the same five skills.
   `skills/general/delivery-pipeline/SKILL.md` maps role instructions onto Codex
   collaboration tools while keeping the main task as conductor.
 
@@ -305,24 +277,24 @@ model.
 | Boundary | Threat | Control |
 |---|---|---|
 | Agent prose → gate | fabricated or stale success | evidence lookup bound to current tree and frozen test command |
-| Agent → `evidence.jsonl` | hand-written green lines | `record.sh` sole writer; evidence-wall hook (accident guard, not a hard boundary) |
+| Agent → `evidence.jsonl` | hand-written green lines | `record.sh` sole writer plus the evidence wall against accidental edits |
 | Worker → shared workspace | claiming another change | scoped paths + pre-dispatch snapshot |
-| Agent → human authority | forged approval | verbatim answer markers; `designed?` re-verifies the user-owned verdict instead of trusting a recorded command |
-| Parallel workers → evidence | interleaved JSON or duplicate ids | serialized append lock |
+| Agent → human authority | forged approval | verbatim answer markers and re-verification of the user-owned design verdict |
+| Concurrent recorders → evidence | interleaved JSON or duplicate ids | serialized append lock |
 | Source → commit | commit past an unmet gate | git pre-commit gate runs `framed?` … `clean?` |
 | Source → commit | hardcoded secrets, debugger statements, tracked coordinator state | staged-diff `clean?` gate (prints are left to review: a regex can't tell CLI output from debugging) |
-| Review → verdict | a verdict re-recorded over code the reviewer never saw | `ca verdict` refuses when non-doc files changed after `review.md` |
+| Review → verdict | a verdict re-recorded over code the reviewer never saw | `reviewed?` checks the recorded tree header when present. `ca verdict` also checks modified code files newer than `review.md` |
 | Deploy attempt → production health | treating “deployed” as “healthy” | separate `deploy` and `observe` evidence |
 
 ## 9. Repository layout
 
 ```text
 coding-agent/
-├── agents/                 conductor + five worker roles
+├── agents/                 conductor, researcher, worker and reviewer
 ├── gates/                  eight executable predicates + shared library
 ├── lib/                    ca (the loop), ledger, evidence recorder
 ├── hooks/                  evidence wall, resume preflight, git pre-commit gate
-├── skills/                 60 scoped knowledge packages
+├── skills/general/         five engineering skills
 ├── templates/              runtime + portable project-doc templates
 ├── scripts/                validation, skill freshness, design-review surface
 ├── evals/                  artifact-based scenario harness
@@ -337,6 +309,6 @@ coding-agent/
 - Markdown + Bash, with a Python-standard-library localhost review server.
 - No database, service process, or build system inside the plugin.
 - Three runtime primitives only: ledger, evidence, gate.
-- Prompt changes express craft; gates enforce claims that must be mechanical.
-- Coordinator state remains local and disposable from Git’s perspective; product
-  code and portable docs remain ordinary repository content.
+- Prompts guide judgment. Gates enforce mechanically verifiable claims.
+- Coordinator state stays local. Product code and portable docs remain ordinary
+  repository content.

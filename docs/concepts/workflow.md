@@ -1,38 +1,52 @@
 # Workflow
 
-The runtime is one evidence-gated loop run by the conductor. Its **lane**
-(quick, standard, deep) sets how much ceremony surrounds the work; it never
-changes what counts as proof. Consequential, visual, or deployable work also
-activates more of the same gate sequence.
+The conductor is the primary engineer. One workflow adapts to scope, risk and
+opportunities for parallel work. All changes need proof on the integrated tree.
 
 ## 1. Entry
 
 The conductor first decides whether the request needs a ledger.
 
-- Questions and read-only research are answered directly.
+- Questions, read-only research and standalone reviews need no ledger. Answer
+  directly unless the investigation warrants a separate context.
 - A code, configuration, test, documentation, or deployment change opens or
   resumes a feature ledger.
 - Existing user changes are snapshotted and preserved before delegation.
 
-The conductor picks a lane and opens the feature. In the quick and standard
-lanes it frames and freezes in the same call:
+Pick a lane and open the feature. If the scope and verification commands are
+clear, open and freeze the frame in one call.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <feature-slug> --lane quick --answer "<the user's words>" < frame.md
 ```
 
-| Lane | Use when | Builds | Review | Planner |
-|---|---|---|---|---|
-| quick | small fix, no UI / architecture / deploy | conductor | none, while `reviewed?` measures the diff since `base` at ≤ 150 lines with no ui/consequential/deploy tags | no |
-| standard (default) | features, services, multi-file changes | conductor | one read-only reviewer | architecture questions only |
-| deep | user asks, or a one-way door | developer workers | reviewer + optional dimension fan-out | frame + ADR |
+| Lane | Typical work | Implementation | Review |
+|---|---|---|---|
+| quick | Small, low-risk fix | Conductor | May skip only when `reviewed?` allows |
+| standard (default) | Feature, service or multi-file change | Conductor | Independent reviewer |
+| deep | Consequential change or explicit parallel work | Conductor with scoped workers where useful | Independent reviewer |
 
-Why the conductor builds in the quick and standard lanes: a subagent starts
-from nothing and re-reads the code, so delegating the writing multiplies cost
-without adding judgment. Measured on the bench (`bench/`), delegating every
-build cost 7–12× native Claude Code for the same hidden-test quality.
-Specialists are dispatched where a *separate* agent adds something: independent
-review, architecture options, diagnosis, the design surface, deployment.
+For a quick change without an existing review, the gate requires a valid
+`base`, at most 150 changed lines since that commit and no UI, consequential
+or deployment tag to skip review. A change that exceeds this scope needs a
+reviewer even if the lane remains `quick`.
+
+### When to delegate
+
+- **Researcher** — isolate a large search, external dependency question or
+  difficult diagnosis. Request the conclusion, up to three supporting facts
+  with file locations or URLs and any uncertainty. Aim for 200 words or less.
+  Keep the full exploration out of the main conversation.
+- **Worker** — give a concrete implementation or design task with an agreed
+  interface and exclusive file scope. Serialize changes to shared paths.
+- **Reviewer** — get independent judgment on the integrated result. The
+  reviewer must be separate from every builder.
+
+For each distinct question or work package, start with one round of at most
+two concurrent optional agents. Reopen it only for changed scope or new
+evidence. Only the conductor delegates. This budget leaves required review
+and human approvals intact. If review is required and the host cannot provide
+an independent reviewer, report the block.
 
 ## 2. Ordered gate loop
 
@@ -46,100 +60,80 @@ review, architecture options, diagnosis, the design surface, deployment.
 └───────────┘   └──────────┘   └────────┘   └───────────┘
 ```
 
-`ca next` runs every gate in order and prints the next action. Successful
-intermediate commands print the next action too. At each step the conductor:
-
-1. takes the first applicable unmet gate;
-2. does the work (quick/standard) or dispatches the owning kind;
-3. verifies any worker’s paths and evidence against the dispatch scope;
-4. records a concise ledger log entry, including skips and assumptions;
-5. advances only on `pass` or `n/a`.
+Follow the `NEXT` line from each successful intermediate command. Use
+`ca next` for a full gate table on resume or when the next step is unclear.
+At the first applicable block, the conductor logs the reason, does or assigns
+the work, and checks the result against its scope. Record skips and
+assumptions. Advance only on `pass` or `n/a`.
 
 ## 3. Framing
 
-The conductor (quick/standard) or the planner (deep) converts a request into
-observable intent:
+The conductor states the goal, scope, non-goals and observable acceptance
+criteria. Identify affected surfaces (`touches:`), consequential decisions,
+deployment requirements, open questions and exact commands for each test
+tier. Write an ordered plan.
 
-- goal and problem rather than an assumed solution;
-- explicit scope and non-goals;
-- observable acceptance criteria;
-- affected surfaces (`touches:`);
-- deployment applicability;
-- verification tiers and exact commands;
-- consequential architecture marker;
-- open questions.
-
-The conductor shows the frame to the user and freezes it with the user’s actual
-reply. A later intent revision reopens `framed?`.
+Quote the user's request when it already defines the agreed scope. If different
+interpretations would change the result, resolve them with the user and quote
+the answer when freezing the intent. A later revision reopens `framed?`.
 
 ## 4. Architecture dialogue
 
-Architecture is handled before an ADR, not as a post-hoc approval form.
+The conductor resolves decisions that affect the design with the user before
+drafting an architecture decision record (ADR).
 
 ### System-level scan
 
-The planner checks whether the feature changes:
-
-- service or process boundaries;
-- data ownership or persistence model;
-- public API, event, or compatibility contracts;
-- authentication, authorization, or trust boundaries;
-- deployment topology and external dependencies;
-- irreversible migration or rollout strategy.
+Check how the change affects service boundaries, data ownership, persistence,
+public APIs, events and compatibility. Consider authentication, authorization,
+external dependencies and whether a migration or rollout would be reversible.
 
 ### Component-level scan
 
-For each substantial component, the planner checks:
-
-- responsibility and boundary;
-- public interface and callers;
-- dependencies and direction of coupling;
-- invariants and failure behavior;
-- observability and test seams;
-- rollout, rollback, and backward compatibility.
+For each affected component, identify its responsibility, callers,
+dependencies and the rules it must enforce. Check how failures become
+visible, how to test the rules and whether existing callers keep working
+through rollout and rollback.
 
 ### Dialogue path
 
-```text
-unresolved choice changes the design?
-       │
-       ├── yes ─► planner returns needs-input + 1–3 bundled questions
-       │                │
-       │                └─► conductor asks user, records answers, redispatches
-       │
-       └── no ──► planner drafts ADR with options and trade-offs
-```
-
-Low-stakes reversible defaults are allowed only in small number and must be
-reported. Discovery is not a failed gate. When the resulting ADR contains a
-one-way door, the conductor asks for separate explicit agreement before build.
+Check the repository first. A researcher can investigate a specific unknown.
+Ask the user about unresolved choices affecting the solution and report any
+reversible assumptions. For `consequential: yes`, add an ADR under
+`product.md` → `## decisions` with options, trade-offs and the decision.
+Use a `### ADR` heading and a plain `feature: <slug>` line. For a one-way
+door, obtain explicit agreement before building and record `door: one-way`
+and `user agreed: "<their words>"`. These fields belong on separate lines
+without list bullets. Each irreversible decision needs its own quoted reply.
+The gate rejects empty replies, example placeholders and approvals borrowed
+from another decision.
 
 ## 5. Visual design
 
-When `touches:` includes `ui`, the designer writes a look-contract and opens the
-localhost review surface. The user comments and approves in the browser.
-
-Approval is bound to the SHA-256 digest of `design.html` and to zero open
-comments. The designer may record the verdict but cannot create it, and
-`designed?` re-verifies the verdict on every run rather than trusting the
-recorded command. Approval binds to the look-contract, not the source tree:
-building the design does not reopen the gate, but editing `design.html` does.
+When `touches:` includes `ui`, the conductor or a scoped worker prepares
+`design.html`. The conductor starts the localhost review app and shares
+its URL. The user comments and approves in the browser.
+Only the user can give this approval. The conductor records verification of
+the verdict, and `designed?` checks the SHA-256 digest and zero open comments
+on every run. Implementing the design leaves approval intact. Editing
+`design.html` reopens the gate.
 Whether the build matches the approved design is a review question.
 If the user explicitly declines visual review, the conductor can record their
 words with `ca waive design --answer`.
 
 ## 6. Build and prove
 
-In the quick and standard lanes the conductor builds. In the deep lane it sends
-developers a bounded brief, path scope, relevant ledger slice, pre-dispatch
-snapshot, and named skills. Either way, whoever builds:
+Read the project instructions, nearby code and how tests are discovered.
+Exercise the requested behavior through the normal entry point. For a defect,
+reproduce the failure before applying the fix.
 
-1. reads project instructions and peer files;
-2. confirms the active test-discovery convention;
-3. writes behavior-first tests, one per acceptance line;
-4. implements within scope;
-5. records every declared tier (`ca prove` wraps `lib/record.sh`);
-6. (a worker) returns changed paths, evidence ids, open questions, and skips.
+For parallel work, agree on interfaces and give each worker its paths,
+acceptance examples, baseline and relevant skill or state excerpt. For example,
+one worker can implement a service and another its client once the response
+contract is settled. The conductor owns any shared schema. Wait for the writes
+to finish, compare the returns with the actual changes, and reconcile the
+integration before running `ca prove` once for the combined tree. The command
+records every declared tier through `lib/record.sh`.
 
 `proven?` requires all declared tiers to be green at the current tree. A UI
 feature must declare an end-to-end tier that exercises the live path.
@@ -152,46 +146,52 @@ review. These can include `docs/architecture.md`, `docs/dataflow.md`, and
 `docs/components/<name>.md`. Each fact has one owning document. If an edit
 changes the tree after proof, rerun all declared verification tiers.
 
-Review is a separate agent from whoever built, and it runs before the commit,
-so the reviewer reads the working tree against the recorded `base`. Standard
-work gets one read-only reviewer; deep work may fan out read-only dimensions
-(correctness, security, simplicity) and then send one aggregate reviewer to write
-`review.md`. The conductor records the verdict with `ca verdict`. The quick lane
-skips review only while `reviewed?` measures the change as small and low-risk.
-
-Findings use a load-bearing shape:
+The conductor sends the read-only reviewer the recorded `base`, tree identity,
+diff, requirements and test results. Check that the returned review covers the
+current tree. If the reviewer lacks context or the change has moved, obtain a
+fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
+hash and all findings with their severities into `review.md`.
+An explicit clean verdict still needs a `## findings` heading.
+Each finding must be a flush-left bullet.
 
 ```text
-- [blocking] path/to/file:42 — acceptance or correctness defect
-- [advisory] path/to/file:77 — improvement that does not block delivery
+- [blocking] Empty input returns a 500 instead of the required 400 — src/orders.py:42
+- [advisory] Reuse the existing parser to avoid duplicate checks — src/orders.py:77
 ```
 
-Blocking findings route to a scoped build, then a fresh review. After the same
-gate blocks twice with no new evidence id, the conductor stops and asks the user
-rather than spinning.
+Fix blocking findings, prove the updated tree and request a fresh review.
+Record an independent clean result with `ca verdict`.
+When the same gate blocks twice with no new evidence ID, the conductor stops
+and asks the user.
 
 ## 8. Clean and commit
 
-The conductor stages only attributable paths. `clean?` scans the staged diff for
+Check the index before an authorized commit. The conductor stages only
+attributable paths. `clean?` scans the staged diff for
 staged coordinator state, hardcoded secrets, and debugger statements. When the
 [Git hook is installed](../../ARCHITECTURE.md#76-hooks), it reruns `framed?`
 through `clean?` at commit time and refuses the commit at the first block.
+If installation was skipped, run `hooks/pre-commit.sh` manually on the staged
+change. When a commit is outside scope, report the verified changes and leave
+the feature open.
 
 ## 9. Ship and observe
 
-Deployment is conditional and user-authorized. The deployer records the deploy
-command and a separate health check. “Deployed” is an attempt; “observed healthy”
-is the production claim.
+Only deploy with the user's authorization. After commit, confirm a clean tree,
+the target and the agreed commands. The conductor records the deploy and runs
+a separate health check after that deployment. The gates match evidence to the
+source tree. For repeated deploys of the same tree, verify the health result
+follows the latest deploy.
 
-An unhealthy observation routes to rollback using the last deploy tree that was
-subsequently observed healthy, then to diagnosis.
+If unhealthy, use the authorized rollback path to the last known healthy tree
+and diagnose the failure.
 
 ## 10. Close and resume
 
-The conductor closes the feature with a summary, learnings, and deployment
-outcome: the full rollup is appended to `history.md`, `product.md` keeps one-line
-views of the newest features and learnings, and `CURRENT` pops. If the feature
-interrupted another one, that earlier ledger becomes active again.
+The conductor closes the feature with a summary, learnings and deployment
+outcome. `history.md` gets the full entry. `product.md` keeps one-line views
+of recent features and learnings. Closing the feature removes it from
+`CURRENT`, restoring any interrupted feature.
 
 Claude Code's session hook and Codex's explicit preflight inject the agreed
 conventions, backlog titles, and the active feature's ledger tail. Running the

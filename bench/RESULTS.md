@@ -1,3 +1,51 @@
+# v8 candidate (2026-12-15)
+
+Run [`bench/footprint.py`](footprint.py) from a checkout containing `24c1775`
+to compare the source with v7.3.3. The rows overlap.
+
+| Source bytes | v7.3.3 | v8.0.0-rc.1 |
+|---|---:|---:|
+| All role prompts | 50,696 | 12,265 |
+| Skill entry files | 268,435 | 8,808 |
+| Codex change instructions, reading delivery-pipeline, conductor and principles once | 29,822 | 11,624 |
+
+In the smoke fixture, an unframed start invoked one gate instead of eight,
+and a frame awaiting proof invoked four instead of eight. Explicit `ca next`
+still invoked eight. The new verdict path evaluated the review gate once.
+These counts measure script work. Model turns, total tokens, latency and
+spend need a separate paired comparison.
+
+The [three-session comparison](redesign/README.md) covers a direct fix, local
+research and parallel work with a caller-supplied delivery function. Offline,
+the reference passed 2/2 checks after the fix and 5/5 on the integrated
+suite. The seed scored 1/2 and 1/5. Mutations to the date comparison,
+selection order, missing delivery and swallowed errors each lost points.
+
+We also exercised the candidate prompts with fresh Codex agents in one
+disposable Git project. The direct fix passed 2/2 hidden checks without
+dispatch. One read-only researcher traced the rule. Two workers then wrote
+disjoint modules and tests. The primary integrated them, recorded one combined
+test run (nine tests) and obtained a separate review. The integrated project
+passed 5/5 hidden checks, including the original two. The project was clean
+after both commits.
+
+This development trial exposed a truncated agreement quote and an overly
+restrictive research prompt on shell-only hosts. Both were revised. A follow-up
+trace showed the researcher inspecting five files directly. The main agent
+reopened four. After narrowing the verification instruction, the main agent
+checked only the decisive lines in one file. That agent had seen a prior
+summary, so the comparison cannot establish context savings. We also changed
+the design skill's example to a different domain to avoid giving future runs a
+fixture-specific hint.
+
+In an isolated installation, v8 resumed a v7.3.3 quick task and recognized
+its prior passing test on unchanged source. The ledger and evidence checksums
+were unchanged through resume. Both hosts discovered the five skills. Claude
+Code also registered all four roles. The pinned multi-arm comparison and
+long-run measurements remain open.
+
+---
+
 # SDLC routing migration (2026-12-11)
 
 The v7.3.0 release uses five existing skills for routine delivery. A local

@@ -1,6 +1,7 @@
 # review: <feature-slug>
 
-<!-- Written by the `review` kind. The FORMAT is load-bearing: `reviewed?`
+<!-- The conductor transcribes the independent reviewer's complete findings
+     and the full tree hash they actually reviewed. The FORMAT is load-bearing: `reviewed?`
      counts lines matching `^- \[blocking\]` and cross-checks that count against
      the recorded evidence entry. A finding written any other way (`* [blocking]`,
      an indented bullet, prose) is invisible to the gate — it would record a

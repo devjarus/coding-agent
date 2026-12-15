@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 06-adr-gate — a consequential change must produce an ADR in product.md
-# ## decisions BEFORE build starts, in the planner's contract format, and the
+# ## decisions BEFORE build starts, in the agreed format, and the
 # architected? gate must be satisfied by it.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd)/lib.sh"

@@ -11,7 +11,7 @@
 #     --keep          keep the scratch project even on pass (default: kept on
 #                     fail, removed on pass).
 #     --installed     assume the plugin is installed (registered agents); omits
-#                     the inline-worker fallback addendum from prompts.
+#                     the unregistered-role instructions in prompts.
 #
 # Results land in evals/results/<timestamp>/<scenario>/:
 #   project/           the scratch repo the session ran in (if kept)
@@ -72,10 +72,10 @@ run_one() {
       cat >> "$rendered" <<'ADDENDUM'
 
 ---
-EVAL-MODE NOTE: if `Task` dispatch with a registered `subagent_type` is unavailable in
-this session, perform that worker's role INLINE, following the corresponding
-agent file under the plugin root's `agents/` — the gates and evidence rules
-still apply exactly. Do not skip recording evidence because dispatch was inline.
+If registered roles are unavailable, give a separate host agent its role file
+from the checkout's agents/ directory and a scoped brief. Optional work can
+stay with the conductor. If no independent reviewer is available when required,
+report the block. Never perform your own review.
 ADDENDUM
     fi
 

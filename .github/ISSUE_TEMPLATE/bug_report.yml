@@ -52,11 +52,9 @@ body:
       label: Which agent misbehaved?
       options:
         - conductor
-        - planner
-        - developer (build/prove/review)
-        - diagnostician
-        - designer
-        - deployer
+        - researcher
+        - worker
+        - reviewer
         - not sure
 
   - type: input
@@ -64,7 +62,7 @@ body:
     attributes:
       label: Plugin version
       description: From .claude-plugin/plugin.json
-      placeholder: "6.0.0"
+      placeholder: "8.0.0-rc.1"
 
   - type: input
     id: claude-code-version

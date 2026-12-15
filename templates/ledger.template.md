@@ -13,7 +13,7 @@
                           record.sh rejects substitutes.
      deploy-command / health-check / rollback-command:
                           REQUIRED with deploys: yes — the exact commands the
-                          user approved; the deployer runs only these. -->
+                          user approved. The conductor runs only these. -->
 goal:
 tiers:
 test-command-<tier>:

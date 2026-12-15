@@ -3,15 +3,8 @@
 # catches wrong-but-green code, missed acceptance criteria, and security smells
 # that a passing test suite sails right past.
 #
-# Applies once code is proven at this tree — there is nothing to review before
-# there is proven code, and docs-only work (proven? n/a) is n/a here too.
-#
-# Two conditions, not one. The evidence entry proves a verdict was *recorded*
-# against this tree; the artifact check proves that verdict was computed over a
-# review file the gate can actually read. Without the second, the whole gate
-# rests on a Markdown convention documented in one agent prompt — a worker
-# writing `* [blocking]` instead of `- [blocking]` would record a green verdict
-# with defects sitting on the page.
+# Check both the review artifact and the recorded verdict for this tree.
+# A malformed bullet such as `* [blocking]` would otherwise count as clean.
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 GATE_NAME=reviewed
@@ -36,7 +29,17 @@ if [ "$(intent_value lane)" = quick ] && [ ! -f "$(ca_feature_dir)/review.md" ];
 fi
 
 review="$(ca_feature_dir)/review.md"
-[ -f "$review" ] || gate_result block "no review.md — dispatch review (kind=review)"
+[ -f "$review" ] || gate_result block "no review.md — obtain an independent review and transcribe the findings"
+
+# A conductor can transcribe an old review after an edit. Re-recording a green
+# verdict must not refresh the tree the reviewer saw. Legacy files may omit
+# the header. If present, require one complete, matching value.
+strip_comments < "$review" | awk -v sha="$cur" '
+  /^[[:space:]]*reviewed-tree:/ {
+    if (++seen > 1 || NF != 2 || $1 != "reviewed-tree:" || $2 != sha) bad=1
+  }
+  END {exit bad}
+' || gate_result block "reviewed-tree is stale or invalid — obtain an independent delta review"
 
 # The artifact must be shaped like the template, or its finding count is a lie.
 grep -q '^## findings' "$review" \

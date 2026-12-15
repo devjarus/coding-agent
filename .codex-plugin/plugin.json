@@ -1,7 +1,7 @@
 {
   "name": "coding-agent",
-  "version": "7.3.3",
-  "description": "Software delivery workflow for Claude Code and Codex with six roles, eight gates, five on-demand engineering procedures, 60 packaged skills, and zero bundled MCP servers.",
+  "version": "8.0.0-rc.1",
+  "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
   "author": {
     "name": "Suraj",
     "email": "devjarus91@gmail.com",
@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "Coding Agent",
     "shortDescription": "Software delivery workflow for Codex.",
-    "longDescription": "Start with delivery-pipeline. The conductor selects planning, domain modeling, implementation, verification, or operations guidance as needed. Includes all 60 packaged skills and uses the project’s own tools.",
+    "longDescription": "Start with delivery-pipeline. The primary engineer works directly or coordinates isolated research, parallel implementation and independent review. Five focused skills apply across stacks.",
     "developerName": "Suraj",
     "category": "Developer Tools",
     "capabilities": [

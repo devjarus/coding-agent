@@ -37,8 +37,9 @@ real project. Scratch projects are deleted on pass, kept on fail (`--keep` to
 always keep).
 
 To test the registered plugin roles, install the checkout in Claude Code and
-run the scenario with `--installed`. This option removes the fallback
-instructions for inline role execution.
+run the scenario with `--installed`. This option removes the instructions
+for using separate host agents with local role files. A required review must
+always come from an independent agent.
 
 Authentication, quota, or API failures are reported as `verdict: ERROR` before
 artifact assertions run. They are runner-infrastructure failures, not plugin

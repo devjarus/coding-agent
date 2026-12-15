@@ -19,26 +19,39 @@ intent="$(ledger_section "$(ca_ledger)" intent | strip_comments)"
 echo "$intent" | grep -qiE '^[[:space:]]*consequential:[[:space:]]*yes\b' || gate_result n/a "routine change"
 slug="$(ca_current)"
 
-# Split ## decisions into ADR blocks; keep the ones anchored to this feature
-# that are not superseded. strip_comments first so the template's commented-out
-# example (which contains a literal `feature: <slug>`) cannot false-pass.
-adr="$(ledger_section "$(ca_product)" decisions | strip_comments | awk -v s="$slug" '
-  function flush() { if (keep && !dead) printf "%s", buf; buf=""; keep=0; dead=0 }
-  /^### ADR/                                              { flush() }
-                                                          { buf = buf $0 "\n" }
-  $0 ~ "^[[:space:]]*feature:[[:space:]]*" s "[[:space:]]*$" { keep=1 }
-  /^[[:space:]]*superseded-by:[[:space:]]*[^[:space:]]/     { dead=1 }
-  END { flush() }')"
+# Evaluate each live decision separately. A quote on a different decision
+# cannot authorize this one. Keep the v7 "One-way door? yes" form readable.
+result="$(ledger_section "$(ca_product)" decisions | strip_comments | awk -v slug="$slug" '
+  function finish() {
+    if (adr && belongs && !dead) {
+      found=1
+      if (oneway && !agreed) missing=1
+      if (placeholder) incomplete=1
+    }
+    belongs=dead=oneway=agreed=placeholder=0
+  }
+  /^### ADR/ { finish(); adr=1; next }
+  /^[[:space:]]*feature:/ {
+    sub(/^[[:space:]]*feature:[[:space:]]*/, "")
+    sub(/[[:space:]]*$/, "")
+    if ($0 == slug) belongs=1
+  }
+  /^[[:space:]]*superseded-by:[[:space:]]*[^[:space:]]/ { dead=1 }
+  tolower($0) ~ /^[[:space:]]*(one-way door[?:]|door:)[[:space:]]*(yes|one-way)/ { oneway=1 }
+  /^[[:space:]]*door:[[:space:]]*</ { placeholder=1 }
+  /^[[:space:]]*user agreed:[[:space:]]*".*"[[:space:]]*$/ {
+    sub(/^[^"]*"[[:space:]]*/, "")
+    sub(/[[:space:]]*"[[:space:]]*$/, "")
+    if (length && $0 !~ /^<[^>]*>$/) agreed=1
+  }
+  END {
+    finish()
+    print (!found ? "absent" : incomplete ? "incomplete" : missing ? "missing" : "pass")
+  }')"
 
-[ -n "$(echo "$adr" | tr -d '[:space:]')" ] \
-  || gate_result block "consequential change needs a live ADR in product.md ## decisions with a 'feature: $slug' line"
-
-# A one-way door is the most expensive mistake available, so it needs the user's
-# recorded agreement — same rule as framed?, for the same reason: the writer of
-# the record must not also be the source of the consent.
-if echo "$adr" | grep -qiE '^[[:space:]]*(one-way door\?|door:)[[:space:]]*(yes|one-way)'; then
-  echo "$adr" | grep -q 'user agreed: "..*"' \
-    || gate_result block "ADR names a one-way door — ask the user, then add: user agreed: \"<what they said>\""
-fi
-
-gate_result pass "live ADR recorded for $slug"
+case "$result" in
+  pass) gate_result pass "live ADR recorded for $slug" ;;
+  incomplete) gate_result block "replace the ADR door placeholder with one-way or two-way" ;;
+  missing) gate_result block "each one-way ADR needs its own quoted user agreed: line" ;;
+  *) gate_result block "consequential change needs a live ADR in product.md ## decisions with a 'feature: $slug' line" ;;
+esac

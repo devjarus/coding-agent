@@ -5,12 +5,13 @@ may generate their own AGENTS.md; do not copy plugin-runtime details into them.
 
 ## What this is
 
-A Claude Code and Codex plugin: 6 registered agents, 60 skills, 8 executable
+A Claude Code and Codex plugin with 4 registered agents, 5 skills, 8 executable
 gates, 12 artifact/documentation templates, 3 runtime libraries, 2 lifecycle
-hooks plus a git pre-commit gate, and zero bundled MCP servers. The runtime has one conductor, five bounded worker roles,
-and three primitives: ledger, evidence, and gate.
+hooks plus a Git pre-commit gate, and zero bundled MCP servers. The conductor
+coordinates research, implementation and independent review. The three
+primitives are ledger, evidence and gate.
 
-Codex enters through the `delivery-pipeline` skill. Claude Code registers the six
+Codex enters through the `delivery-pipeline` skill. Claude Code registers the four
 role prompts directly and selects the conductor in `settings.json`.
 
 ## Project structure
@@ -21,18 +22,18 @@ coding-agent/
 ├── .claude-plugin/plugin.json       # Claude Code manifest
 ├── .codex-plugin/plugin.json        # Codex local-plugin manifest
 ├── .mcp.json                        # empty server map; host integrations are optional
-├── agents/                          # conductor + 5 worker prompts
-│   ├── conductor.md    planner.md       developer.md
-│   └── diagnostician.md designer.md     deployer.md
+├── agents/                          # 4 role prompts
+│   ├── conductor.md   researcher.md
+│   └── worker.md      reviewer.md
 ├── gates/                           # 8 predicates + shared helpers
 │   ├── framed.sh       architected.sh   designed.sh   proven.sh
 │   ├── reviewed.sh     clean.sh          shipped.sh    observed.sh
 │   └── lib.sh
 ├── lib/                             # ca.sh (the loop) + ledger.sh + record.sh
 ├── hooks/                           # evidence wall, session resume, pre-commit gate
-├── skills/                          # 60 skills, including the entry point + 5 core procedures
-│   ├── frontend/ backend/ data/ mobile/ infra/
-│   └── general/ practices/
+├── skills/general/                  # 5 skills, including the entry point
+│   ├── delivery-pipeline/ product-thinking/ software-design/
+│   └── implementation/ testing/
 ├── templates/                       # 12 runtime + portable-doc templates
 ├── scripts/
 │   ├── validate.sh                  # plugin self-validator
@@ -58,9 +59,10 @@ coding-agent/
   for that tier.
 - **User owns authority:** never invent intent agreement, a one-way-door
   decision, design approval, destructive action, deployment, or push consent.
-- **Single-threaded writes:** the conductor builds quick and standard changes;
-  specialists are separate, stateless instances that add judgment (review,
-  architecture, diagnosis, design, deploy). Review is never done by whoever built.
+- **One writer per scope.** The conductor builds quick and standard changes.
+  Deep work may use parallel workers with disjoint ownership. The conductor
+  integrates and verifies the combined result. Research and review are
+  read-only. Review is never done by whoever built.
 - **Proof never flexes, ceremony does:** lanes change who builds and what is
   dispatched, never what counts as proof. The quick lane's review skip is
   measured by `reviewed?`, not declared.
@@ -159,8 +161,9 @@ description: <when this knowledge should be used; under 250 characters>
 ```
 
 Keep SKILL.md under 500 lines and move details into `rules/`. Reference bundled
-resources relative to `${CLAUDE_SKILL_DIR}`. Keep the default routing table focused on the five SDLC procedures.
-Specialist references are selected for explicit work. The validator pins the
+resources relative to `${CLAUDE_SKILL_DIR}`. Keep the five skills specific to
+engineering decisions. Look up library behavior against installed versions.
+The validator pins the
 skill count; when you add a skill, bump it there and sync the docs (checklist
 step 4).
 
@@ -185,9 +188,9 @@ For this repository:
 - AGENTS owns contributor mechanics and invariants.
 - CHANGELOG owns historical release evolution.
 
-For consumer projects, follow `skills/practices/project-docs/SKILL.md`: one fact,
-one owning file; system topology in `docs/architecture.md`; substantial
-component contracts in `docs/components/`; other docs link rather than copy.
+For consumer projects, follow `skills/general/implementation/SKILL.md`. Give
+each fact one owning file. Put system topology in `docs/architecture.md` and
+substantial component contracts in `docs/components/`. Link to these from other docs.
 
 ## Testing
 
@@ -231,6 +234,7 @@ control, not just native.
 
 ```bash
 bench/selftest.sh                                   # zero cost: hidden tests are sound
+bench/footprint.py 24c1775                          # compare source sizes to v7.3.3
 bench/run.sh <task|all> --arm <arm|both> [--reps N] # paid: real headless sessions
 bench/run.sh <task> --arm <arm> --work <dir> --resume-from phaseNN.md
 bench/rescore.py <work-dir>...                      # after a hidden suite changes
