@@ -6,6 +6,16 @@ providers, actions, images and implicit downloads by generators, runners
 and CDNs. Reuse evidence only while the source, configuration, release and
 integrity still match. Research is read-only.
 
+## Before a command might fetch code
+
+Use `bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" deps run -- COMMAND ...` for
+builds that could download code. For recorded tests require the host profile
+or `CA_DEPS_REQUIRED=1` when a fetch is possible. On a missing or stale
+approval, batch the change with `ca deps request`. Only the trusted host
+prepares and approves the complete graph. Never run an installer, edit the
+approval store, weaken isolation or retry outside it. Report any limitation.
+See `${CLAUDE_PLUGIN_ROOT}/docs/concepts/dependency-enforcement.md` for setup.
+
 ## Decide what fits
 
 1. Trace the use case, language, target, support window, manifests, locks

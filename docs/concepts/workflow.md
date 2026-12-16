@@ -52,7 +52,10 @@ Use the ecosystem's verification facilities such as
 [hash checking](https://pip.pypa.io/en/stable/topics/secure-installs/),
 [npm registry signatures](https://docs.npmjs.com/verifying-registry-signatures/)
 or [immutable action references](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
-The plugin does not intercept network requests or certify packages.
+The existing hook and command recorder reject recognized direct installs.
+Use [dependency enforcement](dependency-enforcement.md) to isolate builds
+and reuse host-approved trees. The host verifies upstream identity and
+controls network access for all other commands.
 
 ## Execution modes
 

@@ -275,10 +275,10 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   protection or an unavailable hook. It returns a bounded handoff with goal,
   agreement, owners, decisions, open questions, next step, evidence references,
   conventions and backlog titles. The response fits within 16,000 bytes.
-- In Claude Code, `evidence-wall.sh` (PreToolUse) denies Edit/Write to `evidence.jsonl` and Bash
-  commands that name it alongside a write mechanism (redirection, `tee`, in-place
-  editors, file-moving tools, interpreter writes). It catches accidents, not a
-  determined forger: an indirectly built path still gets through.
+- With trusted plugin hooks enabled, `evidence-wall.sh` (PreToolUse) checks
+  direct evidence writes and recognized package installs in one Python
+  process. It returns a denial or leaves the decision to the host. An
+  indirect path or command can escape text inspection.
 - When installed or called by an existing Git hook, `pre-commit.sh` runs
   `framed?` through `clean?` for the active feature and refuses the commit at the
   first block. It records `kind=run tier=commit` with the commit's parent as
@@ -318,8 +318,14 @@ when meaning is unclear. The lead carries the interpretation across roles.
 The [dependency guide](skills/general/software-design/rules/dependencies.md)
 belongs to software design. The researcher supplies official evidence, the
 lead selects and verifies the dependency, workers stay within that choice
-and the reviewer checks what actually changed. These are agent instructions.
-Network access controls and registry enforcement remain with the host.
+and the reviewer checks what actually changed.
+
+[Dependency enforcement](docs/concepts/dependency-enforcement.md) reuses the
+hook and recorder. `ca deps` inventories project inputs and verifies a
+host-approved dependency tree per ecosystem. The offline runner protects
+the inputs and prepared trees while a build runs. Recorded tests and
+ordinary runs use it when enrolled or explicitly required. Only the host
+can restrict every command, verify upstream releases and grant approval.
 
 For architecture questions, `software-design` loads its
 [C4 guide](skills/general/software-design/rules/c4.md). The system context

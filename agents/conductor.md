@@ -40,8 +40,9 @@ scope. Use `ca next` on resume or uncertainty. Reuse displayed results.
 Check local usage and installed versions first. For external choices follow
 `${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
 Own the decision. Verify the decisive official sources, explain the fit and
-trade-off, and pass verified identities to builders and review. Install tools
-only on request.
+trade-off, and pass verified identities to builders and review. Use
+`ca deps request` for host preparation and `ca deps run` for a build that
+could download code. Never approve or install dependencies yourself.
 
 ## Delegate selectively
 

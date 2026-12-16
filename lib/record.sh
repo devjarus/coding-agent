@@ -58,6 +58,11 @@ if [ "$kind" = test ]; then
   }
 fi
 
+# Reject direct installs before preparing state or taking a release lock.
+deps_root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
+scope="$kind"
+[ "$kind:$tier" != run:commit ] || scope=commit
+isolation="$(python3 -ISB "$CA_PLUGIN_ROOT/scripts/deps.py" guard "$deps_root" "$cmd" "$scope")" || exit $?
 if [ "$kind:$tier" = run:commit ]; then
   # The Git hook must never edit ignores or replace itself during a commit.
   ca_prepare_state --check || { echo "Run ledger.sh prepare before committing." >&2; exit 1; }
@@ -108,7 +113,19 @@ esac
 unset CA_RELEASE_BINDING CA_EXPECTED_INTENT
 t_start=$(date +%s)
 [ -z "$release_lock" ] || pending_release=1
-bash -c "$cmd" > "$tmp" 2>&1
+case "$isolation" in
+  offline)
+    (cd "$deps_root" && python3 -ISB "$CA_PLUGIN_ROOT/scripts/deps.py" run -- /bin/bash -c "$cmd") ;;
+  direct)
+    if [ "$scope" = test ] || [ "$scope" = run ]; then
+      # Cheap defaults for implicit fetches. Only the offline runner isolates children.
+      npm_config_offline=true PIP_NO_INDEX=1 UV_OFFLINE=1 GOPROXY=off GOTOOLCHAIN=local \
+        CARGO_NET_OFFLINE=true bash -c "$cmd"
+    else
+      bash -c "$cmd"
+    fi ;;
+  *) echo "invalid dependency routing decision" >&2; exit 2 ;;
+esac > "$tmp" 2>&1
 exit_code=$?
 dur_s=$(( $(date +%s) - t_start ))
 # A test or deploy command can itself change Git's ignore rules or index.

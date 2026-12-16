@@ -5,6 +5,22 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.10] — 2026-12-16 — Guard package installs and isolate builds
+
+### Added
+
+- Add `ca deps status`, `request`, `check` and `run` for a single host review
+  of recognized dependency inputs and offline use of approved local trees.
+- Exercise direct and wrapped installs, allowed commands, stale or forged
+  approvals, failed proof, protected files and real child process isolation.
+
+### Changed
+
+- Share the existing evidence hook with direct dependency checks. Apply the
+  same check to recorded commands even when host hooks are unavailable.
+- Use native offline settings for recorded tests and ordinary runs. Route
+  them through the sandbox when a project has a host profile or requires it.
+
 ## [8.0.0-rc.9] — 2026-12-16 — Shared intent and dependency selection
 
 ### Added

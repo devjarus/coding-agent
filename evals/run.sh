@@ -200,6 +200,9 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 "$HERE/test_codex.py" || overall=1
   python3 "$HERE/test_research.py" || overall=1
   python3 "$HERE/test_modes.py" || overall=1
+  for suite in dependency_guard deps_inputs deps_sandbox deps; do
+    python3 -IB "$HERE/test_$suite.py" || overall=1
+  done
   python3 -B "$HERE/test_goals.py" || overall=1
   python3 -B "$HERE/test_steering.py" || overall=1
   python3 -B "$HERE/test_release.py" || overall=1

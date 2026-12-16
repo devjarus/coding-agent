@@ -3,6 +3,7 @@
 # on judgment instead of bookkeeping. Every subcommand is a thin composition of
 # ledger.sh, record.sh, and the gates; none of them loosens a gate.
 #
+#   ca deps [status|request|check|run -- COMMAND ...]  inspect inputs or run with approved dependencies offline
 #   ca next                                   run the gates in order; print status + the next action
 #   ca goals                                  list goals, dependencies, progress and suggested priority
 #   ca goals set <id> --outcome "..." --success "..." --next "..." [--priority N] [--depends a,b]
@@ -35,6 +36,12 @@ source "$ROOT/gates/lib.sh"
 L="$ROOT/lib/ledger.sh"
 R="$ROOT/lib/record.sh"
 GATES="framed architected designed proven reviewed clean shipped observed"
+# Dependency approvals are scoped to the actual checkout, including worktrees.
+if [ "${1:-}" = deps ]; then
+  shift
+  cd "$(git rev-parse --show-toplevel 2>/dev/null || pwd)" || exit 1
+  exec python3 -ISB "$ROOT/scripts/deps.py" "$@"
+fi
 # A standalone preview belongs to the caller's folder, even outside Git.
 if [ "${1:-}" != preview ]; then cd "$(ca_root)" || exit 1; fi
 

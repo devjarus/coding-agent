@@ -41,6 +41,23 @@ private values, malformed citations, changed sources and timeout behavior.
 The [accounting tests](../bench/test_report.py) check missing usage, model
 identity, matched controls, commit proof, retries and long-run floors.
 
+### Dependency protection
+
+The offline suite drives the [registered hook](test_dependency_guard.py) with
+inert command strings, including wrappers, alternate names, redirects, shell
+chains and normal commands that must remain usable. The [input tests](test_deps_inputs.py)
+cover nested projects and registry changes. [Approval and proof tests](test_deps.py)
+use disposable stores, mock installers and a real Python import. They check
+both stale approvals and successful reuse. [Sandbox tests](test_deps_sandbox.py)
+exercise a child process, protected files, local TCP and Unix sockets and a
+missing backend. No test needs registry access.
+
+Run `python3 -IB evals/test_deps.py -v` and
+`python3 -IB evals/test_deps_sandbox.py -v` on a supported host to check live
+isolation. A missing backend or denied nesting can skip the live cases.
+A skipped case gives no assurance about that host. These tests exercise the
+runtime directly, independently of model behavior or hook enablement.
+
 ## Live Codex cases
 
 Live runs use model quota. Use an isolated development environment with no

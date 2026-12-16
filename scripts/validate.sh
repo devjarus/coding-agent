@@ -23,6 +23,12 @@ required_files="
 .mcp.json
 settings.json
 hooks/hooks.json
+scripts/dependency_guard.py
+scripts/deps.py
+scripts/deps-host.py
+scripts/deps_inputs.py
+scripts/deps_sandbox.py
+docs/concepts/dependency-enforcement.md
 principles.md
 README.md
 ARCHITECTURE.md
@@ -301,7 +307,8 @@ fi
 
 echo "▸ design surface + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
-for helper in design-review-server.py commit-paths.py research.py goals.py release.py; do
+for helper in design-review-server.py commit-paths.py research.py goals.py release.py \
+              dependency_guard.py deps.py deps-host.py deps_inputs.py deps_sandbox.py; do
   python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/$helper" \
     && pass "$helper compiles" || error "$helper does not compile"
 done

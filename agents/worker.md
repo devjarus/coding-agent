@@ -16,8 +16,9 @@ worktree first. Stop and return a question if a shared API, generated file,
 dependency, migration or another owner's edit would need to change outside
 your scope. Leave other work intact. Never delegate, stage, commit, push,
 deploy, approve, or write the ledger, product, evidence or review.
-Use only the lead's verified dependency choices. Return missing source
-evidence or unexpected downloads to the lead before proceeding.
+Use only the lead's verified dependency choices. Never install packages.
+Use `ca deps run` if a build could fetch code. Return missing approvals,
+source evidence or unexpected downloads to the lead before proceeding.
 
 - For code, add a focused failing example and implement through the normal
   entry point. Local probes may guide the edit. Return the command and result

@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.9-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.10-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -114,6 +114,18 @@ alone never authorizes installation. The old external-skills helper no
 longer downloads code. Use your host's installer after verifying the
 publisher, revision and contents.
 
+### Prevent accidental installs
+
+The existing shell hook and proof recorder reject recognized install commands.
+For a build that could fetch dependencies, use `ca deps run -- make test`.
+The runner isolates child processes and checks host-approved dependency trees.
+Run `ca deps request` once when the dependency inputs change.
+
+[Set up dependency enforcement](docs/concepts/dependency-enforcement.md)
+to require isolated proof for a project. Commands outside the runner need
+host network and filesystem controls. Installing the plugin leaves those
+settings unchanged.
+
 ### Map an existing system
 
 Ask for the [C4 views](skills/general/software-design/rules/c4.md) that
@@ -151,7 +163,9 @@ codex plugin add coding-agent@coding-agent-local
 ```
 
 After a local version bump rerun `codex plugin add coding-agent@coding-agent-local`.
-Start a new chat. The main Codex task runs the conductor via the entry skill.
+Start a new chat. Review the updated plugin in [Codex Hooks](https://developers.openai.com/codex/hooks/)
+using `/hooks` or **Settings → Hooks**. Until trusted, the shell hook cannot
+intercept commands. The main Codex task runs the conductor via the entry skill.
 
 > Use `$coding-agent:delivery-pipeline` to fix search so a percent sign matches
 > literally. Add a regression test and run the existing suite.
@@ -188,7 +202,8 @@ appends evidence. Human approval remains mandatory for irreversible decisions,
 design sign-off or waiver, destructive actions, deployment and push.
 
 Startup reads existing context without touching Git files. Claude Code runs
-the session and evidence hooks. Codex reads startup context explicitly.
+the session and evidence hooks. Codex reads startup context explicitly
+and can run trusted plugin hooks when enabled.
 Initialization protects state and attempts to install the Git pre-commit
 gate. On resume, `ledger.sh prepare` checks that protection before writes.
 See [hook integration](ARCHITECTURE.md#76-hooks) for managed hooks.

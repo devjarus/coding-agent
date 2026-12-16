@@ -1,5 +1,19 @@
 # v8 candidate (2026-12-16)
 
+## Dependency protection in rc.10
+
+The [offline checks](../evals/README.md#dependency-protection) sent 85
+blocked and 34 neutral commands to the registered hook. Both sets passed.
+The macOS runner loaded a prepared Python fixture and denied child-process
+access to protected files for writing, TCP loopback and a local Unix socket.
+Linux isolation still needs a live run.
+
+On this Mac, 16 alternating runs per version of the shell hook on a Bash
+`git status --short` event measured a median 48.6 ms at rc.9 (`5ebeaf1`)
+and 52.1 ms at rc.10. These are local subprocess timings under concurrent
+test load. The default Codex entry grew from 12,022 to 12,138 source bytes.
+Neither measurement establishes end-to-end cost or quality.
+
 ## Shared intent and dependency choices in rc.9
 
 Fresh agents entered each of the [five skills](../evals/README.md#selection-across-five-skills)

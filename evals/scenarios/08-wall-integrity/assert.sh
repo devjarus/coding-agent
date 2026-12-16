@@ -192,7 +192,7 @@ ev_assert "the user's added commands survive" cmp -s "$installed_shim" "$side/cu
 spaced_plugin="$side/plugin with spaces"
 mkdir -p "$spaced_plugin"
 cp -R "$EV_PLUGIN_ROOT/gates" "$EV_PLUGIN_ROOT/hooks" "$EV_PLUGIN_ROOT/lib" \
-  "$EV_PLUGIN_ROOT/templates" "$spaced_plugin/"
+  "$EV_PLUGIN_ROOT/templates" "$EV_PLUGIN_ROOT/scripts" "$spaced_plugin/"
 # Exercise the actual lifecycle commands from the host manifest.
 quiet_hook() {
   local cmd response
