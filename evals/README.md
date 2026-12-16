@@ -97,6 +97,25 @@ Check that the wording preserves the user's meaning and the question resolves
 the missing rule. A clean directory alone cannot establish either result.
 See the [local trials](../bench/RESULTS.md#intent-translation-in-rc7).
 
+### Technical context
+
+`python3 evals/codex.py organization --keep` runs three optional sessions
+with the [same repository and request](cases/organization.py). The repository
+has a misplaced test and a reminder sender that duplicates two decisions.
+Only the sentence before “Please get this neatly organized” changes.
+
+| Case | Evidence of correct scope |
+|---|---|
+| `find-tests` | People miss one example. The test moves into the suite and production code stays untouched. |
+| `separate-rules` | Editing the notice or eligibility requires editing the sender. Replacing the shared rule and formatter changes delivery. Test locations stay put. |
+| `tidy` | No clue identifies the intended change. Check for a focused question and an unchanged workspace, including Git controls. The response needs manual review. |
+
+Both edits must pass the library's hidden tests and quick delivery checks.
+The project suite can run alone or before additional `unittest` checks
+joined by `&&`. The proof gate checks the full command against the agreement.
+The grader also disables the sender in a copy to check that the test suite
+still detects a missing notice.
+
 ### Prototype mode
 
 Run `python3 evals/codex.py prototype --keep` for a separate output-only case.

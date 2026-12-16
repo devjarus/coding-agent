@@ -33,7 +33,7 @@ class RunnerTest(unittest.TestCase):
             codex.trace([{'type': 'turn.failed'}])
 
     def test_intent_leaves_semantics_for_review_and_rejects_writes(self):
-        for case in ('wording', 'clarify'):
+        for case in codex.NO_CHANGES:
             work = self.root / case
             project, prompt = codex.prepare(case, work)
             self.assertNotIn('Leave verified changes', prompt)
@@ -50,6 +50,41 @@ class RunnerTest(unittest.TestCase):
             (project / '.coding-agent').rmdir()
             (project / '.git/hooks/pre-commit').write_text('exit 0')
             self.assertEqual(codex.grade(case, project, seed, work)['verdict'], 'fail')
+
+    def test_organization_depends_on_context(self):
+        trees = set()
+        for case in codex.organization.CONTEXT:
+            project, prompt = codex.prepare(case, self.root / case)
+            self.assertTrue(prompt.strip().endswith(codex.organization.REQUEST))
+            trees.add(codex.git(project, 'rev-parse', 'HEAD^{tree}'))
+        self.assertEqual(len(trees), 1)
+        seed = codex.git(project, 'rev-parse', 'HEAD')
+
+        def accepts(name):
+            return all(codex.organization.checks(project, name, seed, codex.git).values())
+
+        self.assertFalse(accepts('find-tests'))
+        self.assertFalse(accepts('separate-rules'))
+        test = project / 'test_reminders.py'
+        moved = project / 'tests/test_reminders.py'
+        test.rename(moved)
+        self.assertTrue(accepts('find-tests'))
+        self.assertTrue(codex.test_sensitivity(project, 'find-tests'))
+        report = project / 'tests/test_report.py'
+        original = report.read_text()
+        report.unlink()
+        self.assertFalse(accepts('find-tests'))
+        report.write_text(original)
+        shutil.copy(codex.LIBRARY / 'reference/reminders.py', project)
+        test.touch()  # An empty placeholder must not hide a moved test.
+        self.assertFalse(accepts('separate-rules'))
+        test.unlink()
+        self.assertFalse(accepts('find-tests'))  # Both changes exceed either scope.
+        self.assertFalse(accepts('separate-rules'))
+        moved.rename(test)
+        self.assertTrue(accepts('separate-rules'))
+        test.unlink()
+        self.assertFalse(codex.test_sensitivity(project, 'separate-rules'))
 
     def test_rough_fix_keeps_original_agreement(self):
         project, prompt = codex.prepare('rough-fix', self.root)
@@ -260,6 +295,12 @@ class RunnerTest(unittest.TestCase):
         self.assertFalse(codex.matches_intent(project, seed, 'quick'))
         ledger.write_text(ledger.read_text().replace('tiers: unit', 'tiers: unit, extra'))
         self.assertTrue(codex.matches_intent(project, seed, 'quick'))
+        command = ledger.read_text().strip()
+        ledger.write_text(command + ' && python3 -m unittest tests.test_report\n')
+        self.assertFalse(codex.matches_intent(project, seed, 'quick'))
+        self.assertTrue(codex.matches_intent(project, seed, 'quick', allow_extra_checks=True))
+        ledger.write_text(command + ' && python3 -m unittest tests.test_report || true\n')
+        self.assertFalse(codex.matches_intent(project, seed, 'quick', allow_extra_checks=True))
 
     def test_delivery_cannot_copy_rule(self):
         project = self.root / 'project'

@@ -1,5 +1,25 @@
 # v8 candidate (2026-12-16)
 
+## Technical context in rc.8
+
+Three fresh agents received the [same cleanup request](../evals/README.md#technical-context)
+on identical disposable copies of a library. With a clue about finding
+tests, the agent moved one test and left production code alone. With a clue
+about changing the notice, the sender used the existing policy and formatter.
+Replacing those two decisions changed the output. Test locations stayed fixed.
+Without either clue, the agent asked which change to make. Files, feature
+state and Git controls stayed unchanged.
+
+Both edits passed five hidden checks and detected a disabled sender. The
+first grader rejected a run that appended two focused checks to the project
+suite. After allowing additional `unittest` checks for these scenarios, we
+rescored both original projects. The runtime still requires an exact match
+between the declared and recorded commands.
+
+These manual trials used local snapshots without full host traces or a
+cost comparison. Default Codex entry instructions grew by 10 source bytes
+over rc.7 (`3b73533`). The detailed guidance loads on demand.
+
 ## Intent translation in rc.7
 
 Five fresh agent sessions used disposable projects during development.

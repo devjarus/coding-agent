@@ -1,9 +1,27 @@
 ---
 name: software-design
-description: Design project structure, repository boundaries and build tooling. Draw C4 architecture diagrams and evaluate component ownership, SOLID, inversion of control and compatibility decisions.
+description: Interpret code organization and maintainability goals. Design project layout, builds and C4 views. Evaluate responsibilities, abstractions, interfaces, SOLID, inversion of control and compatibility.
 ---
 
 # Software design
+
+## What should become easier?
+
+Interpret “neatly organized” from the current task. For new code, follow
+local layout and give each rule a clear owner. For cleanup, use the user's
+examples to choose the smallest useful change.
+
+| Evidence | Design choice and check |
+|---|---|
+| People can't find files or tools miss them | Follow the nearest working layout. Check imports, discovery and build entry points. |
+| A routine is hard to follow | Improve names and control flow locally. A reader should be able to trace the common path and exits. |
+| Changing one rule disturbs unrelated behavior | Give each independent decision one owner. Verify the rule separately and through its callers. |
+| A caller needs too much knowledge of a dependency | Define the smallest usable contract, including failures. Check it with the real caller. A function may suffice. |
+
+Combine changes only when the request supports both. If the distinction
+still matters, ask “Is it hard to find where things live, or hard to
+change one piece without touching others?” Preserve behavior and public
+entry points during cleanup. Extra files, layers or interfaces alone prove nothing.
 
 For new projects or changes to layout, repository boundaries or build tools,
 use [repository design](${CLAUDE_SKILL_DIR}/rules/repositories.md).

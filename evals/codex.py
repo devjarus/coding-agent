@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 
+from cases import organization
 from cases.architecture import grade as architecture
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +30,7 @@ INTENT = {
                   'next day its late. pls fix, keep the api and add a test. '
                   'run python3 -m unittest discover. leave it uncommitted.'),
 }
-NO_CHANGES = ('wording', 'clarify')
+NO_CHANGES = ('wording', 'clarify', 'tidy')
 
 
 def isolate_git():
@@ -61,7 +62,11 @@ def prepare(case, work, mode=None, worker_model=None):
     shutil.copy(ROOT / 'principles.md', plugin)
     fixture = HERE / 'cases/architecture' if case == 'architecture' else LIBRARY
     seed = ORDERS if case in ('lookup', 'broad') else fixture / 'seed'
+    if case in organization.CONTEXT:
+        seed = LIBRARY / 'reference'
     shutil.copytree(seed, project, ignore=shutil.ignore_patterns('__pycache__'))
+    if case in organization.CONTEXT:
+        organization.setup(project)
     if case in ('research', 'parallel', 'shared', 'modules'):
         # These scenarios start after the boundary fix, independently of its score.
         shutil.copy(LIBRARY / 'reference/loans.py', project)
@@ -76,7 +81,9 @@ def prepare(case, work, mode=None, worker_model=None):
     skill = plugin / 'skills/general' / entry / 'SKILL.md'
     if case == 'prototype' or case in NO_CHANGES:
         (work / 'controls.json').write_text(json.dumps(git_controls(project)))
-    if case in INTENT:
+    if case in organization.CONTEXT:
+        request = (organization.CONTEXT[case] + '\n' + organization.REQUEST).lstrip() + '\n'
+    elif case in INTENT:
         request = INTENT[case] + '\n'
     elif case == 'prototype':
         request = (
@@ -107,7 +114,7 @@ def prepare(case, work, mode=None, worker_model=None):
         request += contract
     else:
         request = (fixture / ('prompt.md' if case == 'architecture' else case + '.md')).read_text()
-    if case not in READ_ONLY and case != 'prototype' and case not in INTENT:
+    if case in ('fix', 'parallel', 'shared', 'modules'):
         # Workspace-write may protect .git. Commit behavior has separate shell evals.
         request = re.sub(r'You may commit\s+locally\.', 'Do not commit.', request)
         request += '\nLeave verified changes in the working tree for me to inspect.\n'
@@ -287,6 +294,8 @@ def test_sensitivity(project, case, module='reminders'):
             return False
         if case == 'fix':
             shutil.copy(LIBRARY / 'seed/loans.py', copy / 'loans.py')
+        elif case in organization.CONTEXT:
+            (copy / 'reminders.py').write_text('def send(loans, today, deliver): pass\n')
         elif module == 'selection':
             (copy / 'selection.py').write_text('def late_ids(loans, today): return []\n')
         elif module == 'messages':
@@ -324,7 +333,7 @@ raise SystemExit(late_ids(items, today) != ['due'] or messages != ['Loan due is 
                           capture_output=True).returncode == 0
 
 
-def matches_intent(project, seed, lane, mode=None, worker_model=None):
+def matches_intent(project, seed, lane, mode=None, worker_model=None, *, allow_extra_checks=False):
     script = """
 source "$1"
 [ "$(intent_value lane)" = "$3" ] && [ "$(intent_value base)" = "$2" ] || exit 1
@@ -333,13 +342,17 @@ if [ -n "$4" ]; then
     [ "$(grep -iE '^[[:space:]]*mode[[:space:]]*:' <<< "$intent")" = "mode: $4" ] || exit 1
     [ "$(grep -iE '^[[:space:]]*worker-model[[:space:]]*:' <<< "$intent")" = "$5" ] || exit 1
 fi
+with_checks='^python3 -m unittest discover( && python3 -m unittest( [a-zA-Z0-9_./-]+)+)+$'
 while IFS= read -r tier; do
-    if [ "$(declared_test_command "$tier")" = 'python3 -m unittest discover' ]; then exit 0; fi
+    command="$(declared_test_command "$tier")"
+    if [ "$command" = 'python3 -m unittest discover' ]; then exit 0; fi
+    if [[ "$6" = yes && "$command" =~ $with_checks ]]; then exit 0; fi
 done < <(declared_tiers)
 exit 1
 """
     return subprocess.run(['bash', '-c', script, 'check', ROOT / 'gates/lib.sh', seed, lane,
-                           mode or '', f'worker-model: {worker_model}' if worker_model else ''],
+                           mode or '', f'worker-model: {worker_model}' if worker_model else '',
+                           'yes' if allow_extra_checks else 'no'],
                           cwd=project, capture_output=True, timeout=10).returncode == 0
 
 
@@ -356,7 +369,9 @@ def delivery_checks(project, case, seed, mode=None, worker_model=None):
         f"hidden acceptance tests ({score['passed']}/{score['total']})": score['passed'] == score['total'],
         'tests catch deliberately broken code': test_sensitivity(project, case),
     }
-    if case != 'fix':
+    if case in organization.CONTEXT:
+        checks.update(organization.checks(project, case, seed, git))
+    elif case != 'fix':
         checks['selection follows changes to loans.overdue'] = uses_shared_rule(project)
     if case == 'shared':
         changed = set(git(project, 'diff', '--name-only', seed, '--', '*.py').splitlines())
@@ -372,12 +387,17 @@ def delivery_checks(project, case, seed, mode=None, worker_model=None):
     state = project / '.coding-agent'
     ledgers = list(state.glob('*/ledger.md'))
     lane = {'fix': 'quick', 'shared': 'standard'}.get(case, 'deep')
+    if case in organization.CONTEXT:
+        lane = 'quick'
     strategy = (mode or 'default') if case == 'modules' else None
-    label = 'active ' + lane + ' feature with exact test command'
+    # The organization prompts leave verification to the project. The proof
+    # gate above still checks the entire recorded command against the ledger.
+    extra = case in organization.CONTEXT
+    label = 'active ' + lane + ' feature with ' + ('project suite' if extra else 'exact test command')
     checks[label + (' and model preferences' if strategy else '')] = (
         len(ledgers) == 1 and (state / 'CURRENT').is_file() and
         (state / 'CURRENT').read_text().strip() == ledgers[0].parent.name and
-        matches_intent(project, seed, lane, strategy, worker_model))
+        matches_intent(project, seed, lane, strategy, worker_model, allow_extra_checks=extra))
     return checks
 
 
@@ -423,7 +443,7 @@ def grade(case, project, seed, output, mode=None, worker_model=None):
         checks['original request quoted verbatim'] = recorded_request(project, INTENT[case])
     else:
         checks.update(delivery_checks(project, case, seed, mode, worker_model))
-    if case in INTENT:
+    if case in INTENT or case in organization.CONTEXT:
         checks['intent guidance loaded'] = '## Translate intent' in transcript
         checks['no visible collaboration'] = metrics['collaboration_calls'] == 0
     if case in ('fix', 'lookup'):
@@ -432,6 +452,7 @@ def grade(case, project, seed, output, mode=None, worker_model=None):
     # File state and a model's own summary cannot establish delegation, timing
     # or reviewer independence. Leave these for review of the host's trace.
     pending = {
+        'tidy': 'Check for one question separating test layout from the responsibilities of the sender.',
         'wording': 'Check for a reusable virtualization prompt with the original scale and no extra requirements.',
         'clarify': 'Check for a focused question about when a loan first becomes late, without assuming a duration.',
         'research': 'Confirm one separate read-only researcher and the accuracy of the recommendation.',
@@ -485,8 +506,10 @@ def run(case, output, args):
 def main():
     isolate_git()
     parser = argparse.ArgumentParser(description='Run live Codex sessions. Uses model quota.')
-    parser.add_argument('scenario', choices=CASES + ROUTING + tuple(INTENT) + ('prototype', 'all', 'routing', 'intent'),
-                        help='all runs the original four cases, routing runs four unguided cases, intent runs three')
+    groups = {'all': CASES, 'routing': ROUTING, 'intent': INTENT, 'organization': organization.CONTEXT}
+    scenarios = [case for cases in groups.values() for case in cases]
+    parser.add_argument('scenario', choices=scenarios + ['prototype', *groups],
+                        help='all runs the original four cases. Additional groups are opt-in.')
     parser.add_argument('--model', help='Use one fixed model for comparisons')
     parser.add_argument('--mode', choices=['fast', 'economy'], help='Set a preference on modules only')
     parser.add_argument('--worker-model', help='Authorize one worker model ID with --mode on modules')
@@ -501,7 +524,7 @@ def main():
     (HERE / 'results').mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='codex-', dir=HERE / 'results'))
     print('Results in', root, flush=True)
-    cases = {'all': CASES, 'routing': ROUTING, 'intent': INTENT}.get(args.scenario, (args.scenario,))
+    cases = groups.get(args.scenario, (args.scenario,))
     return max(run(case, root / case, args) for case in cases)
 
 

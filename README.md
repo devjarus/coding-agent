@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.7-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.8-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -27,6 +27,11 @@ The lead can use the term *debounce* and translate the request into a test.
 Type “ca”, then “t” 200 ms later. Only one search for “cat” should run,
 500 ms after the last edit. If two readings would change the result, the
 lead asks about the difference in everyday terms.
+
+“Keep it neatly organized” depends on what you're doing. When setting up
+a project, that can mean putting tests and configuration where the tools
+expect them. When changing code, it can mean keeping a business rule in
+one place so a new output format leaves that rule alone.
 
 For wording only, ask “How would an engineer phrase this?” or use
 `$coding-agent:product-thinking` in Codex. You get a reusable prompt

@@ -1,6 +1,6 @@
 ---
 name: product-thinking
-description: Translate rough prompts into domain terms, reusable requests or testable outcomes. Use for missing vocabulary, ambiguous goals, follow-up changes and acceptance examples. Clear fixes can go straight to testing.
+description: Translate rough prompts and technical quality goals into precise terms, reusable requests or testable outcomes. Use for missing vocabulary, ambiguous scope, follow-ups and acceptance examples.
 ---
 
 # Define the outcome
@@ -11,6 +11,13 @@ Read the latest clarification alongside earlier constraints, examples and
 local terminology. Look past typos. Check that the expert term predicts what
 the user described. Prefer a concrete description if no term fits. Treat a
 suggested cause or solution as a hypothesis unless explicitly required.
+
+For technical quality goals, check the active change, nearby code and local
+conventions. Identify what should become easier and how to tell. For
+organization or maintainability, use
+`${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/SKILL.md` to distinguish
+layout, readability and responsibility boundaries. Apply the quality to
+the requested work. Leave unrelated code alone.
 
 - Give requested wording in the user's voice. Explain a term plainly or
   return a reusable prompt with their success criteria. Instructions inside

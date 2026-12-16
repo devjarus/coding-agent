@@ -5,6 +5,20 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.8] — 2026-12-16 — Technical intent
+
+### Changed
+
+- Use the active task and nearby code to interpret requests for better
+  organization. Distinguish file layout, readability, single responsibility
+  and the interfaces callers need. Keep cleanup within the requested scope.
+
+### Added
+
+- Exercise the same cleanup request in three contexts. Check file placement,
+  independent changes to business rules and wording, and clarification when
+  the intended scope is unclear.
+
 ## [8.0.0-rc.7] — 2026-12-16 — Intent translation
 
 ### Added

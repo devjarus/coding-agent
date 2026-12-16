@@ -8,7 +8,7 @@ description: Build a local prototype, track goals or steer work across sessions.
 In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
 to find ${CLAUDE_PLUGIN_ROOT}.
 
-For rough prompts or help phrasing a request, use
+For rough prompts, quality goals or wording help, use
 `${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` before
 choosing a mode. Reuse a resolved interpretation. Wording alone ends there.
 

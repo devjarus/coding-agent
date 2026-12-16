@@ -21,6 +21,14 @@ Keep the user's words in the agreement. A clearer label alone leaves scope
 and proof intact. A changed requirement follows [steering](#ongoing-goals-and-steering).
 A suggested implementation or a draft never grants approval.
 
+For technical qualities, the lead uses the current task and the part of
+the code being discussed. [Software design](../../skills/general/software-design/SKILL.md)
+connects the problem to a check. When files are hard to find, check the
+local layout and tool discovery. When a small rule change forces edits to
+unrelated callers, isolate the decision behind a narrow contract and check
+that the callers still work. A request to keep new code tidy applies to
+that change. It gives no permission for a wider rewrite.
+
 ## Execution modes
 
 **Prototype** is a local draft requested explicitly by the user. Build the
