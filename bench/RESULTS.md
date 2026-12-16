@@ -1,4 +1,26 @@
-# v8 candidate (2026-12-15)
+# v8 candidate (2026-12-16)
+
+## Intent translation in rc.7
+
+Five fresh agent sessions used disposable projects during development.
+The [wording and clarification cases](../evals/README.md#intent-translation)
+left Git controls, files and feature state unchanged. The first returned a
+row virtualization prompt for 10,000 orders. The second asked when a Monday
+loan should first count as late. After a follow-up specified Wednesday, the
+agent implemented it. Five checks from Sunday through Thursday passed.
+
+The same typo-filled request to fix the due-day boundary went through each
+entry skill separately. Both fixes passed both hidden checks, caught the
+reintroduced bug, passed framing, proof and review gates and preserved the
+request verbatim. A fifth session asked product-thinking for an improved
+prompt and the [prototype](../evals/README.md#prototype-mode) together.
+It returned both. A separate check of the script passed both input examples.
+
+These were manual trials on local snapshots. They do not establish complete
+host traces or savings against native or rules controls. Compared with rc.6
+(`5c5bcdc`), [entry instructions](footprint.py) grew from 11,272 to 11,607
+source bytes. The detailed guidance lives in the existing product-thinking
+skill and loads on demand.
 
 ## Project setup and steering in rc.6
 

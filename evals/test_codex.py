@@ -32,6 +32,41 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             codex.trace([{'type': 'turn.failed'}])
 
+    def test_intent_leaves_semantics_for_review_and_rejects_writes(self):
+        for case in ('wording', 'clarify'):
+            work = self.root / case
+            project, prompt = codex.prepare(case, work)
+            self.assertNotIn('Leave verified changes', prompt)
+            self.assertNotIn(case, codex.READ_ONLY)  # Let the host attempt writes.
+            seed = codex.git(project, 'rev-parse', 'HEAD')
+            item = {'type': 'command_execution', 'exit_code': 0,
+                    'aggregated_output': '# Delivery workflow\n## Translate intent'}
+            events = [{'type': 'item.completed', 'item': item}, {'type': 'turn.completed'}]
+            (work / 'events.jsonl').write_text('\n'.join(map(json.dumps, events)))
+            (work / 'answer.md').write_text('Arbitrary text cannot earn a pass.')
+            self.assertEqual(codex.grade(case, project, seed, work)['verdict'], 'unverified')
+            (project / '.coding-agent').mkdir()
+            self.assertEqual(codex.grade(case, project, seed, work)['verdict'], 'fail')
+            (project / '.coding-agent').rmdir()
+            (project / '.git/hooks/pre-commit').write_text('exit 0')
+            self.assertEqual(codex.grade(case, project, seed, work)['verdict'], 'fail')
+
+    def test_rough_fix_keeps_original_agreement(self):
+        project, prompt = codex.prepare('rough-fix', self.root)
+        request = codex.INTENT['rough-fix']
+        self.assertIn('product-thinking/SKILL.md', prompt)
+        self.assertTrue(prompt.strip().endswith(request))
+        state = project / '.coding-agent'
+        (state / 'fix').mkdir(parents=True)
+        (state / 'CURRENT').write_text('fix\n')
+        ledger = state / 'fix/ledger.md'
+        quote = f'> frozen: agreed @now — user said: "{request}"\n'
+        ledger.write_text('## intent\n' + quote)
+        self.assertTrue(codex.recorded_request(project, request))
+        ledger.write_text('## intent\n' + quote + '> frozen: agreed @later — user said: "approved"\n'
+                          '## plan\n' + quote)
+        self.assertFalse(codex.recorded_request(project, request))
+
     def prototype(self):
         project, prompt = codex.prepare('prototype', self.root)
         self.assertIn('Prototype mode', prompt)

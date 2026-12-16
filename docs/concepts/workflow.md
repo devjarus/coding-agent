@@ -3,6 +3,24 @@
 The conductor is the primary engineer. One workflow adapts to scope, risk and
 opportunities for parallel work. Delivery requires proof on the integrated tree.
 
+## Intent translation
+
+Before choosing a mode, the lead distinguishes a request to explain or draft
+something from a request to act. “Write a prompt to prototype this” returns
+the prompt. “Prototype this” creates the local draft. A request for both
+gets both. No separate classifier, translation agent or planning file is needed.
+
+For rough requests and follow-ups, [product thinking](../../skills/general/product-thinking/SKILL.md)
+uses the user's examples and project vocabulary. The lead can explain the
+term, then use the observable behavior in a brief or test. “Don't save
+twice” might mean ignoring double clicks or recognizing the same save after
+a network retry. Ask which case matters if context leaves that choice open.
+Continue unrelated work and apply the answer without asking the user to start over.
+
+Keep the user's words in the agreement. A clearer label alone leaves scope
+and proof intact. A changed requirement follows [steering](#ongoing-goals-and-steering).
+A suggested implementation or a draft never grants approval.
+
 ## Execution modes
 
 **Prototype** is a local draft requested explicitly by the user. Build the

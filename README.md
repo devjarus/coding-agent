@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.6-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.7-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -17,6 +17,20 @@ Its cost and quality comparison with v7.3.3 is still open.
 See the [v8 workflow and model policy](docs/v8-design.md) and
 [measurements](bench/RESULTS.md). The [runtime guide](docs/concepts/workflow.md)
 describes the behavior available today.
+
+## Describe what you want in your own words
+
+> When someone types in the search box, wait half a second after they stop
+> before searching.
+
+The lead can use the term *debounce* and translate the request into a test.
+Type “ca”, then “t” 200 ms later. Only one search for “cat” should run,
+500 ms after the last edit. If two readings would change the result, the
+lead asks about the difference in everyday terms.
+
+For wording only, ask “How would an engineer phrase this?” or use
+`$coding-agent:product-thinking` in Codex. You get a reusable prompt
+without starting a feature. [How intent translation works](docs/concepts/workflow.md#intent-translation).
 
 ## Choose a mode
 
@@ -61,7 +75,7 @@ This experiment is off by default.
 | Skill | Use it for |
 |---|---|
 | [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Local prototypes, delivery modes, ongoing goals, authorized releases and recovery |
-| [product-thinking](skills/general/product-thinking/SKILL.md) | Outcomes, scope and acceptance examples |
+| [product-thinking](skills/general/product-thinking/SKILL.md) | Intent translation, outcomes, scope and acceptance examples |
 | [software-design](skills/general/software-design/SKILL.md) | Repository layout, tool choice, C4, ownership, SOLID and inversion of control |
 | [implementation](skills/general/implementation/SKILL.md) | Configuration, logging, packaging, compatible edits and user interfaces |
 | [testing](skills/general/testing/SKILL.md) | Regression tests, diagnosis, failure modes and integration risks |

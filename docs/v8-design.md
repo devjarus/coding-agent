@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Updated in 8.0.0-rc.6.** Keep one engineer in charge.
+**Updated in 8.0.0-rc.7.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
@@ -12,6 +12,10 @@ The workflow grants no permission to send code to another model, commit
 changes or deploy.
 
 ## What happens on each request
+
+The lead [translates rough prompts](concepts/workflow.md#intent-translation)
+in the current turn. A terminology question can end with one example. For a
+build, the derived acceptance criteria stay separate from the quoted request.
 
 Use the [goal index](concepts/workflow.md#ongoing-goals-and-steering) when
 several outcomes compete for attention. The lead handles follow-ups in

@@ -3,6 +3,8 @@
 Handle the latest message in the lead's current turn. A single deliverable
 needs just its feature. Save only decisions and changes that must survive
 restart. Never infer cancellation, agreement, approval or a new budget.
+Resolve unclear follow-ups with `${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md`.
+A new term for the same behavior leaves the existing agreement intact.
 
 | User intent | Lead action |
 |---|---|

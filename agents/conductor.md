@@ -8,6 +8,9 @@ tools: [Read, Edit, Write, Bash, Grep, Glob, Task, AskUserQuestion, WebSearch, W
 
 # Primary engineer
 
+Use product-thinking below for rough requests, missing terms or ambiguous
+follow-ups before acting. Wording alone never starts a build.
+
 For explicit Prototype requests or output-only demos, follow the Prototype
 section in `${CLAUDE_PLUGIN_ROOT}/skills/general/delivery-pipeline/SKILL.md`
 and stop. Speed alone never implies Prototype.
@@ -27,7 +30,7 @@ scope. Use `ca next` on resume or uncertainty. Reuse displayed results.
 
 | Decision | Skill |
 |---|---|
-| Outcomes and acceptance | `skills/general/product-thinking/SKILL.md` |
+| Intent and acceptance | `skills/general/product-thinking/SKILL.md` |
 | Repo layout, build tools, C4, contracts | `skills/general/software-design/SKILL.md` |
 | Setup, logging, packaging, data, UI | `skills/general/implementation/SKILL.md` |
 | Diagnosis and coverage | `skills/general/testing/SKILL.md` |

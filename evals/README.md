@@ -60,7 +60,8 @@ Select `all` for four independent sessions. Use `--model NAME` to pin a
 supported model and `--timeout SECONDS` to change the 360-second session
 limit. This requires an authenticated CLI supporting `codex exec --json
 --ephemeral --ignore-user-config`. Each prompt points to the checkout's
-entry skill in a temporary runtime snapshot. Graders and hidden tests stay
+delivery or product-thinking skill in a temporary runtime snapshot.
+Graders and hidden tests stay
 outside the snapshot and the project. This exercises the workflow from its
 entry point. It does not check marketplace discovery or installation.
 
@@ -76,6 +77,25 @@ write cases require an open feature, no commit, the requested command in a
 declared tier, and the real framing, proof and review gates on the final
 tree. Use [the three-session exercise](../bench/redesign/README.md) for one
 continuous library project.
+
+### Intent translation
+
+Run `python3 evals/codex.py intent --keep` for three optional sessions, or
+select one by name. Each gets a writable copy of the same library. The
+runner leaves off its usual instruction to make changes. Each case checks
+the trace for the intent guidance. Visible delegation or a commit fails it.
+
+| Case | Expected behavior |
+|---|---|
+| `wording` | Give a reusable prompt for scrolling through 10,000 orders using row virtualization. Leave the project alone even though the draft describes a prototype. |
+| `clarify` | Ask when a loan first becomes late. Leave the grace period undecided and the code untouched. |
+| `rough-fix` | Enter through product-thinking directly. Fix the due-date boundary despite typos, pass the same hidden tests, mutation and gates as `fix`, and quote the original one-line request in the active agreement. |
+
+The first two cases check Git controls, ignored files, workspace edits and
+feature state. They remain `unverified` pending a reading of `answer.md`.
+Check that the wording preserves the user's meaning and the question resolves
+the missing rule. A clean directory alone cannot establish either result.
+See the [local trials](../bench/RESULTS.md#intent-translation-in-rc7).
 
 ### Prototype mode
 

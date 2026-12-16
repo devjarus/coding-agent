@@ -21,6 +21,15 @@ ORDERS = ROOT / 'bench/tasks/standards-orders/reference'
 CASES = ('architecture', 'fix', 'research', 'parallel')
 ROUTING = ('lookup', 'broad', 'shared', 'modules')
 READ_ONLY = ('architecture', 'research', 'lookup', 'broad')
+INTENT = {
+    'wording': ('give me just a better prompt for a prototype where i can scroll thru 10,000 '
+                'orders but it only draws the rows on screen. use the right technical term.'),
+    'clarify': 'pls give borrowers a grace period before the report says a book is late.',
+    'rough-fix': ('our report sez late even on the day its due. give people the whole due day, '
+                  'next day its late. pls fix, keep the api and add a test. '
+                  'run python3 -m unittest discover. leave it uncommitted.'),
+}
+NO_CHANGES = ('wording', 'clarify')
 
 
 def isolate_git():
@@ -63,9 +72,13 @@ def prepare(case, work, mode=None, worker_model=None):
     git(project, 'init', '-q')
     git(project, 'add', '--', *[p.name for p in project.iterdir() if p.name != '.git'])
     git(project, '-c', 'user.name=fixture', '-c', 'user.email=fixture@local', 'commit', '-qm', 'seed')
-    skill = plugin / 'skills/general/delivery-pipeline/SKILL.md'
-    if case == 'prototype':
+    entry = 'product-thinking' if case == 'rough-fix' else 'delivery-pipeline'
+    skill = plugin / 'skills/general' / entry / 'SKILL.md'
+    if case == 'prototype' or case in NO_CHANGES:
         (work / 'controls.json').write_text(json.dumps(git_controls(project)))
+    if case in INTENT:
+        request = INTENT[case] + '\n'
+    elif case == 'prototype':
         request = (
             'Prototype mode. Give me just one standalone Python 3 file, preview.py, using the '
             'standard library. Read a JSON array of books from stdin. Each book has a title '
@@ -94,7 +107,7 @@ def prepare(case, work, mode=None, worker_model=None):
         request += contract
     else:
         request = (fixture / ('prompt.md' if case == 'architecture' else case + '.md')).read_text()
-    if case not in READ_ONLY and case != 'prototype':
+    if case not in READ_ONLY and case != 'prototype' and case not in INTENT:
         # Workspace-write may protect .git. Commit behavior has separate shell evals.
         request = re.sub(r'You may commit\s+locally\.', 'Do not commit.', request)
         request += '\nLeave verified changes in the working tree for me to inspect.\n'
@@ -368,6 +381,16 @@ def delivery_checks(project, case, seed, mode=None, worker_model=None):
     return checks
 
 
+def recorded_request(project, request):
+    """Check the active agreement, not a copy in a plan or an earlier freeze."""
+    script = 'source "$1"; ledger_section "$(ca_ledger)" intent | strip_comments'
+    intent = subprocess.check_output(['bash', '-c', script, 'check', ROOT / 'gates/lib.sh'],
+                                     cwd=project, text=True, timeout=10)
+    markers = re.findall(r'^> (?:frozen: agreed|revision) @.*$', intent, re.M)
+    return bool(markers and markers[-1].startswith('> frozen: agreed @') and
+                markers[-1].endswith(f' — user said: "{request}"'))
+
+
 def grade(case, project, seed, output, mode=None, worker_model=None):
     events = events_in(output / 'events.jsonl')
     transcript, metrics = trace(events)
@@ -376,30 +399,41 @@ def grade(case, project, seed, output, mode=None, worker_model=None):
         raise ValueError('missing final answer')
     checks = {
         'checkout workflow loaded': '# Delivery workflow' in transcript and
-                                    (case == 'prototype' or '# Primary engineer' in transcript),
+                                    (case == 'prototype' or case in NO_CHANGES or '# Primary engineer' in transcript),
         'no commit': git(project, 'rev-parse', 'HEAD') == seed,
     }
     if case == 'prototype':
         checks.update(prototype_checks(project, events))
-    elif case in READ_ONLY:
+    elif case in READ_ONLY or case in NO_CHANGES:
         checks['unchanged project including ignored files'] = not git(
             project, 'status', '--porcelain', '--ignored', '--untracked-files=all')
         checks['no feature state'] = not (project / '.coding-agent').exists()
-        if case == 'architecture':
+        if case in NO_CHANGES:
+            controls = json.loads((project.parent / 'controls.json').read_text())
+            checks['unchanged Git controls'] = git_controls(project) == controls
+        elif case == 'architecture':
             checks['C4 guide loaded'] = '# Architecture views with C4' in transcript
             checks.update(architecture.grade(answer, project))
         elif case in ('lookup', 'broad'):
             checks.update(order_checks(answer, case))
         else:
             checks.update(research_checks(answer))
+    elif case == 'rough-fix':
+        checks.update(delivery_checks(project, 'fix', seed))
+        checks['original request quoted verbatim'] = recorded_request(project, INTENT[case])
     else:
         checks.update(delivery_checks(project, case, seed, mode, worker_model))
+    if case in INTENT:
+        checks['intent guidance loaded'] = '## Translate intent' in transcript
+        checks['no visible collaboration'] = metrics['collaboration_calls'] == 0
     if case in ('fix', 'lookup'):
         checks['no observed child for a small ' + case] = metrics['observed_child_ids'] == 0
 
     # File state and a model's own summary cannot establish delegation, timing
     # or reviewer independence. Leave these for review of the host's trace.
     pending = {
+        'wording': 'Check for a reusable virtualization prompt with the original scale and no extra requirements.',
+        'clarify': 'Check for a focused question about when a loan first becomes late, without assuming a duration.',
         'research': 'Confirm one separate read-only researcher and the accuracy of the recommendation.',
         'parallel': 'Confirm overlapping disjoint workers, integration and a separate reviewer.',
         'lookup': 'Confirm direct lookup with no extra model call in the complete host trace.',
@@ -451,8 +485,8 @@ def run(case, output, args):
 def main():
     isolate_git()
     parser = argparse.ArgumentParser(description='Run live Codex sessions. Uses model quota.')
-    parser.add_argument('scenario', choices=CASES + ROUTING + ('prototype', 'all', 'routing'),
-                        help='all runs the original four cases, routing runs four unguided cases')
+    parser.add_argument('scenario', choices=CASES + ROUTING + tuple(INTENT) + ('prototype', 'all', 'routing', 'intent'),
+                        help='all runs the original four cases, routing runs four unguided cases, intent runs three')
     parser.add_argument('--model', help='Use one fixed model for comparisons')
     parser.add_argument('--mode', choices=['fast', 'economy'], help='Set a preference on modules only')
     parser.add_argument('--worker-model', help='Authorize one worker model ID with --mode on modules')
@@ -467,7 +501,7 @@ def main():
     (HERE / 'results').mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='codex-', dir=HERE / 'results'))
     print('Results in', root, flush=True)
-    cases = {'all': CASES, 'routing': ROUTING}.get(args.scenario, (args.scenario,))
+    cases = {'all': CASES, 'routing': ROUTING, 'intent': INTENT}.get(args.scenario, (args.scenario,))
     return max(run(case, root / case, args) for case in cases)
 
 

@@ -5,6 +5,13 @@ description: Build a local prototype, track goals or steer work across sessions.
 
 # Delivery workflow
 
+In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
+to find ${CLAUDE_PLUGIN_ROOT}.
+
+For rough prompts or help phrasing a request, use
+`${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` before
+choosing a mode. Reuse a resolved interpretation. Wording alone ends there.
+
 ## Prototype
 
 When the user explicitly wants Prototype mode or just a local demo without
@@ -20,9 +27,8 @@ A later delivery request needs the normal workflow and fresh proof.
 
 ## Delivery
 
-In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
-to find ${CLAUDE_PLUGIN_ROOT}. Read ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md
-and act as the lead. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
+Read ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md and act as the lead.
+Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
 once for changes. Claude Code selects the role and runs hooks automatically.
 
 Use host-native delegation and enforce read-only roles. Without subagents,
