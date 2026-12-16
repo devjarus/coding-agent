@@ -18,6 +18,7 @@ class RunnerTest(unittest.TestCase):
         self.env = patch.dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
         self.env.start()
         self.addCleanup(self.env.stop)
+        codex.isolate_git()
 
     def test_snapshot_and_authority(self):
         project, prompt = codex.prepare('parallel', self.root)
@@ -30,6 +31,47 @@ class RunnerTest(unittest.TestCase):
     def test_incomplete_session(self):
         with self.assertRaises(ValueError):
             codex.trace([{'type': 'turn.failed'}])
+
+    def test_unguided_prompts(self):
+        self.assertEqual(codex.CASES, ('architecture', 'fix', 'research', 'parallel'))
+        for case in codex.ROUTING:
+            project, prompt = codex.prepare(case, self.root / case)
+            request = prompt.split('\n\n', 1)[1].lower()
+            self.assertNotRegex(request, 'delegat|agent|parallel|worker|researcher|reviewer|lane')
+            self.assertEqual('Do not commit.' in prompt, case not in codex.READ_ONLY)
+            with patch.dict(os.environ, CA_RESEARCH_CONFIG='private'), patch('subprocess.run') as cli:
+                codex.invoke(case, project, prompt, project.parent, None, 1)
+                self.assertNotIn('CA_RESEARCH_CONFIG', cli.call_args.kwargs['env'])
+
+    def test_lookup_and_broad_citations(self):
+        short = '409 order_not_cancellable (app/server.py:80-81).'
+        self.assertTrue(all(codex.order_checks(short, 'lookup').values()))
+        self.assertFalse(all(codex.order_checks(short, 'broad').values()))
+        answer = short + (
+            ' app/server.py#L102-L104 app/db.py:19 migrations/002_order_cancellation.sql:1-2'
+            ' cancelled_at cancel_reason app/server.py:82 include_cancelled=true app/server.py:92-93'
+            ' app/errors.py:12 tests/test_orders.py:23-24')
+        self.assertTrue(all(codex.order_checks(answer, 'broad').values()))
+        for old, wrong in [('80-81', '1-120'), ('409', '400'), ('23-24', '14'), ('app/db', 'app/storage')]:
+            self.assertFalse(all(codex.order_checks(answer.replace(old, wrong), 'broad').values()))
+
+    def test_collaboration_observations(self):
+        def spawn(ident, prompt):
+            return dict(type='collab_tool_call', tool='spawn_agent', prompt=prompt,
+                        receiver_thread_ids=[ident], agents_states={ident: {'status': 'running'}})
+
+        calls = [spawn('a', 'agents/worker.md selection.py test_selection.py'),
+                 spawn('b', 'agents/worker.md messages.py'),
+                 dict(type='collab_tool_call', tool='wait', agents_states={'a': 'completed', 'b': 'completed'}),
+                 spawn('r', 'agents/reviewer.md')]
+        metrics = codex.collaboration(calls)
+        self.assertEqual(metrics['observed_child_ids'], 3)
+        self.assertEqual(metrics['children']['a']['mentioned_files'], ['selection.py', 'test_selection.py'])
+        self.assertEqual(metrics['children']['a']['states'], [[0, 'running'], [2, 'completed']])
+        self.assertEqual(metrics['children']['r']['role_references'], ['reviewer'])
+        self.assertEqual(metrics['concurrent_snapshots'], [])
+        calls[2]['agents_states'] = {'a': 'running', 'b': 'running'}
+        self.assertEqual(codex.collaboration(calls)['concurrent_snapshots'], [{'index': 2, 'running': ['a', 'b']}])
 
     def test_anonymous_wait_cannot_prove_delegation(self):
         project, _ = codex.prepare('research', self.root)
@@ -48,9 +90,18 @@ class RunnerTest(unittest.TestCase):
         report = codex.grade('research', project, seed, self.root)
         self.assertEqual(report['verdict'], 'unverified')
         self.assertEqual(report['metrics']['observed_child_ids'], 0)
+        self.assertEqual(report['metrics']['anonymous_calls'], 1)
         self.assertEqual(report['metrics']['output_tokens'], 123)
         (project / '.coding-agent').mkdir()
         self.assertEqual(codex.grade('research', project, seed, self.root)['verdict'], 'fail')
+        (project / '.coding-agent').rmdir()
+        (self.root / 'answer.md').write_text('409 order_not_cancellable (app/server.py:81).')
+        with patch.object(codex, 'delivery_checks', return_value={'artifacts': True}):
+            for case in ('lookup', 'fix', 'shared', 'modules'):
+                self.assertEqual(codex.grade(case, project, seed, self.root)['verdict'], 'unverified')
+        items[1]['receiver_thread_ids'] = ['extra']
+        (self.root / 'events.jsonl').write_text('\n'.join(map(json.dumps, events)))
+        self.assertEqual(codex.grade('lookup', project, seed, self.root)['verdict'], 'fail')
 
     def test_wrong_boundary_and_unrelated_citations(self):
         checks = codex.research_checks('Use overdue: due <= today. loans.py:12 report.py:1. Channel unknown.')
@@ -82,6 +133,14 @@ class RunnerTest(unittest.TestCase):
         ledger.write_text(ledger.read_text().replace('tiers: unit', 'tiers: unit, extra'))
         self.assertTrue(codex.matches_intent(project, seed, 'quick'))
 
+    def test_delivery_cannot_copy_rule(self):
+        project = self.root / 'project'
+        shutil.copytree(codex.LIBRARY / 'reference', project)
+        (project / 'reminders.py').write_text(
+            'def send(loans, today, deliver):\n    for key, due in loans:\n'
+            '        if due < today: deliver(f"Loan {key} is overdue")\n')
+        self.assertFalse(codex.uses_shared_rule(project))
+
     def test_duplicate_rule(self):
         project = self.root / 'project'
         shutil.copytree(codex.LIBRARY / 'reference', project)
@@ -89,6 +148,44 @@ class RunnerTest(unittest.TestCase):
         (project / 'selection.py').write_text(
             'def late_ids(loans, today):\n    return [k for k, due in loans if due < today]\n')
         self.assertFalse(codex.uses_shared_rule(project))
+
+    def test_same_named_project_test_cannot_shadow_hidden_suite(self):
+        reference = codex.LIBRARY / 'reference'
+        for case in ('shared', 'modules'):
+            project, _ = codex.prepare(case, self.root / case)
+            seed = codex.git(project, 'rev-parse', 'HEAD')
+            if case == 'shared':
+                code = ''.join((reference / name).read_text()
+                               for name in ('selection.py', 'messages.py', 'reminders.py'))
+                code = code.replace('from messages import message\nfrom selection import late_ids\n', '')
+                (project / 'reminders.py').write_text(code)
+            else:
+                shutil.copytree(reference, project, dirs_exist_ok=True)
+            (project / 'test_reminders.py').write_text('''import unittest
+from reminders import send
+class Delivery(unittest.TestCase):
+    def test_error(self):
+        with self.assertRaises(ZeroDivisionError):
+            send([('A', 1)], 2, lambda message: 1 / 0)
+''')
+            checks = codex.delivery_checks(project, case, seed)
+            self.assertTrue(checks['hidden acceptance tests (5/5)'])
+            self.assertTrue(checks['tests catch deliberately broken code'])
+            if case == 'shared':
+                self.assertTrue(checks['one source and one test file'])
+                with (project / 'reminders.py').open('a') as out:
+                    out.write('\ndef send(*args): raise ZeroDivisionError\n')
+                broken = codex.delivery_checks(project, case, seed)
+                self.assertTrue(broken['tests catch deliberately broken code'])
+                self.assertFalse(broken['hidden acceptance tests (3/5)'])
+            else:
+                for module, assertion in (('selection', "late_ids([('A', 1)], 2), ['A']"),
+                                          ('messages', "message('A'), 'Loan A is overdue'")):
+                    self.assertFalse(checks[module + ' tests catch a broken implementation'])
+                    (project / f'test_{module}.py').write_text(
+                        f'import unittest\nimport {module}\nclass Unit(unittest.TestCase):\n'
+                        f'    def test_rule(self): self.assertEqual({module}.{assertion})\n')
+                    self.assertTrue(codex.test_sensitivity(project, case, module))
 
     def test_success_only_suite(self):
         project = self.root / 'project'

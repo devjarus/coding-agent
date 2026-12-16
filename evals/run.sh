@@ -198,6 +198,8 @@ overall=0
 if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 "$HERE/cases/architecture/grade.py" || overall=1
   python3 "$HERE/test_codex.py" || overall=1
+  python3 "$HERE/test_research.py" || overall=1
+  python3 "$HERE/../bench/test_report.py" || overall=1
   for d in "$HERE"/scenarios/*/; do
     if [ "$SCENARIO" = offline ] && [ -f "$d/prompt.md" ]; then continue; fi
     run_one "$(basename "$d")" || overall=1

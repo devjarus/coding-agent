@@ -1,14 +1,15 @@
 # Coding Agent v8 design
 
-**Recommendation for the next implementation.** Keep one engineer in charge.
+**Implemented in 8.0.0-rc.4.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
 
 The [current workflow](concepts/workflow.md) and [architecture](../ARCHITECTURE.md)
-describe the running plugin. The shorter finish path, read-only startup and
-optional model selection below are proposals. This document grants no
-permission to send code to another model, commit changes or deploy.
+describe the running plugin. The [optional research adapter](concepts/research.md)
+is disabled by default. Cost, quality and routing comparisons remain open.
+The workflow grants no permission to send code to another model, commit
+changes or deploy.
 
 ## What happens on each request
 
@@ -62,13 +63,11 @@ class or dependency injection container.
 
 ## Where to save work
 
-**Read-only sessions.** Claude's [startup hook](../hooks/session-start.sh)
-currently adds an ignore rule even in a new repository. Make startup inspect
-and report only. Before the first state write, including direct initialization
-and resume, ensure Git ignores the state directory and install or refresh the
-commit hook where permitted. Preserve existing managed hooks. If ignore
-protection fails, stop before writing state. Surface a missing hook and use
-the existing manual pre-commit check before any authorized commit.
+**Read-only sessions.** The [startup hook](../hooks/session-start.sh) reads
+existing state without modifying the checkout. Initialization and resume
+protect state before writing. Git must ignore the state directory. The plugin
+installs or refreshes its own hook where permitted and preserves managed
+hooks. If it cannot verify its shim, `ca commit` runs the gate directly.
 
 **Quick edits.** Keep the same ledger format as larger work. Without an active
 feature the [Git hook](../hooks/pre-commit.sh) has nothing to enforce. Combine
@@ -84,7 +83,7 @@ request. Preserve the initial failing reproduction and the passing run after
 the fix. Run all agreed tiers on the integrated tree. A later failure or a
 changed command invalidates earlier proof. Never cache clearance across edits.
 
-**Finishing.** Add an optional `--close` to `ca commit` for authorized quick
+**Finishing.** Use `ca commit --close` for authorized quick
 changes with no deployment or pending work. Require explicit paths, summary
 and learning before staging. Inspect the index, preserve unrelated work and
 use the normal commit gate. After success go straight to the full close
@@ -148,7 +147,7 @@ bookkeeping while retaining precise handoffs. Neither establishes v8 savings.
 | Order | Experiment | What must hold |
 |---|---|---|
 | 1 | Correct benchmark accounting and add unguided routing cases. | Missing cost, child identity or required runs yield an incomplete result for the affected claim. Group by host, pinned model, snapshot, policy, task and repetition. |
-| 2 | Compare current and proposed startup, proof output and quick finish. | Read-only Git status and hooks stay unchanged. Never write unignored state. Preserve rejection, interruption and resume behavior. Measure gate calls, duplicate commands, model turns and elapsed time separately. |
+| 2 | Compare rc.2 and rc.4 startup, proof output and quick finish. | Read-only Git status and hooks stay unchanged. Never write unignored state. Preserve rejection, interruption and resume behavior. Measure gate calls, duplicate commands, model turns and elapsed time separately. |
 | 3 | Compare direct and adaptive work on matched prompts without explicit delegation instructions. | Small fixes stay direct. Broad research returns correct sources. Shared-file work stays serial. Independent work shows overlapping lifetimes, disjoint writes and a separate reviewer. |
 | 4 | Compare inherited, smaller and local research on the same permitted inputs. | Score source accuracy, bad citations and timeouts. Use synthetic markers to detect forbidden data transfer. Include verification, retries, child usage and local compute. Enable only where total cost per correct completion falls without quality loss. |
 

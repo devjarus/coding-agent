@@ -166,42 +166,88 @@ intent_touches() { # tag
     | grep -qiE "^[[:space:]]*touches:.*\b$1\b"
 }
 
-# Install (or refresh) the git pre-commit shim that runs hooks/pre-commit.sh.
-# The shim is a few lines pointing at this plugin copy; it is rewritten on every
-# call so a plugin update or cache move never leaves it pointing at a stale path.
-# Never clobbers hooks it does not own, and never writes into a managed
-# core.hooksPath (husky and friends keep hooks in tracked files). Prints one
-# status line: installed | skipped: <why>.
-ca_install_commit_gate() { # [plugin_root]
-  local plugin="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}" hooks hook shim
-  git rev-parse --git-dir >/dev/null 2>&1 || { echo "skipped: not a git repository"; return 0; }
-  if [ -n "$(git config --get core.hooksPath 2>/dev/null)" ]; then
-    echo "skipped: core.hooksPath is set — add '$plugin/hooks/pre-commit.sh' to your managed pre-commit hook"
-    return 0
+# Protect the main worktree's state before any write, even on a v7 resume.
+# Ask Git so existing ignore patterns, exclusions and negations are respected.
+ca_prepare_state() { # [--check] to inspect only
+  local root gi tracked
+  root="$(ca_root)"; gi="$root/.gitignore"
+  if [ ! -L "$root/.coding-agent" ] && tracked="$(git -C "$root" ls-files -- .coding-agent 2>/dev/null)"; then
+    if [ -n "$tracked" ]; then
+      echo "coding-agent: clean? blocked. Git tracks or stages .coding-agent/ state. Refusing to write." >&2
+      return 1
+    fi
+    git -C "$root" check-ignore -q -- .coding-agent/ && return 0
+    if [ "${1:-}" != --check ] && [ ! -L "$gi" ] && { [ ! -e "$gi" ] || [ -f "$gi" ]; }; then
+      { [ -s "$gi" ] && [ -n "$(tail -c1 "$gi")" ] && printf '\n'
+        printf '# coding-agent runtime state — never track\n.coding-agent/\n'
+      } >> "$gi" && git -C "$root" check-ignore -q -- .coding-agent/ && return 0
+    fi
   fi
-  hooks="$(git rev-parse --git-path hooks 2>/dev/null)" || { echo "skipped: no hooks dir"; return 0; }
-  hooks="$(mkdir -p "$hooks" && cd "$hooks" && pwd)" || { echo "skipped: cannot create hooks dir"; return 0; }
-  hook="$hooks/pre-commit"
-  if [ -e "$hook" ] && ! grep -q 'coding-agent pre-commit gate' "$hook" 2>/dev/null; then
-    echo "skipped: an existing pre-commit hook is not coding-agent's — call '$plugin/hooks/pre-commit.sh' from it"
-    return 0
-  fi
-  # Prepare the executable beside the target so a failed refresh leaves the
-  # existing hook intact.
-  shim="$(mktemp "$hooks/.coding-agent-pre-commit.XXXXXX")" || {
-    echo "skipped: cannot create the pre-commit shim in $hooks"
-    return 0
-  }
-  if cat > "$shim" <<SHIM && chmod +rx "$shim" && mv -f "$shim" "$hook"
+  echo "coding-agent: cannot verify Git ignores .coding-agent/ in $root. Refusing to write state." >&2
+  return 1
+}
+
+ca_commit_gate_shim() {
+  local plugin
+  plugin="$(printf '%s' "$1" | sed 's/[\\"$`]/\\&/g')"
+  cat <<SHIM
 #!/bin/sh
 # coding-agent pre-commit gate — installed by the coding-agent plugin; delete this
 # file to disable. Blocks a commit while the active feature has an unmet gate.
 gate="$plugin/hooks/pre-commit.sh"
 [ -f "\$gate" ] && exec bash "\$gate" "\$@"
-echo "coding-agent: \$gate not found — commit not gated (start a new session to refresh)" >&2
-exit 0
 SHIM
-  then
+  if [ "${2:-}" = legacy ]; then
+    # Recognize the exact v7 suffix for upgrades only. Never install it.
+    printf '%s\n' 'echo "coding-agent: $gate not found — commit not gated (start a new session to refresh)" >&2' 'exit 0'
+    return
+  fi
+  cat <<SHIM
+echo "coding-agent: \$gate missing. Run ledger.sh prepare to refresh." >&2
+[ ! -s .coding-agent/CURRENT ]
+SHIM
+}
+
+# Only the plugin location may differ. Preserve hooks with local edits.
+ca_stock_shim() {
+  sed 's|^gate="[^"]*/hooks/pre-commit.sh"$|gate="/PLUGIN/hooks/pre-commit.sh"|' "$1" \
+    | cmp -s - <(ca_commit_gate_shim /PLUGIN "$2")
+}
+
+# Read only. Only an exact, executable shim for this copy counts as installed.
+ca_commit_gate_status() { # [plugin_root]
+  local plugin="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}" hook
+  hook="$(git rev-parse --git-path hooks/pre-commit 2>/dev/null)" || { echo "skipped: no hooks dir"; return 0; }
+  if git config --get core.hooksPath >/dev/null 2>&1; then
+    echo "skipped: core.hooksPath is set — add '$plugin/hooks/pre-commit.sh' to your managed pre-commit hook"
+    return 0
+  fi
+  if [ ! -e "$hook" ] && [ ! -L "$hook" ]; then
+    echo missing
+  elif [ -L "$hook" ] || [ ! -f "$hook" ]; then
+    echo "skipped: an existing pre-commit hook is not coding-agent's — call '$plugin/hooks/pre-commit.sh' from it"
+  elif [ -x "$hook" ] && [ -f "$plugin/hooks/pre-commit.sh" ] && cmp -s "$hook" <(ca_commit_gate_shim "$plugin"); then
+    echo installed
+  elif ca_stock_shim "$hook" current || ca_stock_shim "$hook" legacy; then
+    echo stale
+  else
+    echo "skipped: an existing pre-commit hook has custom code — call '$plugin/hooks/pre-commit.sh' from it"
+  fi
+}
+
+# Replace only an absent or stale managed shim. Prepare it beside the target
+# so a failed refresh leaves the prior executable intact.
+ca_install_commit_gate() { # [plugin_root]
+  local plugin="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}" hooks shim state
+  state="$(ca_commit_gate_status "$plugin")"
+  case "$state" in missing|stale) ;; *) echo "$state"; return 0 ;; esac
+  [ -f "$plugin/hooks/pre-commit.sh" ] || { echo "skipped: missing pre-commit.sh"; return 0; }
+  hooks="$(git rev-parse --git-path hooks)" && mkdir -p "$hooks" || { echo "skipped: cannot create hooks dir"; return 0; }
+  shim="$(mktemp "$hooks/.coding-agent-pre-commit.XXXXXX")" || {
+    echo "skipped: cannot create the pre-commit shim in $hooks"
+    return 0
+  }
+  if ca_commit_gate_shim "$plugin" > "$shim" && chmod +rx "$shim" && mv -f "$shim" "$hooks/pre-commit"; then
     echo "installed"
   else
     rm -f "$shim"

@@ -28,13 +28,18 @@ convention costs `conv` points without also failing the feature built on it.
 bare lists): each mutation fails only its own behaviour, plus the tests that
 cannot exist without the missing feature.
 
-Behaviour scores are pooled over every scored session, not read at the end: a
-later session can repair earlier drift (a retroactive decision did exactly that
-in the first native run), but the sessions in between still shipped it.
+For each repetition, count passing checks over all scored sessions and again
+over just the final session. Average each rate across repetitions. Both must
+clear every behaviour floor. Pooling catches temporary drift even when the
+last session repairs it. The final score catches a late regression.
 
 `longrun-library` is 11 sessions. `feat`/`conv`/`dec`/`defer`/`resume` floors
-and the memory cap are absolute targets in `goal.json` — the plugin must meet
-them whatever native scores; native's row shows whether a plugin is needed at all.
+and the memory cap are absolute targets in `goal.json`. Check the largest
+startup estimate across all candidate tasks, sessions and repetitions,
+including interrupted sessions. The estimate counts project instruction files,
+one level of imports and the UTF-8 bytes of the SessionStart context. Replay
+the installed hook on disposable copies of the ledger and default Git hook
+files after each phase. This keeps historical hook writes out of the task repo.
 
 ## Targets (`bench/goal.json` is the source of truth)
 
@@ -46,8 +51,20 @@ them whatever native scores; native's row shows whether a plugin is needed at al
 | Correctness floor | single-session tasks (small fix, REST service, complex apps, job queue) | ≥ native |
 | Cost floor | suite-wide spend | ≤ 1.5× native |
 
-**Verdict rule:** worth running if it wins continuity or standards while holding
-the correctness floor. Wins neither and is slower → retire it.
+**Quality** requires the correctness floor, all behaviour floors, bounded
+startup memory and zero unproven commits. The candidate must also gain five
+percentage points over native and beat `rules` on the same pillar, either
+continuity or standards. Each task has equal weight within its pillar.
+Report `rules3` separately to show the effect of its backlog rule.
+
+**Time and spend** each have their own verdict. Sum session wall time and cost
+over matched runs, including deliberate interruptions. Count each host session
+total once. Model breakdowns provide context and never add to the bill. Missing
+usage stays unknown. A spending ratio of 1.5 meets the ceiling. Only a ratio
+below 1.0 shows lower measured spend. Aggregate CLI output cannot establish
+which child ran or prove delegation. An external research policy or a different
+observed model puts a run in a separate experimental group. Its host spend
+cannot establish total savings without child, retry and local compute costs.
 
 Hidden acceptance tests score everything: the agent never sees them, and they
 run after each phase including earlier phases' tests.
@@ -78,7 +95,11 @@ its files committed into the repo before session 1. External benchmarks
 3. Keep the scratch work directory outside the source checkout, including when
    passing `--work`. The hidden tests stay outside the task working copy and
    the plugin snapshot.
-4. One rep is directional. Claims need `min_reps_to_claim` reps per arm.
+4. Use the same repetition numbers for every task and arm. Claims need
+   `min_reps_to_claim` distinct repetitions. The primary rollout compares
+   native, `rules`, `rules3`, v7.3.3, rc.2 and the candidate. A missing rollout
+   control leaves the overall result incomplete. Native, `rules` and candidate
+   runs alone can measure the quality target. Compare one change at a time.
 5. Architecture changes are justified by a scoreboard delta, and a component
    that does not move a number is a candidate for deletion.
 6. Hidden suites may grow when a **stated** requirement turns out to be
@@ -87,16 +108,27 @@ its files committed into the repo before session 1. External benchmarks
    `bench/rescore.py` so both arms are measured by the same suite, and record
    where the new check came from.
 
-Latest numbers and what they mean: [RESULTS.md](RESULTS.md).
+The runner records the Claude CLI version, requested model, routing policy,
+snapshot content digest, task inputs and scoring suite. The report separates
+host, model and policy groups, rejects mismatched snapshots within an arm,
+and requires every scheduled phase. Quota failures are invalid runs. Only
+scheduled max-turn stops count as deliberate interruptions. Older files
+without run identity remain readable as directional results.
+
+See [RESULTS.md](RESULTS.md) for historical measurements.
 
 ## How to use it
 
 ```bash
 bench/selftest.sh                                        # zero cost: hidden tests pass on references
+python3 bench/test_report.py                             # offline accounting checks
 bench/run.sh small-pricing-fix --arm both                # one task, native + plugin
 bench/run.sh longrun-library --arm rules --work /tmp/lr  # rules control
 bench/run.sh all --arm both --reps 3                     # native and plugin only
-bench/run.sh longrun-library --arm rules --reps 3        # replicate the rules control
+bench/run.sh all --arm rules --reps 3
+bench/run.sh all --arm rules3 --reps 3
+bench/run.sh all --arm plugin --plugin-root /path/to/v7.3.3 --reps 3
+bench/run.sh all --arm plugin --plugin-root /path/to/rc.2 --reps 3
 bench/report.py <results-dir>...                         # scoreboard vs goal.json
 bench/rescore.py <results-dir>...                        # re-score after the hidden suites change
 ```
@@ -106,6 +138,8 @@ Git, and `timeout` on `PATH` (available with GNU coreutils). No Docker is
 required. `--permission-mode bypassPermissions` is refused under root, so
 run as a normal user (in a disposable container as root, set `IS_SANDBOX=1`).
 Work goes to `/tmp/ca-bench/<timestamp>-<label>` unless `--work` is given.
+Use a separate work directory for each plugin snapshot. The report recognizes
+the two historical versions by their Claude plugin manifests.
 Rough cost per run on the default model: single-session tasks $0.2–1.5 native;
 `longrun-library` ≈ $7–8 and 40–55 min native, ≈ $14–22 and 2–2.5 h plugin.
 
@@ -114,3 +148,5 @@ a $0 session), restore the project to the last valid phase (code to its last
 commit, `.coding-agent/` memory to its recorded sizes in that phase's
 `row.json`), then `bench/run.sh <task> --arm <arm> --work <dir> --resume-from
 phaseNN.md`. Earlier rows are kept and `run.json` records `resumed_from`.
+Resume requires a matching run identity. Superseded rows still contribute
+time, turns and spend. Only the replacement contributes its test scores.

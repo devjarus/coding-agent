@@ -279,9 +279,10 @@ fi
 
 echo "▸ design surface + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
-python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/design-review-server.py" \
-  && pass "design-review server compiles" \
-  || error "design-review server does not compile"
+for helper in design-review-server.py commit-paths.py research.py; do
+  python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/$helper" \
+    && pass "$helper compiles" || error "$helper does not compile"
+done
 if "$PLUGIN_ROOT/scripts/validate-skill-freshness.sh" >/dev/null; then
   pass "version-sensitive skill guidance is current"
 else

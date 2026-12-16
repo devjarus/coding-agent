@@ -50,13 +50,28 @@ fi
 
 ev="$(ca_evidence)"
 [ -n "$(ca_current)" ] || { echo "no active feature — run: ledger.sh init <slug>" >&2; exit 64; }
-mkdir -p "$(dirname "$ev")"; [ -f "$ev" ] || : > "$ev"
+if [ "$kind:$tier" = run:commit ]; then
+  # The Git hook must never edit ignores or replace itself during a commit.
+  ca_prepare_state --check || { echo "Run ledger.sh prepare before committing." >&2; exit 1; }
+else
+  ca_prepare_state || exit 1
+  gate="$(ca_install_commit_gate)"
+  [ "$gate" = installed ] || echo "commit gate: $gate" >&2
+fi
+mkdir -p "$(dirname "$ev")" || exit 74
+[ ! -L "$ev" ] && { [ ! -e "$ev" ] || [ -f "$ev" ]; } || { echo "record.sh: invalid evidence path $ev" >&2; exit 74; }
+[ -f "$ev" ] || : > "$ev" || exit 74
 
-tmp="$(mktemp)"
+tmp="$(mktemp)" || exit 74
+trap 'rm -f "$tmp"' EXIT
 t_start=$(date +%s)
 bash -c "$cmd" > "$tmp" 2>&1
 exit_code=$?
 dur_s=$(( $(date +%s) - t_start ))
+# A test or deploy command can itself change Git's ignore rules or index.
+if [ "$kind:$tier" != run:commit ]; then
+  ca_prepare_state --check && [ ! -L "$ev" ] || exit 74
+fi
 # Keep the end of the output (where failures print) so a red run can be
 # diagnosed from evidence after the session that ran it is gone.
 out_tail="$(tail -n 15 "$tmp" | tail -c 1500)"
@@ -90,16 +105,21 @@ while [ "$attempt" -lt 200 ]; do
 done
 [ "$acquired" -eq 1 ] || { rm -f "$tmp"; echo "record.sh: timed out waiting for evidence append lock" >&2; exit 75; }
 cleanup_lock() { rm -f "$lockdir/pid" 2>/dev/null || true; rmdir "$lockdir" 2>/dev/null || true; }
-trap cleanup_lock EXIT HUP INT TERM
+trap 'cleanup_lock; rm -f "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
 
-id=$(( $(wc -l < "$ev" 2>/dev/null || echo 0) + 1 ))
+count="$(wc -l < "$ev")" || exit 74
+id=$((count + 1))
 
 printf '{"id":%d,"kind":"%s","tier":"%s","cmd":%s,"exit":%d,"stdout_sha":"%s","tree_sha":"%s","head":"%s","at":"%s","dur_s":%d,"out_tail":%s}\n' \
-  "$id" "$kind" "$tier" "$(json_str "$cmd")" "$exit_code" "$stdout_sha" "$tree_sha" "$head_sha" "$ts" "$dur_s" "$(json_str "$out_tail")" >> "$ev"
+  "$id" "$kind" "$tier" "$(json_str "$cmd")" "$exit_code" "$stdout_sha" "$tree_sha" "$head_sha" "$ts" "$dur_s" "$(json_str "$out_tail")" >> "$ev" || {
+    echo "record.sh: cannot append evidence to $ev" >&2
+    exit 74
+  }
 
 cleanup_lock
 trap - EXIT HUP INT TERM
 
-echo "▶ evidence #$id  kind=$kind  tier=$tier  exit=$exit_code  tree=${tree_sha:0:8}"
+echo "▶ evidence #$id  kind=$kind  tier=$tier  exit=$exit_code  tree=$tree_sha  path=$ev"
 cat "$tmp"; rm -f "$tmp"
 exit "$exit_code"

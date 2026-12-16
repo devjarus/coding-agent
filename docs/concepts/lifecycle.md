@@ -138,11 +138,12 @@ be safe merely because it is previous.
 
 ## Session recovery
 
-The session preflight ensures `.coding-agent/` is gitignored and attempts to
-refresh the Git pre-commit gate in projects using the runtime. It reads the
-last non-empty `CURRENT` entry and returns the active ledger tail. The
-conductor checks the associated evidence and worktree, runs `ca next` and
-resumes at the first applicable block.
+Startup reads the last non-empty `CURRENT` entry and returns a bounded
+handoff. The conductor checks evidence, HEAD and the worktree, runs `ca next`
+and resumes at the first applicable block. Before writing, `ledger.sh prepare`
+checks Git ignore protection and refreshes the plugin shim where possible.
+A commit can succeed before close fails. Keep the active feature, reconcile
+the commit and [finish only the remaining work](workflow.md#8-clean-and-commit).
 
 ## Product-memory lifecycle
 

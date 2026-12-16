@@ -3,6 +3,7 @@
 #   ledger.sh init <slug>          create a feature ledger, set it active,
 #                                  and install the git pre-commit gate
 #   ledger.sh product-init [name]  create the product ledger
+#   ledger.sh prepare              protect existing state before manual edits
 #   ledger.sh tail [n]             show the last n lines of the active ledger
 #   ledger.sh log "<msg>"          append a timestamped line under ## log
 #   ledger.sh freeze intent        stamp the agreed frame with the user's reply
@@ -14,11 +15,23 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$HERE/../gates/lib.sh"
 ROOT="$(cd "$HERE/.." && pwd)"
 
+# Run at the first write, including a direct resume, never on a read.
+prepare() {
+  local gate
+  ca_prepare_state || exit 1
+  gate="$(ca_install_commit_gate "$ROOT")"
+  case "$cmd" in
+    prepare|init|product-init) echo "commit gate: $gate" ;;
+    *) [ "$gate" = installed ] || echo "commit gate: $gate" >&2 ;;
+  esac
+}
+
 # An authorization limit can be the last sentence. Preserve the full reply
 # on one line. Passing it through ENVIRON keeps literal backslashes intact
 # (awk -v would interpret escape sequences as newlines, tabs, etc.).
 stamp_reply() {
   local ledger tmp
+  prepare
   ledger="$(ca_ledger)"
   tmp="$(mktemp)" || return 1
   CA_REPLY="$3" awk -v heading="## $1" -v marker="$2" -v ts="$(date -u +%FT%TZ)" '
@@ -36,6 +49,7 @@ stamp_reply() {
 
 cmd="${1:-help}"; shift || true
 case "$cmd" in
+  prepare) prepare ;;
   init)
     # CURRENT is a STACK, one slug per line, active = last. A hotfix that
     # interrupts a feature pushes; close pops back. Without this an incident
@@ -43,32 +57,36 @@ case "$cmd" in
     # the state survives on disk but nothing remembers to return to it.
     slug="${1:?usage: ledger.sh init <slug> [--interrupting \"<why>\"]}"; shift || true
     why=""
-    while [ $# -gt 0 ]; do case "$1" in --interrupting) why="${2:-}"; shift 2 ;; *) shift ;; esac; done
-    dir="$(ca_dir)/$slug"; mkdir -p "$dir"
-    [ -f "$dir/ledger.md" ] || sed "s/<feature>/$slug/g" "$ROOT/templates/ledger.template.md" > "$dir/ledger.md"
-    [ -f "$dir/evidence.jsonl" ] || : > "$dir/evidence.jsonl"
+    while [ $# -gt 0 ]; do case "$1" in --interrupting) why="${2:?missing reason}"; shift 2 ;; *) shift ;; esac; done
+    dir="$(ca_dir)/$slug"
+    case "$slug" in .|..|*/*|*[[:space:]]*) echo "ledger.sh: invalid feature name" >&2; exit 64 ;; esac
+    [ ! -L "$dir" ] || { echo "ledger.sh: cannot use a symlink as a feature directory" >&2; exit 1; }
+    prepare
+    mkdir -p "$dir" || exit 1
+    [ -f "$dir/ledger.md" ] || sed "s/<feature>/$slug/g" "$ROOT/templates/ledger.template.md" > "$dir/ledger.md" || exit 1
+    [ -f "$dir/evidence.jsonl" ] || : > "$dir/evidence.jsonl" || exit 1
     cur="$(ca_dir)/CURRENT"; prev="$(ca_current)"
     if [ -n "$prev" ] && [ "$prev" != "$slug" ]; then
       # Mark the ledger being pushed off so the log says why you left it.
       pl="$(ca_ledger "$prev")"
       [ -f "$pl" ] && printf -- '- @%s interrupted by %s%s\n' \
         "$(date -u +%FT%TZ)" "$slug" "${why:+ — $why}" >> "$pl"
-      printf '%s\n' "$slug" >> "$cur"
+      printf '%s\n' "$slug" >> "$cur" || exit 1
       echo "active feature: $slug  ($dir/ledger.md)  [interrupted: $prev]"
     else
-      printf '%s\n' "$slug" > "$cur"
+      [ "$prev" = "$slug" ] || printf '%s\n' "$slug" > "$cur" || exit 1
       echo "active feature: $slug  ($dir/ledger.md)"
-    fi
-    # The commit wall: from here on a commit cannot land past an unmet gate.
-    echo "commit gate: $(ca_install_commit_gate "$ROOT")" ;;
+    fi ;;
   product-init)
-    name="${1:-$(basename "$(ca_root)")}"; prod="$(ca_product)"; mkdir -p "$(ca_dir)"
-    [ -f "$prod" ] || sed "s/<name>/$name/g" "$ROOT/templates/product.template.md" > "$prod"
+    prepare
+    name="${1:-$(basename "$(ca_root)")}"; prod="$(ca_product)"; mkdir -p "$(ca_dir)" || exit 1
+    [ -f "$prod" ] || sed "s/<name>/$name/g" "$ROOT/templates/product.template.md" > "$prod" || exit 1
     echo "product ledger: $prod" ;;
   tail)
     tail -n "${1:-30}" "$(ca_ledger)" ;;
   log)
-    msg="${1:?usage: ledger.sh log \"<msg>\"}"; printf -- '- @%s %s\n' "$(date -u +%FT%TZ)" "$msg" >> "$(ca_ledger)"
+    msg="${1:?usage: ledger.sh log \"<msg>\"}"; prepare
+    printf -- '- @%s %s\n' "$(date -u +%FT%TZ)" "$msg" >> "$(ca_ledger)" || exit 1
     echo "logged." ;;
   freeze)
     # A freeze asserts the USER agreed. Requiring their verbatim reply is what
@@ -79,7 +97,7 @@ case "$cmd" in
     sec="${1:?usage: ledger.sh freeze <section> --answer \"<what the user replied>\"}"; shift || true
     answer=""
     while [ $# -gt 0 ]; do
-      case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) shift ;; esac
+      case "$1" in --answer) answer="${2:-}"; shift 2 || exit 64 ;; *) shift ;; esac
     done
     [ -n "$answer" ] || { echo "ledger.sh freeze: --answer \"<what the user replied>\" is required." >&2
       echo "  Ask via AskUserQuestion first, then paste back what they actually said." >&2
@@ -93,7 +111,7 @@ case "$cmd" in
     what="${1:?usage: ledger.sh waive design --answer \"<what the user said>\"}"; shift || true
     [ "$what" = design ] || { echo "ledger.sh waive: only 'design' can be waived" >&2; exit 64; }
     answer=""
-    while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) shift ;; esac; done
+    while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 || exit 64 ;; *) shift ;; esac; done
     [ -n "$answer" ] || { echo "ledger.sh waive: --answer \"<what the user said>\" is required" >&2; exit 64; }
     stamp_reply intent "waived: design" "$answer" || exit 1
     echo "waived: design (user's words recorded)" ;;
@@ -102,6 +120,7 @@ case "$cmd" in
     # any freeze gate) checks the LAST marker — a revision after a freeze re-opens
     # the gate until the user re-agrees and the conductor re-freezes.
     sec="${1:?usage: ledger.sh revise <section> \"<reason>\"}"; reason="${2:-}"
+    prepare
     l="$(ca_ledger)"; ts="$(date -u +%FT%TZ)"; tmp="$(mktemp)"
     awk -v h="$sec" -v ts="$ts" -v r="$reason" '
       /^## / { if(inhdr){ print "> revision @" ts ": " r; inhdr=0 } if($0 ~ "^## "h){ inhdr=1 } }
@@ -123,7 +142,7 @@ case "$cmd" in
     slug="${1:?usage: ledger.sh incident <slug> --from <feature> --evidence <id>}"; shift || true
     src=""; eid=""
     while [ $# -gt 0 ]; do
-      case "$1" in --from) src="${2:-}"; shift 2 ;; --evidence) eid="${2:-}"; shift 2 ;; *) shift ;; esac
+      case "$1" in --from) src="${2:-}"; shift 2 || exit 64 ;; --evidence) eid="${2:-}"; shift 2 || exit 64 ;; *) shift ;; esac
     done
     [ -n "$src" ] && [ -n "$eid" ] || { echo "usage: ledger.sh incident <slug> --from <feature> --evidence <id>" >&2; exit 64; }
     srcev="$(ca_feature_dir "$src")/evidence.jsonl"
@@ -141,7 +160,7 @@ else: sys.exit("no evidence #%s in feature '%s'" % (sys.argv[2], sys.argv[1]))
 PY
 )" || exit 64
     cmd="$(printf '%s' "$line" | cut -f1)"; ekind="$(printf '%s' "$line" | cut -f2)"; etier="$(printf '%s' "$line" | cut -f3)"
-    "$0" init "$slug" --interrupting "incident: $src #$eid failing" >/dev/null
+    "$0" init "$slug" --interrupting "incident: $src #$eid failing" >/dev/null || exit 1
     l="$(ca_ledger "$slug")"; tmp="$(mktemp)"
     awk -v c="$cmd" -v k="$ekind" -v t="$etier" -v s="$src" -v e="$eid" '
       /^## intent/ { print; print ""
@@ -219,9 +238,10 @@ PY
     while [ $# -gt 0 ]; do
       case "$1" in
         --abandoned|--superseded) mode="$1"; shift ;;
-        --summary)    summary="${2:-}"; shift 2 ;;
-        --learnings)  learnings="${2:-}"; shift 2 ;;
-        --deployment) deployment="${2:-}"; shift 2 ;;
+        --summary|--learnings|--deployment)
+          case "${2:-}" in ""|--*) echo "ledger.sh close: $1 requires a value" >&2; exit 64 ;; esac
+          case "$1" in --summary) summary="$2" ;; --learnings) learnings="$2" ;; --deployment) deployment="$2" ;; esac
+          shift 2 ;;
         *) shift ;;
       esac
     done
@@ -236,22 +256,21 @@ PY
       echo "  The rollup is the product memory the next feature reads. Write it now," >&2
       echo "  from what this run actually surfaced — a placeholder is worse than nothing." >&2
       echo "  Abandoned features still owe a learning: that is usually where it is." >&2; exit 64; }
-    [ -f "$prod" ] || sed "s/<name>/$(basename "$(ca_root)")/g" "$ROOT/templates/product.template.md" > "$prod"
+    prepare
+    [ -f "$prod" ] || sed "s/<name>/$(basename "$(ca_root)")/g" "$ROOT/templates/product.template.md" > "$prod" || exit 1
     # The full rollup goes to history.md (append-only, read only on demand).
     # product.md is read every session, so it keeps bounded one-line views:
     # the newest shipped features and the newest learnings. Memory that grows
     # with every feature costs every later session, and buries the conventions.
     hist="$(ca_dir)/history.md"
-    [ -f "$hist" ] || printf '# history\n\nEvery closed feature, oldest first. Not read by default.\n' > "$hist"
-    {
-      printf '\n### %s — %s @%s\n' "$slug" "$status" "$ts"
-      printf -- '- summary: %s\n' "$summary"
-      printf -- '- learnings: %s\n' "$learnings"
-      [ -n "$deployment" ] && printf -- '- deployment: %s\n' "$deployment"
-    } >> "$hist"
-    python3 - "$prod" "$slug" "$status" "$ts" "$summary" "$learnings" <<'PY'
-import re, sys
-prod, slug, status, ts, summary, learnings = sys.argv[1:7]
+    [ -f "$hist" ] || printf '# history\n\nEvery closed feature, oldest first. Not read by default.\n' > "$hist" || exit 1
+    python3 -I - "$prod" "$slug" "$status" "$ts" "$summary" "$learnings" "$hist" "$deployment" <<'PY' || exit 1
+import os, re, sys, tempfile
+from pathlib import Path
+prod, slug, status, ts, summary, learnings, hist, deployment = sys.argv[1:]
+prod = Path(prod)
+if prod.is_symlink() or Path(hist).is_symlink():
+    sys.exit("ledger.sh: refusing to roll up into a symbolic link")
 KEEP = {"shipped": 12, "learnings": 10}
 
 def clip(t, n):
@@ -273,16 +292,41 @@ def push(text, section, line, before="## deployments"):
     new = "\n".join(other + [line] + keep) + "\n\n"
     return text[:m.end()] + new + (text[m.end() + end.start():] if end else "")
 
-s = open(prod).read()
-s = push(s, "shipped", "- %s — %s @%s: %s" % (slug, status, ts, clip(summary, 200)))
+# A crash can leave the append complete and CURRENT still active. Reuse
+# that entry's original timestamp on retry, reading only the expected tail.
+prefix = f"\n### {slug} — {status} @"
+body = f"\n- summary: {summary}\n- learnings: {learnings}\n"
+if deployment:
+    body += f"- deployment: {deployment}\n"
+entry = (prefix + ts + body).encode()
+s = prod.read_text()
+with open(hist, "rb") as f:
+    f.seek(max(0, os.fstat(f.fileno()).st_size - len(entry)))
+    tail = f.read()
+retry = len(tail) == len(entry) and tail.startswith(prefix.encode()) and tail.endswith(body.encode())
+if retry:
+    ts = tail.decode()[len(prefix):-len(body)]
+shipped = "- %s — %s @%s: %s" % (slug, status, ts, clip(summary, 200))
+if retry and shipped in s.splitlines():
+    sys.exit(0)
+s = push(s, "shipped", shipped)
 s = push(s, "learnings", "- [%s] %s" % (slug, clip(learnings, 300)))
-open(prod, "w").write(s)
+with tempfile.NamedTemporaryFile(dir=prod.parent, delete=False) as tmp:
+    try:
+        tmp.write(s.encode())
+        tmp.close()
+        if not retry:
+            with open(hist, "ab") as f:
+                f.write(entry)
+        os.replace(tmp.name, prod)
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
 PY
     budget=12000; size="$(wc -c < "$prod" | tr -d ' ')"
     [ "$size" -le "$budget" ] || echo "product.md is $size bytes (budget $budget): move superseded ADRs from ## decisions to history.md and delete shipped items from ## backlog" >&2
     # Pop the stack: back to whatever this feature interrupted, if anything.
-    cur="$(ca_dir)/CURRENT"; tmp="$(mktemp)"
-    grep -v '^[[:space:]]*$' "$cur" 2>/dev/null | sed '$d' > "$tmp"; mv "$tmp" "$cur"
+    cur="$(ca_dir)/CURRENT"; tmp="$(mktemp "$cur.XXXXXX")" || exit 1
+    grep -v '^[[:space:]]*$' "$cur" | sed '$d' > "$tmp" && mv "$tmp" "$cur" || { rm -f "$tmp"; exit 1; }
     resumed="$(tail -1 "$cur" 2>/dev/null | tr -d '[:space:]')"
     if [ "$status" = abandoned ] && [ -d "$dir" ]; then
       mv "$dir" "${dir%/}.abandoned" 2>/dev/null && echo "moved $slug → ${slug}.abandoned"
@@ -290,5 +334,5 @@ PY
     echo "closed: $slug ($status) → rolled into $hist (one-line views in $prod)"
     [ -n "$resumed" ] && echo "resumed: $resumed (this feature had interrupted it)" || echo "CURRENT cleared" ;;
   *)
-    echo "usage: ledger.sh init|product-init|tail|log|freeze|revise|close" ;;
+    echo "usage: ledger.sh init|product-init|prepare|tail|log|freeze|revise|close" ;;
 esac

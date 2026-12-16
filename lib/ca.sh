@@ -14,6 +14,8 @@
 #   ca verdict                                record the review verdict for review.md at this tree
 #   ca waive design --answer "<user's words>" the user declined visual review; designed? honours it
 #   ca commit -m "<message>" -- <paths...>    stage exactly these paths, clean?, commit (pre-commit gate re-checks)
+#   ca commit --close -m "..." --summary "..." --learnings "..." -- <files...>  finish an authorized quick change
+#   ca extract SYMBOL -- <files...>            optional bounded caller search, requires host configuration
 #   ca close --summary "..." --learnings "..." [--deployment "..."] [--abandoned|--superseded]
 #
 # frame.md holds the two sections, starting with "## intent" and "## plan".
@@ -86,6 +88,9 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
     done
     if [ "$first" = commit ]; then
       echo "NEXT: commit — when authorized, ca commit -m \"<message>\" -- <the changed paths you verified>"
+      if [ "$lane" = quick ] && ! intent_touches ui && ! ledger_section "$(ca_ledger)" intent | strip_comments | grep -qiE '^[[:space:]]*(deploys|consequential):[[:space:]]*yes'; then
+        echo '      For a complete quick fix with no pending work, include --close --summary "..." --learnings "..." before --.'
+      fi
       echo "      uncommitted: $(awk 'NR <= 8 {print $2}' <<< "$changes" | tr '\n' ' ')"
       echo "      (generated files such as caches belong in the project's .gitignore, not in a commit)"
     elif [ -n "$first" ]; then
@@ -100,10 +105,14 @@ case "$cmd" in
   next)
     show_next ;;
 
+  extract)
+    exec python3 -I "$ROOT/scripts/research.py" "$@" ;;
+
   start)
     slug="${1:?usage: ca start <slug> [--lane quick|standard|deep]}"; shift || true
     lane=standard; extra=(); answer=""
     while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] || die "missing value for $1"
       case "$1" in
         --lane) lane="${2:-}"; shift 2 ;;
         --interrupting) extra+=(--interrupting "${2:-}"); shift 2 ;;
@@ -112,11 +121,15 @@ case "$cmd" in
       esac
     done
     case "$lane" in quick|standard|deep) ;; *) die "lane must be quick, standard, or deep" ;; esac
-    [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null
-    bash "$L" init "$slug" ${extra[@]+"${extra[@]}"}
+    [ ! -e "$(ca_ledger "$slug")" ] || die "feature already exists, inspect ca next and resume it"
+    if [ -n "$(ca_current)" ] && [ -z "${extra[1]:-}" ]; then
+      die "an active feature exists, resume it or specify --interrupting with a reason"
+    fi
+    [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null || exit $?
+    bash "$L" init "$slug" ${extra[@]+"${extra[@]}"} || exit $?
     base="$(git rev-parse HEAD 2>/dev/null || echo none)"
     l="$(ca_ledger)"; tmp="$(mktemp)"
-    awk -v lane="$lane" -v base="$base" '/^## intent/ { print; print "lane: " lane; print "base: " base; next } { print }' "$l" > "$tmp" && mv "$tmp" "$l"
+    awk -v lane="$lane" -v base="$base" '/^## intent/ { print; print "lane: " lane; print "base: " base; next } { print }' "$l" > "$tmp" && mv "$tmp" "$l" || die "cannot record lane and base"
     echo "lane: $lane   base: ${base:0:12}"
     # With --answer and the frame on stdin, start + frame + freeze in one call.
     if [ -n "$answer" ]; then
@@ -127,9 +140,10 @@ case "$cmd" in
 
   frame)
     answer=""
-    while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
+    while [ $# -gt 0 ]; do [ $# -ge 2 ] || die "missing value for $1"; case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
     [ -n "$answer" ] || die "frame needs --answer \"<what the user actually said>\" — agreement is recorded, never assumed"
     [ -n "$(ca_current)" ] || die "no active feature — ca start <slug> first"
+    ca_prepare_state || exit $?
     bodyf="$(mktemp)"; cat > "$bodyf"
     grep -q '^## intent' "$bodyf" && grep -q '^## plan' "$bodyf" || die "stdin must contain '## intent' and '## plan' sections"
     l="$(ca_ledger)"; keep="$(ledger_section "$l" intent | grep -E '^(lane|base):' || true)"
@@ -165,10 +179,17 @@ PY
       c="$(declared_test_command "$t")"
       [ -n "$c" ] || { echo "✗ $t: no test-command-$t in the frozen intent"; rc=1; continue; }
       out="$(bash "$R" "$c" test "$t" 2>&1)"; e=$?
-      if [ "$e" -eq 0 ]; then echo "✓ $t  ($(echo "$out" | head -1 | sed 's/^▶ //'))"
-      else rc=1; echo "✗ $t exit=$e"; echo "$out" | tail -25 | sed 's/^/    /'; fi
+      receipt="$(printf '%s\n' "$out" | grep -m1 '^▶ evidence #' || true)"
+      if [ "$e" -eq 0 ] && [ -n "$receipt" ]; then
+        echo "✓ $t  ${receipt#▶ }"
+      else
+        rc=1
+        echo "✗ $t exit=$e  ${receipt#▶ }"
+        printf '%s\n' "$out" | grep -v '^▶ evidence #' | tail -20 | cut -c1-300 | sed 's/^/    /'
+      fi
     done <<< "$tiers"
-    [ "$rc" -eq 0 ] && show_next --brief || gate_line proven
+    if [ "$rc" -eq 0 ]; then show_next --brief
+    else echo "NEXT: proven? — inspect the failed tier or missing receipt, fix and rerun ca prove"; fi
     exit "$rc" ;;
 
   verdict)
@@ -188,42 +209,79 @@ PY
     what="${1:-}"; shift || true
     [ "$what" = design ] || die "only 'design' can be waived"
     answer=""
-    while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
+    while [ $# -gt 0 ]; do [ $# -ge 2 ] || die "missing value for $1"; case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
     [ -n "$answer" ] || die "waive needs --answer \"<the user's words declining visual review>\""
     bash "$L" waive design --answer "$answer" || exit $?
     show_next --brief ;;
 
   commit)
-    msg=""
+    msg=""; mode=normal; summary=""; learnings=""; delimiter=0
     while [ $# -gt 0 ]; do
-      case "$1" in -m) msg="${2:-}"; shift 2 ;; --) shift; break ;; *) break ;; esac
+      case "$1" in
+        --close) mode=finish; shift ;;
+        -m|--summary|--learnings)
+          [ $# -ge 2 ] && [[ "$2" != --* && "$2" =~ [^[:space:]] ]] || die "missing value for $1"
+          case "$1" in -m) msg="$2" ;; --summary) summary="$2" ;; --learnings) learnings="$2" ;; esac
+          shift 2 ;;
+        --) delimiter=1; shift; break ;;
+        *) die "unknown option: $1" ;;
+      esac
     done
     [ -n "$msg" ] || die "commit needs -m \"<message>\""
-    [ $# -gt 0 ] || die "commit needs explicit paths after -- (never a repo-wide pathspec)"
-    for p in "$@"; do
-      case "$p" in .|./|*'*'*|-A|--all) die "refusing repo-wide pathspec '$p' — list the attributable paths" ;; .coding-agent*) die "never stage .coding-agent/" ;; esac
-    done
-    git add -- "$@" || die "git add failed"
-    junk="$(git diff --cached --name-only | grep -E '(^|/)(__pycache__|node_modules|\.pytest_cache|\.mypy_cache|\.venv|dist|build)/|\.pyc$|(^|/)\.DS_Store$' | head -5)"
-    if [ -n "$junk" ]; then
-      git reset -q -- "$@" 2>/dev/null
-      die "generated files would be committed ($(echo $junk | tr '\n' ' ')) — add them to the project's .gitignore, then retry"
+    [ "$delimiter" -eq 1 ] && [ $# -gt 0 ] || die "commit needs explicit paths after --"
+    slug="$(ca_current)"
+    [ -n "$slug" ] && [ -f "$(ca_ledger)" ] || die "no active feature"
+    if [ "$mode" = finish ]; then
+      [ -n "$summary" ] && [ -n "$learnings" ] || die "--close needs --summary and --learnings"
+      [ "$(intent_value lane)" = quick ] && ! intent_touches ui || die "--close requires a quick non-UI change"
+      if ledger_section "$(ca_ledger)" intent | strip_comments | grep -qiE '^[[:space:]]*(deploys|consequential):[[:space:]]*yes'; then
+        die "finish consequential or deployed work separately"
+      fi
+      git rev-parse --verify -q "$(intent_value base)^{commit}" >/dev/null || die "--close requires a recorded base"
+    elif [ -n "$summary$learnings" ]; then
+      die "use --summary and --learnings with --close"
+    fi
+    bash "$L" prepare >/dev/null || exit $?
+    python3 -I "$ROOT/scripts/commit-paths.py" "$mode" "$@" || exit $?
+    if [ "$mode" = finish ]; then
+      staged_tree="$(git write-tree)" || die "cannot verify the index"
     fi
     out="$(gate_line clean)"
     read -r st why < <(gate_summary "$out")
     [ "$st" = pass ] || [ "$st" = "n/a" ] || { echo "$out"; die "clean? blocks — fix, re-stage, retry"; }
-    git commit -q -m "$msg" || { echo "ca: commit refused (the pre-commit gate names the gate that blocks)" >&2; exit 1; }
-    sha="$(git rev-parse --short HEAD)"
-    bash "$L" log "commit $sha — $(printf '%s' "$msg" | head -1)" >/dev/null
+    if [ "$(ca_commit_gate_status "$ROOT")" != installed ]; then
+      echo "ca: checking pre-commit gates directly, preserving existing Git hooks"
+      bash "$ROOT/hooks/pre-commit.sh" || exit $?
+    fi
+    git commit -q -m "$msg" || { echo "ca: commit refused, feature remains open" >&2; exit 1; }
+    sha="$(git rev-parse --short HEAD)" || die "commit succeeded, inspect HEAD before resuming"
     echo "committed $sha"
-    show_next --brief ;;
+    [ "$(ca_current)" = "$slug" ] || die "active feature changed, inspect HEAD and ca next"
+    bash "$L" log "commit $sha — $(printf '%s' "$msg" | head -1)" >/dev/null || die "commit recorded in Git, inspect ca next"
+    if [ "$mode" = finish ]; then
+      [ "$(git rev-parse 'HEAD^{tree}')" = "$staged_tree" ] || die "committed tree differs from staged files, inspect HEAD and ca next"
+      bash "$HERE/ca.sh" close --summary "$summary" --learnings "$learnings" ||
+        die "$sha already committed, use ca next and retry only the unfinished step"
+    else
+      show_next --brief
+    fi ;;
 
   close)
     args=("$@"); has_dep=0; shipping=1
-    for a in ${args[@]+"${args[@]}"}; do [ "$a" = --deployment ] && has_dep=1; case "$a" in --abandoned|--superseded) has_dep=1; shipping=0 ;; esac; done
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --abandoned|--superseded) has_dep=1; shipping=0; shift ;;
+        --summary|--learnings|--deployment)
+          [ $# -ge 2 ] && [[ "$2" != --* && "$2" =~ [^[:space:]] ]] || die "missing value for $1"
+          if [ "$1" = --deployment ]; then has_dep=1; fi
+          shift 2 ;;
+        *) die "unknown option: $1" ;;
+      esac
+    done
     # "shipped" is a claim about the gates, so it is checked, not asserted.
     # Abandoned and superseded closes skip this: they claim nothing shipped.
-    if [ "$shipping" -eq 1 ] && [ -n "$(ca_current)" ] && [ -f "$(ca_ledger)" ]; then
+    if [ "$shipping" -eq 1 ]; then
+      [ -n "$(ca_current)" ] && [ -f "$(ca_ledger)" ] || die "cannot ship without an active ledger"
       for g in $GATES; do
         out="$(gate_line "$g")"; read -r st why < <(gate_summary "$out")
         [ "$st" = pass ] || [ "$st" = "n/a" ] || die "cannot close as shipped: $g? ${st:-error} — $why (or close --abandoned / --superseded)"
@@ -237,5 +295,5 @@ PY
     bash "$L" close ${args[@]+"${args[@]}"} ;;
 
   *)
-    sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//' ;;
+    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

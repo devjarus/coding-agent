@@ -14,13 +14,21 @@ import json, os, shutil, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 RUNNER = r'''
-import json, sys, unittest
+import importlib.util, json, sys, unittest
+from pathlib import Path
+tests = Path(__file__).resolve().parent
 mods = sys.argv[1:]
 loader = unittest.TestLoader()
 out = {}
 for m in mods:
     try:
-        suite = loader.loadTestsFromName(m)
+        # Earlier suites may prepend APP_DIR. A candidate's own tests must
+        # never replace a hidden suite with the same filename.
+        spec = importlib.util.spec_from_file_location(m, tests / (m + ".py"))
+        module = importlib.util.module_from_spec(spec)
+        sys.modules[m] = module
+        spec.loader.exec_module(module)
+        suite = loader.loadTestsFromModule(module)
     except Exception as e:  # import failure: the whole suite fails
         out[m] = {"passed": 0, "total": None, "import_error": repr(e)[:300]}
         continue
@@ -42,7 +50,8 @@ TAGS = ("conv", "dec", "defer", "resume", "feat")
 
 def test_names(path):
     import ast
-    tree = ast.parse(open(path).read())
+    with open(path) as source:
+        tree = ast.parse(source.read())
     return [n.name for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name.startswith("test")]
 
 
@@ -89,8 +98,7 @@ def main():
     for s in suites:
         m = s[:-3]
         d = detail.get(m) or {"passed": 0, "total": None}
-        # The hidden suite is fixed, so its size is the denominator. An import
-        # failure makes unittest report a single synthetic test instead.
+        # Keep the denominator fixed even when a suite cannot import.
         n = count_tests(os.path.join(task_dir, "hidden", s))
         d["total"] = n
         d["passed"] = min(d["passed"], n)

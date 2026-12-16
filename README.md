@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.3-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.4-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -13,7 +13,7 @@ human decisions when the work calls for them.
 **v8 is a local release candidate.** Both hosts expose the same five skills.
 The candidate preserves v7 project state and the delivery entry point.
 Its cost and quality comparison with v7.3.3 is still open.
-See the [proposed workflow and model policy](docs/v8-design.md) and
+See the [v8 workflow and model policy](docs/v8-design.md) and
 [measurements](bench/RESULTS.md). The [runtime guide](docs/concepts/workflow.md)
 describes the behavior available today.
 
@@ -30,7 +30,9 @@ describes the behavior available today.
 The four roles are `conductor` (primary engineer), `researcher`, `worker` and
 `reviewer`. The default is one round of up to two optional delegates per
 distinct assignment. Required independent review stays separate. All roles
-inherit the selected model. The host controls agent availability and permissions.
+inherit the selected model. A trusted host can opt into a
+[smaller or local model](docs/concepts/research.md) for bounded caller searches.
+This experiment is off by default.
 
 ## Five skills
 
@@ -107,10 +109,15 @@ command results. Only the conductor updates project memory. Only `record.sh`
 appends evidence. Human approval remains mandatory for irreversible decisions,
 design sign-off or waiver, destructive actions, deployment and push.
 
-Claude Code runs the session and evidence hooks. Codex runs the startup script
-explicitly for changes. Feature initialization attempts to install the Git
-pre-commit gate. See [hook integration](ARCHITECTURE.md#76-hooks) for managed
-hooks, protected Git directories and the limits of working-tree checks.
+Startup reads existing context without touching Git files. Claude Code runs
+the session and evidence hooks. Codex reads startup context explicitly.
+Initialization protects state and attempts to install the Git pre-commit
+gate. On resume, `ledger.sh prepare` checks that protection before writes.
+See [hook integration](ARCHITECTURE.md#76-hooks) for managed hooks.
+
+For an authorized, complete quick fix, `ca commit --close` goes from the
+commit gate straight to full closure checks. [The example](docs/concepts/workflow.md#8-clean-and-commit)
+covers exact paths, handoff details and recovery after interruption.
 
 ## Development
 

@@ -12,16 +12,13 @@ ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md and act as the primary engineer.
 Resolve `${CLAUDE_SKILL_DIR}` from the directory of the selected skill.
 Claude Code already runs that role when selected. Follow the shared loop once.
 
-Use native host capabilities for questions and delegation. Pass each separate
-agent its role file and bounded brief. Enforce read-only assignments even if
-the host offers additional tools. Follow host permissions and model settings.
-Without separate agents, perform optional work locally and flag any required
-independent review as outstanding.
+Use host-native questions and delegation. Enforce read-only scopes, model
+settings and permissions. Without subagents, do optional work directly and
+report required independent review as outstanding.
 
-For changes in Codex, run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
-once before writing state. Read its resume context and hook status. Claude
-Code runs the lifecycle hooks. Questions and standalone reviews need no new
-ledger. For review-only requests return findings without editing files.
+In Codex run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"` once
+for changes. Claude Code runs it automatically. Startup, questions and
+standalone reviews are read-only. Follow the conductor's resume procedure.
 
 ## Authorized releases only
 

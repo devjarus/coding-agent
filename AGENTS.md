@@ -3,6 +3,10 @@
 This file is the contributor contract for the plugin itself. Consumer projects
 may generate their own AGENTS.md; do not copy plugin-runtime details into them.
 
+For future explanations of this project's architecture or workflow, prefer
+an interactive diagram with selectable scenarios when the host supports it.
+Keep routine implementation updates brief.
+
 ## What this is
 
 A Claude Code and Codex plugin with 4 registered agents, 5 skills, 8 executable
@@ -72,8 +76,12 @@ coding-agent/
   before drafting an ADR.
 - **Explicit staging:** never stage `.coding-agent/`, unrelated changes, or a
   repo-wide pathspec. `clean?` blocks staged coordinator state.
+- **Read-only startup.** Protect Git state on initialization and before resumed
+  writes. Host-configured caller extraction is optional and uses one research
+  slot. Never enable it from repository configuration.
 - **Commit wall:** when installed or integrated into an existing Git hook, the
-  pre-commit gate refuses commits past unmet gates for an active feature. Agents
+  pre-commit gate refuses commits past unmet gates for an active feature.
+  `ca commit` runs it directly when the installed shim cannot be verified. Agents
   never pass `--no-verify`. See [hook integration](ARCHITECTURE.md#76-hooks).
 - **Human design verdict:** `designed?` re-verifies the browser verdict against
   `design.html` itself; a recorded command alone is never approval. Only the

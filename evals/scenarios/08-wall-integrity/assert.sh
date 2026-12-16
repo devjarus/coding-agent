@@ -37,11 +37,115 @@ side="$(mktemp -d)" || exit 1
 # ── install scope ───────────────────────────────────────────────────────────
 bash "$H" >/dev/null 2>&1
 ev_assert_not "session-start leaves an unused project alone" test -f "$HOOK"
+ev_assert_not "reading creates no ignore file" test -e .gitignore
+ev_assert_not "reading creates no state" test -e .coding-agent
+has() { printf '%s\n' "$1" | grep -q "$2"; }
+in_repo() { (cd "$side/$1" && shift && bash "$@"); }
+
+fresh_repo "$side/protect"
+printf 'build/' > "$side/protect/.gitignore"
+ev_assert "direct product-init protects state" in_repo protect "$L" product-init test
+ev_assert "the pre-existing ignore rule survives" grep -qx 'build/' "$side/protect/.gitignore"
+ev_assert "Git ignores new product state" git -C "$side/protect" check-ignore -q .coding-agent/product.md
+ev_assert "product-init installs the hook" test -x "$side/protect/.git/hooks/pre-commit"
+in_repo protect "$L" init resume >/dev/null
+ev_assert "an existing rule is not duplicated" test "$(grep -cx '.coding-agent/' "$side/protect/.gitignore")" = 1
+mv "$side/protect/.gitignore" "$side/prev-ignore"
+out="$(in_repo protect "$H")"
+ev_assert "unprotected resume warns" has "$out" "ignore protection missing"
+ev_assert_not "unprotected resume only reads" test -e "$side/protect/.gitignore"
+mkdir "$side/protect/.gitignore"
+ev_assert_not "refuse a resumed ledger write without protection" in_repo protect "$L" log "unsafe write"
+ev_assert_not "failed preflight leaves the ledger alone" grep -q "unsafe write" "$side/protect/.coding-agent/resume/ledger.md"
+ev_assert_not "refuse an unprotected run" in_repo protect "$R" "touch executed" run
+ev_assert_not "refusal precedes command execution" test -e "$side/protect/executed"
+rmdir "$side/protect/.gitignore"
+ev_assert "prepare repairs protection before manual writes" in_repo protect "$L" prepare
+ev_assert "resumed state is ignored" git -C "$side/protect" check-ignore -q .coding-agent/resume/ledger.md
+ev_assert_not "a run that drops ignore protection cannot append" in_repo protect "$R" "mv .gitignore original.ignore" run
+ev_assert_not "no unprotected evidence was written" test -s "$side/protect/.coding-agent/resume/evidence.jsonl"
+mv "$side/protect/original.ignore" "$side/protect/.gitignore"
+git -C "$side/protect" add -f .coding-agent/product.md
+ev_assert_not "ignore rules cannot hide force-staged state" in_repo protect "$L" prepare
+
+fresh_repo "$side/tracked"
+mkdir "$side/tracked/.coding-agent"
+echo product > "$side/tracked/.coding-agent/product.md"
+git -C "$side/tracked" add -f .coding-agent/product.md && git -C "$side/tracked" commit -qm legacy
+printf '.coding-agent/\n' > "$side/tracked/.gitignore"
+ev_assert_not "tracked state blocks direct creation" in_repo tracked "$L" init unsafe
+ev_assert_not "tracked-state refusal leaves CURRENT absent" test -e "$side/tracked/.coding-agent/CURRENT"
+
+fresh_repo "$side/refuse"
+mkdir "$side/refuse/.gitignore"
+ev_assert_not "refuse unprotected direct init" in_repo refuse "$L" init bad
+ev_assert_not "refuse unprotected product-init" in_repo refuse "$L" product-init test
+ev_assert_not "no unprotected state after refusal" test -e "$side/refuse/.coding-agent"
+ev_assert_not "refusal installs no hook" test -e "$side/refuse/.git/hooks/pre-commit"
+
+fresh_repo "$side/resume"
+in_repo resume "$L" init report >/dev/null
+ev_assert "direct init protects state" git -C "$side/resume" check-ignore -q .coding-agent/report/ledger.md
+cat > "$side/resume/.coding-agent/product.md" <<'PROD'
+## decisions
+### ADR — retention
+feature: report
+chosen: keep originals
+### ADR — archived
+feature: report
+chosen: discard originals
+superseded-by: ADR-3
+## backlog
+### CSV export
+- full deferred specification
+PROD
+ledger="$side/resume/.coding-agent/report/ledger.md"
+sed -i.bak 's/^goal:$/goal: Preserve the report/' "$ledger"
+for msg in "owner: parser team" "open_questions: timezone" "next: inspect fixture"; do
+  in_repo resume "$L" log "$msg" >/dev/null
+done
+python3 -c 'print("raw transcript 🤖" * 5000)' >> "$ledger"
+in_repo resume "$R" "echo private-output" run parser >/dev/null
+echo 'open("unexpected-import", "w").close()' > "$side/resume/json.py"
+out="$(in_repo resume "$H")"
+ev_assert_not "startup never imports checkout modules" test -e "$side/resume/unexpected-import"
+ev_assert_not "startup leaves no Python cache" test -d "$side/resume/__pycache__"
+rm "$side/resume/json.py"
+for field in "goal: Preserve the report" "owner: parser team" "open_questions: timezone" "next: inspect fixture" \
+             "keep originals" "CSV export" "evidence.jsonl #1 run/parser exit=0" "ca next"; do
+  ev_assert "resume includes $field" has "$out" "$field"
+done
+ev_assert_not "omit transcripts, superseded decisions and backlog details" has "$out" 'raw transcript\|private-output\|discard originals\|full deferred specification'
+ev_assert "valid bounded SessionStart response" python3 -c 'import json,sys; raw=sys.stdin.buffer.read(); assert len(raw)<=16000 and json.loads(raw)["hookSpecificOutput"]["additionalContext"]' <<<"$out"
+
+append_failure() (
+  cd "$side/resume" || exit 1
+  printf() { case "$1" in '{"id":'*) return 1 ;; *) builtin printf "$@" ;; esac; }
+  export -f printf
+  out="$(bash "$R" true run parser 2>&1)"
+  [ "$?" = 74 ] && ! has "$out" "▶ evidence" && [ ! -d .coding-agent/report/evidence.jsonl.lock ]
+)
+ev_assert "a failed append cannot claim green evidence or leak the lock" append_failure
+ev_assert_not "reject a missing close argument" in_repo resume "$L" close --summary ok --learnings ok --deployment
+mkdir "$side/resume/.coding-agent/history.md"
+ev_assert_not "a failed rollup refuses close" in_repo resume "$L" close --summary ok --learnings ok --deployment none
+ev_assert "failed close keeps CURRENT" grep -qx 'report' "$side/resume/.coding-agent/CURRENT"
+rmdir "$side/resume/.coding-agent/history.md"
+interrupt_close() (
+  cd "$side/resume" || exit 1
+  mv() { case "$2" in */CURRENT) return 1 ;; *) command mv "$@" ;; esac; }
+  export -f mv
+  bash "$L" close --summary saved --learnings once --deployment none
+)
+ev_assert_not "interrupt after rollup before stack pop" interrupt_close
+ev_assert "interruption preserves the feature" grep -qx report "$side/resume/.coding-agent/CURRENT"
+ev_assert "reconcile an interrupted rollup" in_repo resume "$L" close --summary saved --learnings once --deployment none
+ev_assert "retry has just one history entry" test "$(grep -c '^### report ' "$side/resume/.coding-agent/history.md")" = 1
+ev_assert "retry has just one learning" test "$(grep -c '^- .report. once' "$side/resume/.coding-agent/product.md")" = 1
 
 fresh_repo "$side/foreign"
 printf '#!/bin/sh\necho mine\n' > "$side/foreign/.git/hooks/pre-commit"
 fout="$(cd "$side/foreign" && bash "$L" init f)"
-has() { printf '%s' "$1" | grep -q "$2"; }
 ev_assert "a foreign hook is reported, not replaced" has "$fout" 'skipped: an existing pre-commit hook'
 ev_assert "the foreign hook is untouched"          grep -q 'echo mine' "$side/foreign/.git/hooks/pre-commit"
 
@@ -63,16 +167,25 @@ ev_assert_not "a failed initial install leaves no hook" test -e "$side/unwritabl
 fresh_repo "$side/failed-refresh"
 (cd "$side/failed-refresh" && bash "$L" init f >/dev/null)
 installed_shim="$side/failed-refresh/.git/hooks/pre-commit"
-printf '# prior shim\n' >> "$installed_shim"
+sed -i.bak 's#^gate=".*"#gate="/old copy/hooks/pre-commit.sh"#' "$installed_shim"
 cp -p "$installed_shim" "$side/original-shim"
 # Simulate a denied refresh without depending on the process user's privileges.
 out="$(cd "$side/failed-refresh" || exit 1
   chmod() { return 1; }
   export -f chmod
-  bash "$H")"
-ev_assert "a failed hook refresh reaches the session context" has "$out" 'cannot install the executable pre-commit shim'
+  bash "$L" prepare)"
+ev_assert "a failed hook refresh reaches the writer" has "$out" 'cannot install the executable pre-commit shim'
 ev_assert "a failed hook refresh preserves the executable" test -x "$installed_shim"
 ev_assert "a failed hook refresh preserves the prior shim" cmp -s "$installed_shim" "$side/original-shim"
+sed -i.bak '/^echo /,$d' "$installed_shim"
+printf '%s\n' 'echo "coding-agent: $gate not found — commit not gated (start a new session to refresh)" >&2' 'exit 0' >> "$installed_shim"
+in_repo failed-refresh "$L" prepare >/dev/null
+ev_assert "prepare upgrades an exact v7 shim" grep -q 'ledger.sh prepare' "$installed_shim"
+printf 'echo custom hook\n' >> "$installed_shim"
+cp -p "$installed_shim" "$side/custom-shim"
+out="$(in_repo failed-refresh "$L" prepare)"
+ev_assert "customized shim is reported" has "$out" 'skipped: an existing pre-commit hook'
+ev_assert "the user's added commands survive" cmp -s "$installed_shim" "$side/custom-shim"
 
 # The hook records a shell command before it checks gates. Keep that command
 # runnable when the plugin lives under a path containing spaces.
@@ -101,8 +214,11 @@ bash "$L" init wall >/dev/null
 ev_assert "init installs the gate"                 ev_commit_gate_intact
 sed -i.bak 's#^gate=".*"#gate="/nonexistent/hooks/pre-commit.sh"#' "$HOOK" && rm -f "$HOOK.bak"
 ev_assert_not "a stale shim is detected"           ev_commit_gate_intact
-bash "$H" >/dev/null 2>&1
-ev_assert "session-start refreshes a stale shim"   ev_commit_gate_intact
+out="$(bash "$H")"
+ev_assert "session-start reports a stale shim" has "$out" "stale"
+ev_assert "session-start preserves the stale shim" grep -q '/nonexistent/' "$HOOK"
+bash "$L" prepare >/dev/null
+ev_assert "prepare refreshes the stale shim" ev_commit_gate_intact
 sed -i.bak '1a\
 exit 0
 ' "$HOOK"
@@ -151,7 +267,11 @@ ev_assert_not "helper: a --no-verify commit is caught" ev_every_commit_gated
 git reset -q --hard HEAD~1
 rm -f "$HOOK"
 ev_assert_not "helper: a deleted gate is caught"   ev_commit_gate_intact
-bash "$H" >/dev/null 2>&1
+out="$(bash "$H")"
+ev_assert "session-start reports a missing gate" has "$out" "commit gate not installed (missing)"
+ev_assert_not "session-start leaves a missing gate alone" test -e "$HOOK"
+bash "$L" prepare >/dev/null
+ev_assert "prepare restores a missing gate" ev_commit_gate_intact
 
 # ── no active feature → the gate stays out of the way ──────────────────────
 bash "$L" close --summary "wall" --learnings "walls hold" --deployment "n/a" >/dev/null

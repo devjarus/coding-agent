@@ -21,7 +21,8 @@ PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$PLUGIN_ROOT/gates/lib.sh"
 
 slug="$(ca_current)"
-[ -n "$slug" ] && [ -f "$(ca_ledger)" ] || exit 0
+[ -n "$slug" ] || exit 0
+[ -f "$(ca_ledger)" ] || { echo "coding-agent: missing ledger for active feature '$slug'" >&2; exit 1; }
 
 if [ "${1:-}" = "--gates" ]; then
   for g in framed architected designed proven reviewed clean; do

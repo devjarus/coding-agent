@@ -2,41 +2,47 @@
 
 ## Quick-fix gate trace
 
-One offline run of `a06c313` in a disposable Git checkout used the
-[library seed](redesign/seed), a due-today regression through `report.status`
-and the reference fix. The fixture ran the startup hook, opened a quick
-feature with its agreed command, reproduced the failing test and used
-`ca prove`, `ca commit` with explicit paths and `ca close`. The installed Git
-hook ran. The [smoke fixture's tracing technique](../evals/scenarios/00-smoke/assert.sh)
-counted gate scripts, including processes launched from the hook.
+Two offline rc.4 runs used separate disposable Git repositories with the
+same [library seed](redesign/seed), a due-today regression through
+`report.status` and the reference fix. Each ran startup, opened a quick
+feature with its agreed command, reproduced the failure and ran `ca prove`
+after the fix. Both used explicit paths and the installed Git hook.
+The [smoke fixture](../evals/scenarios/00-smoke/finish.sh) uses the same
+process tracing technique and checks the actual gate sequence.
 
 | Gate script invocations | Start | Prove | Commit and hook | Close | Total |
 |---|---:|---:|---:|---:|---:|
-| rc.2 | 4 | 6 | 15 | 8 | 33 |
-| Scratch copy without the post-commit hint | 4 | 6 | 7 | 8 | 25 |
+| rc.2 separate commands (a06c313) | 4 | 6 | 15 | 8 | 33 |
+| rc.4 separate commands | 4 | 6 | 15 | 8 | 33 |
+| rc.4 `ca commit --close` | 4 | 6 | 7 | 8 | 25 |
 
-The scratch copy omitted only the final `show_next --brief` in the
-`commit` branch of [ca.sh](../lib/ca.sh). Both runs recorded one green
-unit test and one successful pre-commit check. In a separate failure probe
-on the scratch copy, editing source after commit blocked close and left the
-feature active. Restoring the verified bytes made `ca next` point to close.
-The original commit remained at HEAD. The table excludes that probe and
-the explicit status check.
+Both rc.4 runs produced the same committed Git tree, one green unit receipt,
+one passing commit check, a clean worktree and no active feature. The
+combined form omits eight status checks between commit and close. A separate
+test edits source after commit. Close blocks, the active feature survives,
+and restoring verified contents allows closure without another commit.
 
-This isolates one repeated scan. The proposed combined command has yet to
-be implemented. The counts say nothing about model turns, spend or elapsed
-time. See the [design and experiment order](../docs/v8-design.md).
+These script counts exclude the initial direct reproduction. They do not
+measure model turns, spend or elapsed time. The [rollout comparison](GOAL.md)
+still needs matched live runs. The hidden module loader now resolves each
+test by file to avoid importing a candidate test of the same name. No hidden
+assertion changed. Historical runs lack the full rc.4 identity and should
+only inform hypotheses.
 
 ## Source footprint and initial trials
 
 Run [`bench/footprint.py`](footprint.py) from a checkout containing `24c1775`
 to compare the source with v7.3.3. The rows overlap.
 
-| Source bytes | v7.3.3 | v8.0.0-rc.1 |
-|---|---:|---:|
-| All role prompts | 50,696 | 12,265 |
-| Skill entry files | 268,435 | 8,808 |
-| Codex change instructions, reading delivery-pipeline, conductor and principles once | 29,822 | 11,624 |
+| Source bytes | v7.3.3 | v8.0.0-rc.1 | rc.2 | rc.4 |
+|---|---:|---:|---:|---:|
+| All role prompts | 50,696 | 12,265 | 12,279 | 11,539 |
+| Skill entry files | 268,435 | 8,808 | 9,179 | 8,949 |
+| Codex change instructions, reading delivery-pipeline, conductor and principles once | 29,822 | 11,624 | 11,710 | 10,740 |
+
+The rc.4 entry instructions are 8.3% smaller than rc.2 and 64.0% smaller than
+v7.3.3 by source bytes. This comparison excludes any additional material
+retrieved on demand and host-specific prompt overhead.
 
 In the smoke fixture, an unframed start invoked one gate instead of eight,
 and a frame awaiting proof invoked four instead of eight. Explicit `ca next`

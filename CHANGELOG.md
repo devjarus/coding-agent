@@ -5,6 +5,35 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.4] — 2026-12-15 — Shorter quick fixes and bounded research
+
+### Added
+
+- Added `ca commit --close` for authorized, complete quick fixes. It skips one
+  status scan and preserves the pre-commit and full close checks.
+- Added optional, host-configured caller extraction. It requires an explicit
+  model, project scope and data boundary. It is off by default.
+- Added four unguided Codex routing cases and offline tests for recovery,
+  adapter boundaries and benchmark accounting.
+
+### Changed
+
+- Startup is read-only and returns a bounded handoff. Initialization and
+  resumed writes protect state and refresh stock hooks. Verification returns
+  receipts with the evidence file and full tree hash.
+- Coupled work stays with one builder. Independent modules may use parallel
+  workers after interfaces, tests and ownership are clear.
+- Reports separate quality, time and spend, require matched controls and
+  distinguish incomplete usage from zero cost.
+
+### Fixed
+
+- Protected unrelated and partially staged changes, including literal
+  renames. Enforced the commit gate with managed hooks and missing ledgers.
+- Retained active work after failed evidence or memory writes. Retrying the
+  same interrupted handoff avoids a duplicate history entry.
+- Loaded hidden test modules by file so project names cannot shadow them.
+
 ## [8.0.0-rc.3] — 2026-12-15 — Workflow design and measurements
 
 ### Changed

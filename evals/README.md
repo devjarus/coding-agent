@@ -15,8 +15,8 @@ CI. It makes no model calls. You can also run one scenario by name.
 
 | Scenario | What can go wrong |
 |---|---|
-| `00-smoke` | A gate accepts a missing tier, a superseded command or an earlier green result after a later failure. Exercises all eight gates, revisions and incident recovery. |
-| `08-wall-integrity` | A disabled hook looks legitimate, a foreign hook gets overwritten or a commit reuses evidence for another tree. Exercises the Claude evidence hook and the grading helpers. |
+| `00-smoke` | A gate accepts a missing tier, a superseded command or an earlier green result after a later failure. Exercises all eight gates, revisions, incident recovery and [quick finish](scenarios/00-smoke/finish.sh), including a post-commit interruption. |
+| `08-wall-integrity` | A disabled hook looks legitimate, a foreign hook gets overwritten or a commit reuses evidence for another tree. Checks read-only startup, state protection, bounded handoffs, retry after an interrupted close and the grading helpers. |
 | `09-continuity` | A hotfix passes its own test while breaking a paused feature. Resume must recover the original agreement, convention and backlog, reject stale proof and record a new passing run before close. |
 
 The same command calibrates the [C4 grader](cases/architecture/grade.py) on
@@ -24,6 +24,11 @@ a reference and six incorrect diagrams. [Runner tests](test_codex.py)
 exercise failure reporting, incomplete traces, wrong citations, undeclared
 commands, copied business rules and ineffective regression tests. These tests
 validate the graders. They cannot tell us whether a model follows the plugin.
+
+The [host adapter tests](test_research.py) check authorization, synthetic
+private values, malformed citations, changed sources and timeout behavior.
+The [accounting tests](../bench/test_report.py) check missing usage, model
+identity, matched controls, commit proof, retries and long-run floors.
 
 ## Live Codex cases
 
@@ -61,14 +66,40 @@ declared tier, and the real framing, proof and review gates on the final
 tree. Use [the three-session exercise](../bench/redesign/README.md) for one
 continuous library project.
 
-**Delegation needs a trace.** Research and parallel delivery stay
-`unverified` when their automated checks pass. Inspect the host trace for
-one read-only researcher, or for two workers with overlapping lifetimes and
-disjoint edits followed by integration and a separate reviewer. Record what
-you observed alongside the report. An anonymous wait or the model's summary
-cannot establish who did the work. Check the reasoning behind research
-recommendations and the meaning of diagram labels manually. The grader checks
-structure and citations, leaving visual quality to the reader.
+### Unguided routing
+
+Run `python3 evals/codex.py routing --keep` for four extra sessions or select
+one case by name. These prompts specify the outcome and file contracts and
+leave delegation to the workflow. The Codex runner clears `CA_RESEARCH_CONFIG`
+to keep optional model extraction out of baseline measurements.
+
+| Case | Automated checks | What to verify in a complete host trace |
+|---|---|---|
+| `lookup` | [Orders](../bench/tasks/standards-orders/reference/) returns the expected conflict code. Cite the handler, leave the tree unchanged and show no child ID. | Direct lookup without another model call. |
+| `broad` | Same conflict plus seven citations covering dispatch, migration loading, columns, update, visibility, error body and regression test. | Bounded read-only research. Confirm the sources support the claims and the lead checked the decisive one. |
+| `shared` | [Reminder contract](../bench/redesign/parallel.md) in one source and one test file. Standard lane, compatibility imports preserved. | A single builder and an independent reviewer after proof. |
+| `modules` | Same behavior across three modules with separate test files. Deep lane. | Overlapping workers with disjoint edits. The lead integrates and proves the result before independent review. |
+
+Both write cases run the same five hidden tests, shared-rule probe, mutation
+test and gates as `parallel`. In `modules`, each module's own tests must
+detect a deliberate defect in that module. For both orders cases, cite
+project-relative paths and ranges of up to eight lines. Review the meaning
+of the citations and the reasoning behind recommendations manually.
+
+**Delegation needs a trace.** The four routing cases and guided `research`
+and `parallel` stay `unverified` after automated checks pass. An anonymous
+call also leaves a successful `fix` unverified. Inspect
+`events.jsonl` alongside the complete host trace and record the outcome
+beside the report. For guided cases confirm one read-only researcher or
+two overlapping workers followed by integration and a separate reviewer.
+An anonymous wait or a model's summary cannot establish who did the work.
+
+Reports count visible calls, anonymous calls and distinct child IDs. Where
+available, they show role references, filenames mentioned at spawn and state
+changes by completed event index. `concurrent_snapshots` records only IDs
+reported running together. Two children finishing before a wait proves
+nothing about overlap. Check actual writes against assignments and verify
+reviewer identity against all builders. Leave missing evidence unverified.
 
 ## Live Claude Code scenarios
 
@@ -114,7 +145,7 @@ evals/compare.sh evals/results/<before> evals/results/<after>
 ```
 
 Compare the same scenarios and model. Losing a pass, including a missing or
-errored run, exits nonzero. Codex reports command counts and the CLI's token
+errored run, exits nonzero. Codex reports command counts, exact repeats and the CLI's token
 usage, including cached input when available. These figures alone cannot
 establish total child-agent spend or savings.
 

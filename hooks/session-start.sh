@@ -1,61 +1,100 @@
 #!/usr/bin/env bash
-# SessionStart hook — three jobs:
-#   1. Data safety: make sure `.coding-agent/` is gitignored BEFORE anything
-#      writes there. An un-ignored ledger gets swept into a `git add` and then
-#      erased by a later `git reset --hard` / `git clean`, taking the intent,
-#      the evidence and the audit trail with it. This preflight is non-skippable.
-#   2. Refresh the git pre-commit gate in projects already using the runtime.
-#   3. Inject the agreed conventions (every session, bounded) and resume state,
-#      so a fresh context re-enters the loop at the first unmet gate, including
-#      any interrupted feature stack.
+# SessionStart only reads existing work. The first intentional writer protects
+# the state and installs or refreshes the Git hook.
 set -uo pipefail
-root="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"
-ca="$root/.coding-agent"
+plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$plugin/gates/lib.sh"
+ca="$(ca_dir)"
+[ -d "$ca" ] && [ ! -L "$ca" ] || { printf '{}\n'; exit 0; }
 
-# --- 1. gitignore preflight (runs even with no active feature) ---------------
-if git -C "$root" rev-parse --git-dir >/dev/null 2>&1; then
-  gi="$root/.gitignore"
-  if ! grep -qE '^\.coding-agent/?$' "$gi" 2>/dev/null; then
-    { [ -s "$gi" ] && [ -n "$(tail -c1 "$gi" 2>/dev/null)" ] && echo
-      echo "# coding-agent runtime state — never track"
-      echo ".coding-agent/"; } >> "$gi"
-  fi
-fi
+note=""
+gate="$(ca_commit_gate_status "$plugin")"
+case "$gate" in
+  installed) ;;
+  *) note="commit gate not installed ($gate). ca commit runs the gate directly. For manual commits run hooks/pre-commit.sh first." ;;
+esac
+ca_prepare_state --check 2>/dev/null || note="Git ignore protection missing. $note"
+[ -z "$note" ] || note="$note Run ledger.sh prepare before writing state."
 
-# --- 2. refresh the commit gate where the runtime is in use ----------------
-# ledger.sh init installs it; re-installing here re-points the shim at this
-# plugin copy after an update. Projects that never opened a ledger are untouched.
-[ -d "$ca" ] || { printf '{}\n'; exit 0; }
-source "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/gates/lib.sh"
-gate_note=""
-st="$(cd "$root" && ca_install_commit_gate)"
-case "$st" in skipped:*) gate_note="commit gate not installed (${st#skipped: }) — run gates before every commit yourself" ;; esac
+python3 -I - "$ca" "$note" <<'PY'
+import json, re, sys
+from pathlib import Path
 
-# --- 3. conventions + resume state ------------------------------------------
-emit() { printf '%s' "$1" | python3 -c \
-  'import json,sys; print(json.dumps({"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":sys.stdin.read()}}))'; exit 0; }
-# The agreed conventions are the one part of product memory every session
-# needs before it writes code, so they are injected even with no active
-# feature. Bounded: one line per rule, capped at 3 KB.
-conv="$(ledger_section "$ca/product.md" conventions 2>/dev/null | strip_comments | grep '^- ' | head -c 3000)"
-[ -n "$conv" ] && conv="coding-agent — agreed conventions (each enforced by its test; only the user's words change one):"$'\n'"$conv"
-# Deferred work, titles only (the spec stays in product.md): a session that
-# never sees the backlog rebuilds or forgets what the user put off.
-backlog="$(ledger_section "$ca/product.md" backlog 2>/dev/null | strip_comments | grep -E '^(- |### )' | cut -c1-120 | head -n 12)"
-[ -n "$backlog" ] && conv="${conv:+$conv$'\n\n'}coding-agent — deferred work in product.md ## backlog (read the item before building it):"$'\n'"$backlog"
-[ -n "$gate_note" ] && conv="${conv:+$conv$'\n'}coding-agent: $gate_note"
-[ -f "$ca/CURRENT" ] || { [ -n "$conv" ] && emit "$conv"; printf '{}\n'; exit 0; }
-# CURRENT is a stack: the LAST line is the active feature; earlier lines are
-# features it interrupted (ledger.sh init pushes, close pops).
-slug="$(grep -v '^[[:space:]]*$' "$ca/CURRENT" 2>/dev/null | tail -1 | tr -d '[:space:]')"
-ledger="$ca/$slug/ledger.md"
-# Inject only for a genuine feature ledger at `.coding-agent/<slug>/`.
-# No ledger means there is nothing to resume, so the hook stays silent.
-[ -n "$slug" ] && [ -f "$ledger" ] || { [ -n "$conv" ] && emit "$conv"; printf '{}\n'; exit 0; }
+root, note = Path(sys.argv[1]), sys.argv[2]
+lines = []
+def add(text, limit=480):
+    if text:
+        raw = text.encode()
+        cut = "… (read full file)"
+        lines.append(text if len(raw) <= limit else raw[:limit-len(cut.encode())].decode(errors="ignore") + cut)
 
-ctx="coding-agent — active feature: $slug"
-paused="$(grep -v '^[[:space:]]*$' "$ca/CURRENT" | sed '$d' | tr '\n' ' ')"
-[ -n "$paused" ] && ctx="$ctx"$'\n'"interrupted, resume after close: $paused"
-[ -n "$conv" ] && ctx="$ctx"$'\n\n'"$conv"
-ctx="$ctx"$'\n\n'"$(tail -n 24 "$ledger")"
-emit "$ctx"
+def read(path):
+    if not path.is_file() or path.is_symlink():
+        return ""
+    return re.sub(r"<!--.*?-->", "", path.read_text(errors="replace"), flags=re.S)
+
+def section(text, key):
+    match = re.search(r"(?ms)^## " + key + r"\b[^\n]*\n(.*?)(?=^## |\Z)", text)
+    return match[1] if match else ""
+
+add(note)
+product = read(root / "product.md")
+stack = read(root / "CURRENT").split()
+slug = stack[-1] if stack else ""
+if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is_symlink():
+    feature = root / slug
+    ledger = read(feature / "ledger.md")
+    add("coding-agent — active feature: " + slug)
+    if stack[:-1]:
+        add("interrupted, resume after close: " + " ".join(stack[:-1]))
+    intent = section(ledger, "intent")
+    for pattern in (r"^goal: .+", r"^> (?:frozen: agreed|revision).*"):
+        matches = re.findall(pattern, intent, re.M)
+        if matches:
+            value = matches[-1]
+            if value.startswith("> ") and len(value.encode()) > 800:
+                value = "Read the full agreement or revision in ledger.md before acting."
+            add(value, 800)
+    # Load the latest explicit handoff fields, never a raw log transcript.
+    log = section(ledger, "log")
+    for key in ("owners?", "open[ _-]questions?", "decision", "handoff", "block", "next"):
+        matches = re.findall(r"^(?:- (?:@\S+ )?)?(" + key + r": .+)", log, re.M | re.I)
+        if matches:
+            add(matches[-1])
+    evidence = feature / "evidence.jsonl"
+    if evidence.is_file() and not evidence.is_symlink():
+        with evidence.open("rb") as f:
+            f.seek(max(0, evidence.stat().st_size - 65536))
+            for row in f.read().splitlines()[-3:]:
+                try:
+                    e = json.loads(row)
+                    add("evidence.jsonl #%s %s/%s exit=%s tree=%.12s" %
+                        (e["id"], e["kind"], e["tier"], e["exit"], e["tree_sha"]), 160)
+                except (ValueError, KeyError, TypeError):
+                    add("Inspect incomplete evidence in evidence.jsonl.")
+    add("Run ca next against the current tree before resuming." if ledger else "Active ledger missing. Inspect CURRENT.")
+
+# ADRs append in order. Skip superseded choices and prefer the active feature.
+adrs = [a for a in re.split(r"(?m)^### ", section(product, "decisions"))[1:]
+        if a.strip() and not re.search(r"(?m)^superseded-by:[ \t]+\S", a)]
+if adrs:
+    adr = next((a for a in reversed(adrs) if "feature: " + slug in a.splitlines()), adrs[-1])
+    add(adr.splitlines()[0] + " — " + next((l for l in adr.splitlines() if l.startswith("chosen:")), ""))
+rules = re.findall(r"(?m)^- .+", section(product, "conventions"))
+if rules:
+    add("Agreed conventions in product.md (only the user's words change them):\n" + "\n".join(rules), 3000)
+backlog = section(product, "backlog")
+titles = re.findall(r"(?m)^### .+", backlog) or re.findall(r"(?m)^- .+", backlog)
+if titles:
+    add("Deferred work (read the full specification in product.md before building):")
+    for title in titles[:12]:
+        add(title, 120)
+
+# Bound the entire host response, including JSON escaping and multibyte text.
+def payload():
+    return json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart",
+                      "additionalContext": "\n".join(lines)}}, ensure_ascii=False)
+while lines and len(payload().encode()) >= 16000:
+    lines.pop()
+print(payload() if lines else "{}")
+PY

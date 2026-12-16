@@ -35,9 +35,10 @@ ev_assert "architecture discovery is not a gate strike" grep -q 'never a strike'
 
 # ── TA1 — data safety: the ledger must never become trackable ───────────────
 bash "$H" >/dev/null 2>&1
-ev_assert "session-start gitignores .coding-agent" grep -qE '^\.coding-agent/?$' .gitignore
+ev_assert "session-start leaves a fresh checkout alone" test ! -e .gitignore
 
 bash "$L" product-init smoke >/dev/null
+ev_assert "product-init gitignores .coding-agent" grep -qE '^\.coding-agent/?$' .gitignore
 bash "$L" init smoke-feature >/dev/null
 ev_assert "init installs the commit gate"        grep -q 'coding-agent pre-commit gate' "$(git rev-parse --git-path hooks)/pre-commit"
 ev_assert "framed? rejects template plan"        test "$(ev_gate framed)" = block
@@ -469,4 +470,5 @@ ev_assert "wall denies a shell append"      sh -c "$(declare -f wall); W='$W'; w
 ev_assert "wall denies an interpreter write" sh -c "$(declare -f wall); W='$W'; wall \"python3 -c \\\"open('$UI/evidence.jsonl','a').write('x')\\\"\" | grep -q deny"
 ev_assert_not "wall allows a read"          sh -c "$(declare -f wall); W='$W'; wall 'grep test $UI/evidence.jsonl 2>/dev/null' | grep -q deny"
 
+source "$EV_PLUGIN_ROOT/evals/scenarios/00-smoke/finish.sh"
 ev_summary

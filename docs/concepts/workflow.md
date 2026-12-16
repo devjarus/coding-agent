@@ -24,7 +24,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <feature-slug> --lane quick --answe
 |---|---|---|---|
 | quick | Small, low-risk fix | Conductor | May skip only when `reviewed?` allows |
 | standard (default) | Feature, service or multi-file change | Conductor | Independent reviewer |
-| deep | Consequential change or explicit parallel work | Conductor with scoped workers where useful | Independent reviewer |
+| deep | Consequential change or independent, separately testable units | Conductor with scoped workers where useful | Independent reviewer |
 
 For a quick change without an existing review, the gate requires a valid
 `base`, at most 150 changed lines since that commit and no UI, consequential
@@ -36,7 +36,9 @@ reviewer even if the lane remains `quick`.
 - **Researcher** — isolate a large search, external dependency question or
   difficult diagnosis. Request the conclusion, up to three supporting facts
   with file locations or URLs and any uncertainty. Aim for 200 words or less.
-  Keep the full exploration out of the main conversation.
+  Keep the full exploration out of the main conversation. First narrow with
+  deterministic tools. [Host-enabled caller extraction](research.md) uses one
+  researcher slot, only when a broad classification still warrants it.
 - **Worker** — give a concrete implementation or design task with an agreed
   interface and exclusive file scope. Serialize changes to shared paths.
 - **Reviewer** — get independent judgment on the integrated result. The
@@ -133,7 +135,10 @@ one worker can implement a service and another its client once the response
 contract is settled. The conductor owns any shared schema. Wait for the writes
 to finish, compare the returns with the actual changes, and reconcile the
 integration before running `ca prove` once for the combined tree. The command
-records every declared tier through `lib/record.sh`.
+records every declared tier through `lib/record.sh`. Each receipt identifies
+the tier, exit code, full tree hash, evidence ID and file. A failure includes
+a bounded excerpt. Keep the initial failure and passing verification, then
+follow the printed next action. Use `ca next` for a full status or on resume.
 
 `proven?` requires all declared tiers to be green at the current tree. A UI
 feature must declare an end-to-end tier that exercises the live path.
@@ -171,9 +176,27 @@ attributable paths. `clean?` scans the staged diff for
 staged coordinator state, hardcoded secrets, and debugger statements. When the
 [Git hook is installed](../../ARCHITECTURE.md#76-hooks), it reruns `framed?`
 through `clean?` at commit time and refuses the commit at the first block.
-If installation was skipped, run `hooks/pre-commit.sh` manually on the staged
-change. When a commit is outside scope, report the verified changes and leave
-the feature open.
+When the shim cannot be verified, `ca commit` runs `hooks/pre-commit.sh`
+directly before Git. Existing Git hooks still run. If a commit is outside
+scope, report the verified changes and leave the feature open.
+
+For a complete, authorized quick fix with no deployment, pending review or
+remaining work, update memory first. Supply the handoff and every changed
+file, including a new ignore rule if initialization added one.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" commit --close -m "Fix due date boundary" \
+  --summary "Items due today remain current" --learnings "Use a strict date comparison" \
+  -- report.py test_report.py
+```
+
+Both commit modes accept literal repository-relative files and refuse
+unrelated staged files or partially staged changes. List both sides of a
+rename. For a partial change, use a separate commit, verify its actual contents
+and close separately. The combined form checks the full change before staging,
+uses the ordinary commit gate, verifies the committed tree against the index
+and runs all close checks. If interrupted, inspect HEAD, evidence and `ca next`.
+If the commit landed, resolve remaining checks and retry only `ca close`.
 
 ## 9. Ship and observe
 
@@ -193,6 +216,9 @@ outcome. `history.md` gets the full entry. `product.md` keeps one-line views
 of recent features and learnings. Closing the feature removes it from
 `CURRENT`, restoring any interrupted feature.
 
-Claude Code's session hook and Codex's explicit preflight inject the agreed
-conventions, backlog titles, and the active feature's ledger tail. Running the
-ordered gates reconstructs the next action.
+Session startup is read-only. Before pausing, log any changed `owners:`,
+`decision:`, `open_questions:`, `handoff:` and `next:` fields with `ledger.sh log`.
+Startup shows the latest fields, goal, agreement, recent evidence references,
+conventions and deferred titles within 16,000 bytes. Consult the ledger for
+full details. Run `ca next` after checking the worktree. Use `ledger.sh prepare`
+before resumed writes to verify ignore protection and refresh the hook.

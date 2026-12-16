@@ -76,7 +76,8 @@ main conversation and can complete a small change alone.
 | **Reviewer** | Check the integrated change against intent and evidence independently of its builders | Read-only |
 
 The conductor gives each instance only the context needed for its assignment.
-Parallel implementations require agreed interfaces and disjoint file ownership.
+Parallel implementations require agreed interfaces, independent tests and
+disjoint file ownership. Coupled changes keep a single builder.
 The conductor reconciles the results, verifies the integrated tree and records
 the independent reviewer's findings in `review.md`. The prompts define these
 responsibilities. The review gate checks the artifact and recorded verdict,
@@ -171,12 +172,23 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   Any information needed after a dispatch must survive in its return, the
   integrated files or a conductor-recorded decision.
 
+A host may opt into [caller extraction](docs/concepts/research.md) in place
+of one research dispatch. `scripts/research.py` limits candidate syntax to an
+allowlist, calls one configured adapter and maps returned IDs to source
+locations. The host owns the data boundary. The conductor verifies meaning.
+
 ### 7.3 `lib/ca.sh`
 
 - The loop's mechanics as one command each: `next`, `start` (with lane, base
   commit, and optionally frame + freeze), `frame`, `prove` (every declared tier),
   `verdict`, `waive design`, `commit` (explicit paths → `clean?` → commit),
-  `close`.
+  `close` and the optional `extract` command.
+- `scripts/commit-paths.py` validates literal changed files before staging,
+  preserving unrelated index entries and partial file edits. For complete,
+  authorized quick changes, `commit --close` requires a summary and learning.
+  It compares the staged and committed Git trees, then invokes the normal
+  close checks directly. If close fails, inspect HEAD and retry only the
+  remaining work.
 - Calls `ledger.sh`, `record.sh` and the gates. Brief next-action hints stop
   at the first block. `verdict` also reports the review gate. `next` checks all
   eight gates, and `close` verifies the applicable gates before reporting a
@@ -191,14 +203,21 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   and feature rollup/close. Close appends the full rollup to `history.md`,
   retains the newest 12 shipped entries and 10 learnings in `product.md`, and
   warns if the file exceeds 12,000 bytes.
-- On `init`, attempts to install the Git pre-commit gate (see 7.6).
+- `product-init`, `init` and `prepare` verify Git ignores the state directory
+  before writing and attempt to install or refresh the Git hook. Tracked
+  state blocks writes. Use `prepare` before manual edits on resume.
+- The full history stays append-only. An interrupted close can reuse the same
+  handoff on retry. Update product memory by atomic replacement before
+  popping the active feature.
 
 ### 7.4 `lib/record.sh`
 
 - Runs a command and preserves its real exit status.
 - Restricts evidence kinds and tier syntax.
 - Binds tests to frozen commands and all evidence to the source tree.
-- Serializes concurrent appends with an atomic directory lock.
+- Serializes concurrent appends with an atomic directory lock. A receipt names
+  the evidence ID, tier, exit code, full tree hash and evidence file. Append
+  failures block the command and produce no receipt.
 
 ### 7.5 `gates/`
 
@@ -220,10 +239,10 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
 
 ### 7.6 `hooks/`
 
-- `session-start.sh` ensures `.coding-agent/` is ignored before state is written.
-  In projects already using the runtime, it attempts to refresh the pre-commit
-  gate and injects agreed conventions (up to 3,000 bytes), backlog titles, and
-  the active ledger tail.
+- `session-start.sh` only inspects existing state. It reports missing ignore
+  protection or an unavailable hook. It returns a bounded handoff with goal,
+  agreement, owners, decisions, open questions, next step, evidence references,
+  conventions and backlog titles. The response fits within 16,000 bytes.
 - In Claude Code, `evidence-wall.sh` (PreToolUse) denies Edit/Write to `evidence.jsonl` and Bash
   commands that name it alongside a write mechanism (redirection, `tee`, in-place
   editors, file-moving tools, interpreter writes). It catches accidents, not a
@@ -235,10 +254,10 @@ anchor. Superseded ADRs remain readable but stop satisfying the gate.
   staged hygiene checks only.
 - The installer reports a skipped install for a foreign hook, a managed
   `core.hooksPath`, or a directory it cannot write. A failed refresh preserves
-  an existing shim. With a managed or foreign hook, call `hooks/pre-commit.sh`
-  from that hook using the absolute plugin path. If Git's hook directory is
-  protected, install from a shell with write access or run the pre-commit gates
-  manually before committing.
+  an existing shim. When the exact installed shim cannot be verified,
+  `ca commit` invokes `hooks/pre-commit.sh` directly before Git. Git still
+  executes managed hooks. To cover commits made outside `ca commit`, call
+  the plugin hook from the managed hook using an absolute plugin path.
 - The Codex adapter runs `session-start.sh` explicitly. The installed Git hook
   runs on either host.
 - Gates expose the workflow transitions independently of host hooks.

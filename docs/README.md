@@ -8,13 +8,14 @@ primary engineer works alone, delegates research or runs parallel builds.
 | Document | Owns |
 |---|---|
 | [README](../README.md) | Product overview, install, first use, and navigation |
-| [v8 design](v8-design.md) | Proposed workflow, model choices, delegation and rollout criteria |
+| [v8 design](v8-design.md) | Workflow, model choices, delegation and rollout criteria |
 | [Architecture](../ARCHITECTURE.md) | High-level topology and component-level contracts |
 | [C4 views](../skills/general/software-design/rules/c4.md) | Mapping a project's architecture at the right level of detail |
 | [Evaluations](../evals/README.md) | Offline checks, scenario coverage and live model trials |
 | [Principles](../principles.md) | Engineering decisions shared across roles and skills |
 | [Primitives](concepts/primitives.md) | Ledger, evidence, and gate semantics |
 | [Workflow](concepts/workflow.md) | Control loop, architecture dialogue, dispatch, and routing |
+| [Optional research](concepts/research.md) | Trusted host configuration, local data boundaries and caller extraction |
 | [Lifecycle](concepts/lifecycle.md) | Feature state, evidence currency, interruption, deployment, and recovery |
 | [Contributor guide](../AGENTS.md) | Repository structure, invariants, validation, and releases |
 | [Contributing](../CONTRIBUTING.md) | Pull-request workflow and contribution standards |
