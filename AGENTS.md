@@ -45,7 +45,7 @@ coding-agent/
 │   ├── design-review.sh             # browser review controller
 │   ├── design-review-server.py      # stdlib localhost server
 │   ├── design-review.html           # review application
-│   └── setup-external-skills.sh
+│   └── setup-external-skills.sh     # offline notice for the retired installer
 ├── evals/                           # scenario prompts + artifact assertions
 ├── docs/concepts/                   # canonical runtime design
 ├── README.md                        # project landing page

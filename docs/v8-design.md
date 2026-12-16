@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Updated in 8.0.0-rc.8.** Keep one engineer in charge.
+**Updated in 8.0.0-rc.9.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
@@ -16,6 +16,8 @@ changes or deploy.
 The lead [translates rough prompts](concepts/workflow.md#intent-translation)
 in the current turn. A terminology question can end with one example. For a
 build, the derived acceptance criteria stay separate from the quoted request.
+All five skills share this behavior. The lead owns [technology selection](concepts/workflow.md#technology-choices-and-official-sources)
+with optional read-only research and official publisher evidence.
 
 Use the [goal index](concepts/workflow.md#ongoing-goals-and-steering) when
 several outcomes compete for attention. The lead handles follow-ups in

@@ -10,7 +10,7 @@ something from a request to act. “Write a prompt to prototype this” returns
 the prompt. “Prototype this” creates the local draft. A request for both
 gets both. No separate classifier, translation agent or planning file is needed.
 
-For rough requests and follow-ups, [product thinking](../../skills/general/product-thinking/SKILL.md)
+At any of the five entry points, [product thinking](../../skills/general/product-thinking/SKILL.md)
 uses the user's examples and project vocabulary. The lead can explain the
 term, then use the observable behavior in a brief or test. “Don't save
 twice” might mean ignoring double clicks or recognizing the same save after
@@ -28,6 +28,31 @@ local layout and tool discovery. When a small rule change forces edits to
 unrelated callers, isolate the decision behind a narrow contract and check
 that the callers still work. A request to keep new code tidy applies to
 that change. It gives no permission for a wider rewrite.
+
+Carry the interpretation forward once. Product work identifies the outcome.
+Design separates constraints from suggestions. Implementation preserves
+caller contracts. Testing distinguishes symptoms from possible causes.
+Delivery distinguishes advice, a local draft and authorized changes.
+Revisit only the affected decisions when the user steers.
+
+## Technology choices and official sources
+
+The lead owns the choice and can delegate a bounded comparison to the
+read-only researcher. Follow the [dependency guide](../../skills/general/software-design/rules/dependencies.md)
+for both recommendations and adoption, including in Prototype. Explain why
+the choice fits, the strongest trade-off and what remains unverified.
+Link to the relevant publisher documentation and release or registry
+record. A technology recommendation can be useful before any particular
+artifact is cleared for use. Identify that limit explicitly.
+
+The same checks apply to indirect downloads from test runners, build tools
+and deployment workflows. Keep the project's private registry boundary.
+For example, [pip documents the risk of mixed indexes](https://pip.pypa.io/en/stable/cli/pip_install/#examples).
+Use the ecosystem's verification facilities such as
+[hash checking](https://pip.pypa.io/en/stable/topics/secure-installs/),
+[npm registry signatures](https://docs.npmjs.com/verifying-registry-signatures/)
+or [immutable action references](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+The plugin does not intercept network requests or certify packages.
 
 ## Execution modes
 

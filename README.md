@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.8-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.9-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -19,6 +19,11 @@ See the [v8 workflow and model policy](docs/v8-design.md) and
 describes the behavior available today.
 
 ## Describe what you want in your own words
+
+All five skills interpret the outcome in context, even when invoked directly.
+You can describe a symptom, suggest a technology or ask for help choosing.
+The lead keeps your explicit constraints and checks whether a proposed
+solution actually addresses the problem.
 
 > When someone types in the search box, wait half a second after they stop
 > before searching.
@@ -89,6 +94,25 @@ The [engineering principles](principles.md) apply across languages. Framework
 decisions start with the project's code and versions. The v7 specialist
 commands are retired. Migrate any direct references to the skills above or
 configure an optional specialist in the host. No MCP servers are bundled.
+
+### Choose a library or framework
+
+> Our TypeScript service needs to read files from S3. We also need the
+> bucket defined in code. Which tools fit our project and why?
+
+The lead checks the existing stack and separates runtime access from
+provisioning. For a Node.js service, the [AWS SDK S3 client](https://docs.aws.amazon.com/sdk-for-javascript/v3/developer-guide/getting-started-nodejs.html)
+handles object requests. If you already manage infrastructure in TypeScript
+with CDK, use its [S3 constructs](https://docs.aws.amazon.com/cdk/api/v2/docs/aws-cdk-lib.aws_s3-readme.html)
+in the infrastructure project. An existing [CloudFormation template](https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-s3-bucket.html)
+can also own the bucket without introducing another toolchain.
+
+The lead explains the trade-off and links official sources. The
+[dependency guide](skills/general/software-design/rules/dependencies.md)
+requires checking identity and origin before adopting external code. Advice
+alone never authorizes installation. The old external-skills helper no
+longer downloads code. Use your host's installer after verifying the
+publisher, revision and contents.
 
 ### Map an existing system
 

@@ -204,11 +204,22 @@ assert codex["skills"] == "./skills/" and codex["mcpServers"] == "./.mcp.json"
 conductor = (root / "agents/conductor.md").read_text()
 assert "principles.md" in conductor and (root / "principles.md").stat().st_size > 0
 assert "agents/conductor.md" in (root / entry / "SKILL.md").read_text()
+intent = "skills/general/product-thinking/SKILL.md"
+dependency = "skills/general/software-design/rules/dependencies.md"
+assert (root / dependency).stat().st_size > 0
+for role in ("conductor", "researcher"):
+    assert dependency in (root / "agents" / (role + ".md")).read_text(), role
 for route in routes:
     skill = root / route / "SKILL.md"
     assert skill.is_file(), skill
     assert skill.read_text().splitlines()[1] == "name: " + skill.parent.name, route
     assert str(skill.relative_to(root)) in conductor, route
+    body = skill.read_text()
+    if skill != root / intent:
+        assert "${CLAUDE_PLUGIN_ROOT}/" + intent in body, route
+    ref = ("${CLAUDE_SKILL_DIR}/rules/dependencies.md" if skill.parent.name == "software-design"
+           else "${CLAUDE_PLUGIN_ROOT}/" + dependency)
+    assert ref in body, route
 
 delivery = root / entry
 for name in ("dispatch.md", "releases.md", "steering.md"):

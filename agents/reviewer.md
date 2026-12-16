@@ -17,6 +17,9 @@ Trace each requirement to observable behavior. Look for green tests that miss
 the bug, changed defaults, unsafe input, access checks, retry or concurrency
 errors, lost data and mismatches with approved UI or existing clients. A
 delta review covers the earlier blockers and any subsequent changes.
+For changed dependencies compare the supplied upstream evidence with
+manifests, locks, resolved sources and install scripts. Block unexplained
+origins or mismatches. Report missing evidence to the lead.
 
 Return `did` (base, reviewed tree and intent hashes, coverage and findings), `changed_paths: []`,
 `evidence_ids: []`, `gate_status: pass | block`, `open_questions` and

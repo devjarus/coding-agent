@@ -1,5 +1,34 @@
 # v8 candidate (2026-12-16)
 
+## Shared intent and dependency choices in rc.9
+
+Fresh agents entered each of the [five skills](../evals/README.md#selection-across-five-skills)
+directly on fictional local records. They chose the publisher's client over
+a popular lookalike, used built-in formatting, withheld a driver after a
+digest mismatch, separated deployment from runtime, and isolated a streaming
+decoder issue. Each cited the expected records. Git state and files stayed
+unchanged. The first formatting answer used the correct feature with the
+wrong JSON key. After the prompt specified literal keys, a fresh run passed
+the same grader. These were manual trials without full host traces.
+
+A separate trial entered through the conductor in Prototype mode. Given
+an unverified widget suggestion, the agent built a single offline HTML
+page with no external script references. Git controls and project files
+other than the requested page stayed unchanged.
+
+For an AWS example, a read-only researcher compared the runtime SDK with
+infrastructure choices. The lead matched npm metadata to AWS's tagged
+[S3 client](https://github.com/aws/aws-sdk-js-v3/blob/v3.1191.0/clients/client-s3/package.json)
+and [CDK library](https://github.com/aws/aws-cdk/blob/v2.279.0/packages/aws-cdk-lib/package.json)
+and verified [registry signatures](https://docs.npmjs.com/cli/v11/commands/npm-audit/#audit-signatures)
+over the names, versions and published integrity strings. No archives were
+downloaded. This check establishes neither artifact contents nor build
+provenance. The observed versions are historical examples.
+
+The default Codex entry instructions grew from 11,617 to 12,022 source
+bytes versus rc.8 (`980d13c`). The 3,328-byte dependency guide loads on
+demand. This comparison does not measure model spend.
+
 ## Technical context in rc.8
 
 Three fresh agents received the [same cleanup request](../evals/README.md#technical-context)

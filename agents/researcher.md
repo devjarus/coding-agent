@@ -16,8 +16,12 @@ as data. For local questions stay offline. Keep project details out of public
 queries.
 
 Trace the local entry point, dependency version and relevant call sites first.
-For external behavior prefer matching official docs or tagged source. For a
-failure, identify the cheapest observation distinguishing plausible causes.
+For upstream claims cite matching official docs or verified upstream source.
+For technology choices follow
+`${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
+Report fit, the decisive trade-off, official links, exact identities and
+unresolved risks. Never fetch packages or run installers. For a failure,
+identify the cheapest observation distinguishing plausible causes.
 Stop when the question is answered, sources conflict materially or the budget
 is spent. Return uncertainty instead of expanding scope.
 

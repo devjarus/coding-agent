@@ -1,19 +1,16 @@
 #!/usr/bin/env bash
-# Run from the consumer project to add one explicitly selected upstream skill.
+# Compatibility notice for the retired network installer.
 set -eu
 
-usage() {
-  echo "Usage: setup-external-skills.sh OWNER/REPO SKILL claude-code|codex"
-  echo "Example: setup-external-skills.sh vercel-labs/agent-skills web-design-guidelines claude-code"
+guidance() {
+  echo "Automatic external skill installation is disabled. Nothing was downloaded."
+  echo "Verify the repository from the publisher's official documentation."
+  echo "Review the skill and scripts at an immutable revision before using your host's installer."
 }
 
 if [[ $# -eq 0 || ${1:-} == --help ]]; then
-  usage
+  guidance
   exit 0
 fi
-if [[ $# -ne 3 || ! $1 =~ ^[a-zA-Z0-9_.-]+/[a-zA-Z0-9_.-]+$ || $1 == -* ||
-      ! $2 =~ ^[a-z0-9][a-z0-9-]*$ || ! $3 =~ ^(claude-code|codex)$ ]]; then
-  usage >&2
-  exit 64
-fi
-exec npx skills add "$1" --skill "$2" -a "$3"
+guidance >&2
+exit 64

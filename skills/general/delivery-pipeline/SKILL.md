@@ -8,9 +8,11 @@ description: Build a local prototype, track goals or steer work across sessions.
 In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
 to find ${CLAUDE_PLUGIN_ROOT}.
 
-For rough prompts, quality goals or wording help, use
-`${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` before
-choosing a mode. Reuse a resolved interpretation. Wording alone ends there.
+Identify the requested result before choosing a mode. For rough prompts or
+unclear scope use `${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md`
+once. Advice or wording alone never authorizes work. Even in Prototype,
+before choosing or fetching external code follow
+`${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
 
 ## Prototype
 

@@ -5,6 +5,13 @@ description: Set up builds, tests, runtime configuration, logging and packaging.
 
 # Make a compatible change
 
+Identify what should change for the caller and what must keep working.
+Check suggested fixes against the observed problem. For unclear intent use
+`${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` once.
+In Codex the root precedes `/skills/general/` in this path. Advice alone
+means no edits. Before choosing, adding or fetching external code follow
+`${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
+
 For project setup, configuration, logging, containers or delivery tooling,
 use [project setup](${CLAUDE_SKILL_DIR}/rules/project-setup.md).
 

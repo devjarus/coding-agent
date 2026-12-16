@@ -5,6 +5,28 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.9] — 2026-12-16 — Shared intent and dependency selection
+
+### Added
+
+- Share intent translation across all five entry points. Add a common guide
+  for assessing fit, checking official upstream identity and handling
+  unverified packages, mirrors, infrastructure providers and development tools.
+- Add five optional direct-entry scenarios with fictional sources and offline
+  checks for the grader and external-skill helper.
+
+### Changed
+
+- Researchers cite official upstream evidence. The lead checks the decision
+  and gives verified choices to workers and independent review.
+- Pin the CI checkout action to its upstream release commit with read-only
+  repository access and no persisted Git credentials.
+
+### Removed
+
+- Retire automatic downloads through the external-skills helper. The original
+  command now exits without fetching or executing an installer.
+
 ## [8.0.0-rc.8] — 2026-12-16 — Technical intent
 
 ### Changed

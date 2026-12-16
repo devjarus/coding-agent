@@ -312,6 +312,15 @@ the decision at hand. For version-specific details, consult the project's
 installed code and matching upstream documentation. The 12 templates define
 runtime artifacts and portable consumer documentation.
 
+[Intent translation](docs/concepts/workflow.md#intent-translation) applies
+at every entry point. Each skill uses the same product-thinking guidance
+when meaning is unclear. The lead carries the interpretation across roles.
+The [dependency guide](skills/general/software-design/rules/dependencies.md)
+belongs to software design. The researcher supplies official evidence, the
+lead selects and verifies the dependency, workers stay within that choice
+and the reviewer checks what actually changed. These are agent instructions.
+Network access controls and registry enforcement remain with the host.
+
 For architecture questions, `software-design` loads its
 [C4 guide](skills/general/software-design/rules/c4.md). The system context
 sets the boundary. Containers show the applications and data stores inside

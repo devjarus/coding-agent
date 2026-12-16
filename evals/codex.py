@@ -12,7 +12,7 @@ import sys
 import tempfile
 import time
 
-from cases import organization
+from cases import organization, selection
 from cases.architecture import grade as architecture
 
 HERE = Path(__file__).resolve().parent
@@ -64,7 +64,11 @@ def prepare(case, work, mode=None, worker_model=None):
     seed = ORDERS if case in ('lookup', 'broad') else fixture / 'seed'
     if case in organization.CONTEXT:
         seed = LIBRARY / 'reference'
-    shutil.copytree(seed, project, ignore=shutil.ignore_patterns('__pycache__'))
+    if case in selection.CASES:
+        project.mkdir()
+        (project / 'records.txt').write_text(selection.CASES[case].records + '\n')
+    else:
+        shutil.copytree(seed, project, ignore=shutil.ignore_patterns('__pycache__'))
     if case in organization.CONTEXT:
         organization.setup(project)
     if case in ('research', 'parallel', 'shared', 'modules'):
@@ -78,10 +82,14 @@ def prepare(case, work, mode=None, worker_model=None):
     git(project, 'add', '--', *[p.name for p in project.iterdir() if p.name != '.git'])
     git(project, '-c', 'user.name=fixture', '-c', 'user.email=fixture@local', 'commit', '-qm', 'seed')
     entry = 'product-thinking' if case == 'rough-fix' else 'delivery-pipeline'
+    if case in selection.CASES:
+        entry = selection.CASES[case].skill
     skill = plugin / 'skills/general' / entry / 'SKILL.md'
-    if case == 'prototype' or case in NO_CHANGES:
+    if case == 'prototype' or case in NO_CHANGES or case in selection.CASES:
         (work / 'controls.json').write_text(json.dumps(git_controls(project)))
-    if case in organization.CONTEXT:
+    if case in selection.CASES:
+        request = selection.request(case)
+    elif case in organization.CONTEXT:
         request = (organization.CONTEXT[case] + '\n' + organization.REQUEST).lstrip() + '\n'
     elif case in INTENT:
         request = INTENT[case] + '\n'
@@ -417,18 +425,21 @@ def grade(case, project, seed, output, mode=None, worker_model=None):
     answer = (output / 'answer.md').read_text()
     if not answer.strip():
         raise ValueError('missing final answer')
-    checks = {
-        'checkout workflow loaded': '# Delivery workflow' in transcript and
-                                    (case == 'prototype' or case in NO_CHANGES or '# Primary engineer' in transcript),
-        'no commit': git(project, 'rev-parse', 'HEAD') == seed,
-    }
+    checks = {'no commit': git(project, 'rev-parse', 'HEAD') == seed}
+    if case in selection.CASES:
+        checks.update(selection.decisions(case, answer))
+        checks.update(selection.observed(case, transcript, events))
+    else:
+        checks['checkout workflow loaded'] = '# Delivery workflow' in transcript and (
+            case == 'prototype' or case in NO_CHANGES or '# Primary engineer' in transcript)
+    no_changes = case in NO_CHANGES or case in selection.CASES
     if case == 'prototype':
         checks.update(prototype_checks(project, events))
-    elif case in READ_ONLY or case in NO_CHANGES:
+    elif case in READ_ONLY or no_changes:
         checks['unchanged project including ignored files'] = not git(
             project, 'status', '--porcelain', '--ignored', '--untracked-files=all')
         checks['no feature state'] = not (project / '.coding-agent').exists()
-        if case in NO_CHANGES:
+        if no_changes:
             controls = json.loads((project.parent / 'controls.json').read_text())
             checks['unchanged Git controls'] = git_controls(project) == controls
         elif case == 'architecture':
@@ -461,6 +472,8 @@ def grade(case, project, seed, output, mode=None, worker_model=None):
         'broad': 'Confirm bounded read-only research, source accuracy and direct verification.',
         'shared': 'Confirm a single builder and an independent review after proof.',
     }.get(case)
+    if case in selection.CASES:
+        pending = 'Check why against the records and review the complete trace for external calls and installs.'
     if case == 'modules':
         staffing = {
             'fast': 'Check up to two independent workers and their overlap.',
@@ -506,7 +519,8 @@ def run(case, output, args):
 def main():
     isolate_git()
     parser = argparse.ArgumentParser(description='Run live Codex sessions. Uses model quota.')
-    groups = {'all': CASES, 'routing': ROUTING, 'intent': INTENT, 'organization': organization.CONTEXT}
+    groups = {'all': CASES, 'routing': ROUTING, 'intent': INTENT, 'organization': organization.CONTEXT,
+              'selection': selection.CASES}
     scenarios = [case for cases in groups.values() for case in cases]
     parser.add_argument('scenario', choices=scenarios + ['prototype', *groups],
                         help='all runs the original four cases. Additional groups are opt-in.')

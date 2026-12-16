@@ -5,6 +5,14 @@ description: Design tests, isolate a failure or check whether a review finding i
 
 # Prove the behavior
 
+Translate the symptom into an expected result and a case that distinguishes
+competing explanations. Preserve the contract even if a suggested fix would
+make a test green. For unclear intent use
+`${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` once.
+In Codex the root precedes `/skills/general/` in this path. Respect analysis-only
+requests. Before selecting or fetching tools, runners or fixtures follow
+`${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
+
 1. Find the project's discovery pattern. For a bug, reproduce it through the
    normal entry point before changing code. Verify the failure is the one you
    intended. A missing fixture or skipped test proves nothing.

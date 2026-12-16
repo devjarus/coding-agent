@@ -1,9 +1,17 @@
 ---
 name: software-design
-description: Interpret code organization and maintainability goals. Design project layout, builds and C4 views. Evaluate responsibilities, abstractions, interfaces, SOLID, inversion of control and compatibility.
+description: Choose libraries, frameworks and infrastructure from official sources. Interpret maintainability goals, design builds and C4 views, and assess abstractions, SOLID, inversion of control and compatibility.
 ---
 
 # Software design
+
+Start with the capability, constraints and what may vary independently.
+Separate required technology from examples. For unclear intent use
+`${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md` once.
+In Codex the root precedes `/skills/general/` in this path.
+For technology selection or adoption use
+[dependency decisions](${CLAUDE_SKILL_DIR}/rules/dependencies.md).
+Advice alone ends with a recommendation.
 
 ## What should become easier?
 

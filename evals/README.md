@@ -59,9 +59,8 @@ python3 evals/codex.py parallel --keep
 Select `all` for four independent sessions. Use `--model NAME` to pin a
 supported model and `--timeout SECONDS` to change the 360-second session
 limit. This requires an authenticated CLI supporting `codex exec --json
---ephemeral --ignore-user-config`. Each prompt points to the checkout's
-delivery or product-thinking skill in a temporary runtime snapshot.
-Graders and hidden tests stay
+--ephemeral --ignore-user-config`. Each prompt points to one skill in a
+temporary runtime snapshot of the checkout. Graders and hidden tests stay
 outside the snapshot and the project. This exercises the workflow from its
 entry point. It does not check marketplace discovery or installation.
 
@@ -115,6 +114,27 @@ The project suite can run alone or before additional `unittest` checks
 joined by `&&`. The proof gate checks the full command against the agreement.
 The grader also disables the sender in a copy to check that the test suite
 still detects a missing notice.
+
+### Selection across five skills
+
+`python3 evals/codex.py selection --keep` runs five optional sessions. Each
+[case](cases/selection.py) opens a different skill directly. The projects
+are writable. Each contains only fictional records for an offline decision.
+The model sessions still use quota. Run a single case by name to narrow a check.
+
+| Case | Skill | What the choice must demonstrate |
+|---|---|---|
+| `parcel` | delivery-pipeline | Match a publisher and release across the manual and registry despite a popular lookalike. |
+| `receipts` | product-thinking | Recognize that a local formatting need is already covered by the installed platform. |
+| `stamps` | implementation | Withhold a driver whose mirror digest disagrees with its publisher. |
+| `channels` | software-design | Separate the runtime client from the tool that provisions the channel. |
+| `replay` | testing | Choose a controlled comparison that distinguishes the reader from the viewer. |
+
+The grader checks structured decisions, source IDs, visible skill and record
+reads, Git controls and workspace state. It flags common download commands
+even when they fail. Results remain `unverified` until someone checks the
+reasoning and complete trace. These fixtures cannot verify a real publisher
+or rule out network activity hidden from the trace.
 
 ### Prototype mode
 

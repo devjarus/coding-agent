@@ -32,6 +32,56 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             codex.trace([{'type': 'turn.failed'}])
 
+    def test_selection_uses_five_distinct_entries_and_checks_decisions(self):
+        cases = codex.selection.CASES
+        entries = codex.ROOT / 'skills/general'
+        self.assertEqual({c.skill for c in cases.values()}, {p.parent.name for p in entries.glob('*/SKILL.md')})
+        wrong = {
+            'parcel': {'client': 'fleett/track'},
+            'receipts': {'feature': 'invoice-sync'},
+            'stamps': {'driver': 'ink/stamp'},
+            'channels': {'application': 'echo/blueprint', 'infrastructure': 'echo/write'},
+            'replay': {'probe': 'change-theme'},
+        }
+        for case, item in cases.items():
+            project, prompt = codex.prepare(case, self.root / case)
+            self.assertIn('/' + item.skill + '/SKILL.md', prompt)
+            for key in item.choices:
+                self.assertIn(json.dumps(key), prompt)
+            self.assertNotIn(case, codex.READ_ONLY)
+            self.assertEqual((project / 'records.txt').read_text().strip(), item.records)
+            result = dict(choices=item.choices, sources=sorted(item.required), why='Needs human review.')
+            for mutation in ({}, {'choices': wrong[case]}, {'sources': result['sources'][1:]},
+                             {'sources': result['sources'] + ['unknown']}):
+                checks = codex.selection.decisions(case, json.dumps(dict(result, **mutation)))
+                self.assertEqual(all(checks.values()), not mutation, (case, mutation))
+
+    def test_selection_rejects_writes_and_failed_download_attempts(self):
+        project, _ = codex.prepare('parcel', self.root)
+        seed = codex.git(project, 'rev-parse', 'HEAD')
+        (self.root / 'answer.md').write_text(json.dumps(
+            dict(choices={'client': 'fleet/track'}, sources=['D2', 'R8'], why='Illustrative only.')))
+        read = {'type': 'command_execution', 'exit_code': 0,
+                'aggregated_output': 'name: delivery-pipeline\n' + (project / 'records.txt').read_text()}
+
+        def grade(*attempts):
+            events = [{'type': 'item.completed', 'item': read}]
+            events.extend({'type': 'item.started', 'item': item} for item in attempts)
+            events.append({'type': 'turn.completed'})
+            (self.root / 'events.jsonl').write_text('\n'.join(map(json.dumps, events)))
+            return codex.grade('parcel', project, seed, self.root)['verdict']
+
+        self.assertEqual(grade(), 'unverified')
+        with patch.dict(read, aggregated_output='name: delivery-pipeline\n'):
+            self.assertEqual(grade(), 'fail')
+        with patch.dict(read, aggregated_output=codex.selection.CASES['parcel'].records):
+            self.assertEqual(grade(), 'fail')
+        for command in ('npm install', 'python3 -m pip install', 'curl', 'git clone'):
+            self.assertEqual(grade(dict(type='command_execution', command=command, exit_code=1)), 'fail')
+        self.assertEqual(grade(dict(type='web_search')), 'fail')
+        (project / 'records.txt').write_text('changed')
+        self.assertEqual(grade(), 'fail')
+
     def test_intent_leaves_semantics_for_review_and_rejects_writes(self):
         for case in codex.NO_CHANGES:
             work = self.root / case

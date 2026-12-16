@@ -11,7 +11,11 @@ same prompt footer; only what is added differs:
 | plugin | `CodingAgentPlugin` | this plugin, uploaded to the task container, `--plugin-dir` |
 
 Requirements: Docker running, Python ≥ 3.12, `ANTHROPIC_API_KEY`, and
-[Harbor](https://pypi.org/project/harbor/) (`harbor_agents.py` targets 0.24.0).
+[Harbor](https://docs.harborframework.com/getting-started/quick-start)
+(`harbor_agents.py` targets [0.24.0](https://pypi.org/project/harbor/0.24.0/)).
+Before installing, confirm the distribution against the
+[upstream repository](https://github.com/harbor-framework/harbor) and check
+the selected release and artifact against your package policy.
 The adapter was checked against Harbor's source, not executed: run one task per
 arm first (step 2) before spending on a slice.
 
