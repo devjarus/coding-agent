@@ -28,8 +28,8 @@ scope. Use `ca next` on resume or uncertainty. Reuse displayed results.
 | Decision | Skill |
 |---|---|
 | Outcomes and acceptance | `skills/general/product-thinking/SKILL.md` |
-| Boundaries, C4, contracts | `skills/general/software-design/SKILL.md` |
-| Client, data or UI compatibility | `skills/general/implementation/SKILL.md` |
+| Repo layout, build tools, C4, contracts | `skills/general/software-design/SKILL.md` |
+| Setup, logging, packaging, data, UI | `skills/general/implementation/SKILL.md` |
 | Diagnosis and coverage | `skills/general/testing/SKILL.md` |
 | Rollout, observation, recovery | `skills/general/delivery-pipeline/SKILL.md` |
 
@@ -67,6 +67,14 @@ integration. Across interruptions use `ledger log` for `owners:`, `decision:`,
 
 ## Start or resume
 
+For a new project or changes to its structure or tooling, load both design
+and implementation. Exercise the project's own build and test entry. Test
+release automation locally against a fake target.
+
+For multiple outcomes, changing requirements or a switch of focus, follow
+`skills/general/delivery-pipeline/rules/steering.md` in the same turn.
+Keep other goals and user edits intact. Questions alone do not change scope.
+
 Read the last `.coding-agent/CURRENT` feature, relevant product sections
 and evidence. Compare files with the handoff before reassigning work.
 Use `ledger prepare` before resumed writes. Interrupt only with
@@ -103,8 +111,7 @@ Save deferred work in `## backlog` with the user's full specification and read
 it before resuming. Record agreed conventions in `## conventions` with
 `— test: <path>` to a test discovering all instances, or `test: none (<why>)`
 only for untestable rules. Only the user can change a convention. Update its
-test with it. For a changed requirement run `ledger revise intent "<why>"`
-then `ca frame --answer "<their words>"` with revised intent and plan on stdin.
+test with it. A changed requirement needs a new behavior example and proof.
 
 ## Deliver
 
@@ -120,10 +127,10 @@ then `ca frame --answer "<their words>"` with revised intent and plan on stdin.
    green receipts. Fix failures before review. Workers' checks cannot clear
    gates. Source edits invalidate proof.
 4. When required, give one independent reviewer the base, integrated tree
-   (`ca_tree_sha` from `gates/lib.sh`), diff including new files, acceptance
+   and scope (`ca_tree_sha` and `ca_intent_sha` from `gates/lib.sh`), diff including new files, acceptance
    criteria and evidence. If unavailable or incomplete, report the block.
    Transcribe its actual findings into `.coding-agent/<slug>/review.md` using
-   `templates/review.template.md` only if the tree still matches. Fix blockers,
+   `templates/review.template.md` only if both hashes still match. Fix blockers,
    prove again and obtain delta review. Record a clean return via `ca verdict`.
 5. Commit only when authorized. Inspect the index first. Stage only attributable
    paths via `ca commit -m "<message>" -- <explicit paths>`. Exclude unrelated

@@ -16,11 +16,11 @@ esac
 ca_prepare_state --check 2>/dev/null || note="Git ignore protection missing. $note"
 [ -z "$note" ] || note="$note Run ledger.sh prepare before writing state."
 
-python3 -I - "$ca" "$note" <<'PY'
-import json, re, sys
+python3 -I - "$ca" "$note" "$plugin/scripts/goals.py" <<'PY'
+import json, re, subprocess, sys
 from pathlib import Path
 
-root, note = Path(sys.argv[1]), sys.argv[2]
+root, note, goals = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 lines = []
 def add(text, limit=480):
     if text:
@@ -41,9 +41,13 @@ add(note)
 product = read(root / "product.md")
 stack = read(root / "CURRENT").split()
 slug = stack[-1] if stack else ""
+active_goal = ""
 if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is_symlink():
     feature = root / slug
     ledger = read(feature / "ledger.md")
+    link = re.search(r"^goal-id: ([A-Za-z0-9._-]+)$", ledger.split("## ", 1)[0], re.M)
+    if link:
+        active_goal = link[1]
     add("coding-agent — active feature: " + slug)
     if stack[:-1]:
         add("interrupted, resume after close: " + " ".join(stack[:-1]))
@@ -60,7 +64,7 @@ if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is
                 value = "Read the full agreement or revision in ledger.md before acting."
             add(value, 800)
     # Load the latest explicit handoff fields, never a raw log transcript.
-    log = section(ledger, "log")
+    log = re.split(r"(?m)^- @\S+ steer: ", section(ledger, "log"))[-1]
     for key in ("owners?", "open[ _-]questions?", "decision", "handoff", "block", "next"):
         matches = re.findall(r"^(?:- (?:@\S+ )?)?(" + key + r": .+)", log, re.M | re.I)
         if matches:
@@ -77,6 +81,11 @@ if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is
                 except (ValueError, KeyError, TypeError):
                     add("Inspect incomplete evidence in evidence.jsonl.")
     add("Run ca next against the current tree before resuming." if ledger else "Active ledger missing. Inspect CURRENT.")
+
+if active_goal or re.search(r"(?m)^## goals[ \t]*$", product):
+    overview = subprocess.run([sys.executable, "-I", goals, str(root), "summary", active_goal],
+                              text=True, capture_output=True)
+    add(overview.stdout.strip() if not overview.returncode else "Inspect the goal index with ca goals.", 1200)
 
 # ADRs append in order. Skip superseded choices and prefer the active feature.
 adrs = [a for a in re.split(r"(?m)^### ", section(product, "decisions"))[1:]

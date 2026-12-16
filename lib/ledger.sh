@@ -3,6 +3,7 @@
 #   ledger.sh init <slug>          create a feature ledger, set it active,
 #                                  and install the git pre-commit gate
 #   ledger.sh product-init [name]  create the product ledger
+#   ledger.sh link <goal-id>       associate the active feature with one goal
 #   ledger.sh prepare              protect existing state before manual edits
 #   ledger.sh tail [n]             show the last n lines of the active ledger
 #   ledger.sh log "<msg>"          append a timestamped line under ## log
@@ -82,6 +83,19 @@ case "$cmd" in
     name="${1:-$(basename "$(ca_root)")}"; prod="$(ca_product)"; mkdir -p "$(ca_dir)" || exit 1
     [ -f "$prod" ] || sed "s/<name>/$name/g" "$ROOT/templates/product.template.md" > "$prod" || exit 1
     echo "product ledger: $prod" ;;
+  link)
+    slug="$(ca_current)"; ledger="$(ca_ledger)"; goal="${1:?missing goal ID}"
+    [ -n "$slug" ] && [ -f "$ledger" ] && [ ! -L "$ledger" ] || { echo "no active ledger" >&2; exit 64; }
+    existing="$(ca_goal_id "$ledger")"
+    [ -z "$existing" ] || [ "$existing" = "$goal" ] || { echo "already linked to $existing" >&2; exit 64; }
+    ca_goals check "$goal" "$slug" || exit 64
+    prepare
+    if [ -z "$existing" ]; then
+      tmp="$(mktemp "$ledger.XXXXXX")" || exit 1
+      awk -v id="$goal" '{print} NR==1 {print "goal-id: " id}' "$ledger" > "$tmp" && mv "$tmp" "$ledger" || exit 1
+    fi
+    ca_goals link "$goal" "$slug" || { echo "retry ca goals link $goal before continuing" >&2; exit 1; }
+    echo "linked $slug to $goal" ;;
   tail)
     tail -n "${1:-30}" "$(ca_ledger)" ;;
   log)
@@ -199,25 +213,12 @@ PY
     # back is the user's call, not a script's.
     ev="$(ca_evidence)"
     [ -f "$ev" ] || { echo "no evidence for the active feature" >&2; exit 1; }
-    target="$(python3 - "$ev" <<'PY'
-import json,sys
-rows=[json.loads(l) for l in open(sys.argv[1]) if l.strip()]
-healthy=[]
-for d in rows:
-    if d.get("kind")=="deploy" and d.get("exit")==0:
-        if any(o.get("kind")=="observe" and o.get("exit")==0
-               and o.get("tree_sha")==d.get("tree_sha") and o["id"]>d["id"] for o in rows):
-            healthy.append(d)
-if healthy:
-    d=healthy[-1]
-    print("%s\t%s\t%s\t%s" % (d["id"], d.get("head",""), d.get("tree_sha","")[:8], d.get("at","")))
-PY
-)"
+    target="$(ca_release rollback)" || exit 1
     [ -n "$target" ] || { echo "no known-healthy release to roll back to (need a green deploy confirmed by a green observe at the same tree)" >&2; exit 1; }
     set -- $target
     echo "rollback target: evidence #$1  head=$2  tree=$3  deployed=$4"
     echo "  After user authorization, the conductor records the agreed rollback to this"
-    echo "  head (kind=deploy) and a fresh health check (kind=observe)." ;;
+    echo "  head (kind=rollback) and a fresh health check (kind=observe)." ;;
   blocks)
     # Prior gate blocks for <gate>, oldest first. The two-strike ladder counts
     # strikes by reading these back rather than from working memory — a strike
@@ -258,6 +259,10 @@ PY
       echo "  Abandoned features still owe a learning: that is usually where it is." >&2; exit 64; }
     prepare
     [ -f "$prod" ] || sed "s/<name>/$(basename "$(ca_root)")/g" "$ROOT/templates/product.template.md" > "$prod" || exit 1
+    goal="$(ca_goal_id "$dir/ledger.md")"
+    if [ -n "$goal" ] && [ "$status" = shipped ]; then
+      ca_goals linked "$goal" "$slug" || exit 1
+    fi
     # The full rollup goes to history.md (append-only, read only on demand).
     # product.md is read every session, so it keeps bounded one-line views:
     # the newest shipped features and the newest learnings. Memory that grows
@@ -322,6 +327,7 @@ with tempfile.NamedTemporaryFile(dir=prod.parent, delete=False) as tmp:
     finally:
         Path(tmp.name).unlink(missing_ok=True)
 PY
+    if [ -n "$goal" ]; then ca_goals closed "$goal" "$slug" "$status" || exit 1; fi
     budget=12000; size="$(wc -c < "$prod" | tr -d ' ')"
     [ "$size" -le "$budget" ] || echo "product.md is $size bytes (budget $budget): move superseded ADRs from ## decisions to history.md and delete shipped items from ## backlog" >&2
     # Pop the stack: back to whatever this feature interrupted, if anything.

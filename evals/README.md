@@ -28,6 +28,14 @@ validate the graders. They cannot tell us whether a model follows the plugin.
 The [mode tests](test_modes.py) trace gate invocations and compare files
 before and after preview commands. They exercise a fresh repository, resume
 and test and review enforcement under Fast and Economy.
+The [goal tests](test_goals.py) check dependencies, statuses and bounded
+startup. [Steering](test_steering.py) follows a changing requirement through
+proof, review, interruption, restart and completion in disposable repositories.
+The [release tests](test_release.py) exercise exact commands, target changes,
+redeploys, failed health checks and recovery with local fixtures.
+The [project setup exercises](cases/project-setup/README.md) grade a new
+service and an existing workspace. Offline runs calibrate the graders with
+references and mutations. All rollout side effects stay in scratch folders.
 The [host adapter tests](test_research.py) check authorization, synthetic
 private values, malformed citations, changed sources and timeout behavior.
 The [accounting tests](../bench/test_report.py) check missing usage, model

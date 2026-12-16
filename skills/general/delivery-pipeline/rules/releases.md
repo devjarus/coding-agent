@@ -1,16 +1,21 @@
 # Authorized releases only
 
-During framing identify the artifact, environment, approval, safe rollback
-target and compatibility with the previous release. Freeze `deploy-command:`,
-`health-check:` and `rollback-command:` with `deploys: yes`. A missing command
-or changed target requires agreement before execution.
+Agree on a named environment, artifact, safe rollback target and compatibility
+with the previous release. Freeze `deploys: yes`, `deploy-target:` (one
+environment name), `deploy-command:`, `health-check:` and `rollback-command:`
+in the intent. Use the project's own commands. Build and test the artifact
+once. Deploy that same artifact and check its user-visible behavior.
+Revise and confirm any change of target or command before execution.
 
-After a verified, reviewed, authorized commit, confirm a clean tree. Use
-`lib/record.sh "<command>" deploy` with the approved command. Only on success
-record the separate user-visible health check as `observe`. Require a fresh
-observation after this deployment, even when redeploying the same tree.
+After verification, independent review and an authorized commit, confirm a
+clean tree. Require the user's explicit deployment authorization for this
+target. Use `ca release --target <environment> --answer "<their words>"`.
+Each deployment needs its own successful health check. A saved command,
+previous approval or earlier green check gives no new authority.
 
-On failure report the evidence and stop rollout. `lib/ledger.sh rollback`
-suggests a previously healthy target. Confirm compatibility and user authority
-before using the agreed recovery command. Record recovery and verify health
-again. Report a rollback as recovery and keep the failed release distinct.
+On interruption reconcile the live target with the last receipt before
+retrying. On failure stop rollout and report evidence. `ledger rollback`
+suggests the latest healthy deployment for this intent when available.
+Verify compatibility and obtain separate user authorization. Run
+`lib/record.sh "<agreed rollback command>" rollback` then record the exact
+health check as `observe`. A healthy recovery leaves the failed feature open.

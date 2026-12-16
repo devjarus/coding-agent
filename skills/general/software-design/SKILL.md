@@ -1,9 +1,12 @@
 ---
 name: software-design
-description: Design software boundaries, draw C4 architecture diagrams and evaluate trade-offs. Use for system context, containers, components, ownership, SOLID, inversion of control and compatibility decisions.
+description: Design project structure, repository boundaries and build tooling. Draw C4 architecture diagrams and evaluate component ownership, SOLID, inversion of control and compatibility decisions.
 ---
 
 # Software design
+
+For new projects or changes to layout, repository boundaries or build tools,
+use [repository design](${CLAUDE_SKILL_DIR}/rules/repositories.md).
 
 For an architecture map or a C4 request, read
 [C4 views](${CLAUDE_SKILL_DIR}/rules/c4.md) and use the level that answers

@@ -52,6 +52,45 @@ fallback and work directly within budget. Respect hard model constraints.
 The lead keeps sensitive decisions, integration and shared files. Independent
 review stays on the selected model. See [worker instructions](../../skills/general/delivery-pipeline/rules/dispatch.md).
 
+## Ongoing goals and steering
+
+Keep a single feature for one deliverable, even with many acceptance
+examples. Use goals for outcomes spanning several features or competing
+priorities. Only the lead updates the existing product ledger. The examples
+use `ca` for `bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh"`.
+
+```bash
+ca goals set portable --outcome "Export orders" --success "CSV and JSON round-trip" --priority 1 --next "CSV"
+ca goals set weekly --outcome "Weekly reports" --success "Delivered Monday morning" --depends portable --next "Scheduler"
+ca start csv --goal portable
+ca goals
+```
+
+IDs are stable. Priority 1 comes first. The list suggests the highest
+priority open goal whose dependencies are done. No work starts from the
+suggestion. Use `ca goals link portable` to associate an existing feature.
+When another feature interrupts it, the original stays linked and resumes
+on close. Parallel workers share one feature and own separate files.
+
+- A question changes nothing. A clarification can update the handoff. Keep
+  the full specification of a deferred request in the backlog.
+- For an agreed change use `ca steer --answer "<user's words>" < frame.md`.
+  Supply the complete revised intent and plan, including unchanged constraints.
+  For unresolved changes use `ledger.sh revise intent "<why>"`, then `ca frame`
+  once the user settles the question. Redirect affected workers. Reassess
+  risk, exercise new acceptance cases and renew proof and required review.
+- Update only the fields that changed, for example
+  `ca goals set portable --progress "CSV verified" --next "JSON"`. Paused,
+  cancelled and blocked goals stop linked delivery. Use `--status open`
+  to resume an authorized goal. Abandon or supersede cancelled work explicitly.
+- Closing a feature records its outcome. After verifying a goal's success
+  criteria, mark it `--status done` with supporting `--progress`. Reopen
+  before changing a completed goal's criteria. A new priority alone preserves
+  feature proof.
+
+The [steering rules](../../skills/general/delivery-pipeline/rules/steering.md)
+cover worker handoff. Goals never confer release or spending authority.
+
 ## 1. Entry
 
 The conductor first decides whether the request needs a ledger.
@@ -174,6 +213,14 @@ words with `ca waive design --answer`.
 
 ## 6. Build and prove
 
+For project setup, follow the [repository guide](../../skills/general/software-design/rules/repositories.md)
+and [runtime guide](../../skills/general/implementation/rules/project-setup.md).
+Select the build root for the deployable. Reuse local tooling and the
+language's normal package and test discovery rules. For example, a
+project can declare `tiers: verify` and `test-command-verify: npm run verify`
+when that task builds and tests the package. Use the same entry in CI.
+Avoid counting a combined suite twice. Keep any required UI tier explicit.
+
 Read the project instructions, nearby code and how tests are discovered.
 Exercise the requested behavior through the normal entry point. For a defect,
 reproduce the failure before applying the fix.
@@ -189,7 +236,7 @@ the tier, exit code, full tree hash, evidence ID and file. A failure includes
 a bounded excerpt. Keep the initial failure and passing verification, then
 follow the printed next action. Use `ca next` for a full status or on resume.
 
-`proven?` requires all declared tiers to be green at the current tree. A UI
+`proven?` requires all declared tiers to be green at the current tree and intent. A UI
 feature must declare an end-to-end tier that exercises the live path.
 
 ## 7. Documentation, review, and repair
@@ -204,7 +251,8 @@ The conductor sends the read-only reviewer the recorded `base`, tree identity,
 diff, requirements and test results. Check that the returned review covers the
 current tree. If the reviewer lacks context or the change has moved, obtain a
 fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
-hash and all findings with their severities into `review.md`.
+and `reviewed-intent:` hashes and all findings into `review.md`. After a
+revision a missing or stale intent hash blocks review.
 An explicit clean verdict still needs a `## findings` heading.
 Each finding must be a flush-left bullet.
 
@@ -249,21 +297,34 @@ If the commit landed, resolve remaining checks and retry only `ca close`.
 
 ## 9. Ship and observe
 
-Only deploy with the user's authorization. After commit, confirm a clean tree,
-the target and the agreed commands. The conductor records the deploy and runs
-a separate health check after that deployment. The gates match evidence to the
-source tree. For repeated deploys of the same tree, verify the health result
-follows the latest deploy.
+Set `deploys: yes`, one `deploy-target:`, `deploy-command:`, `health-check:`
+and `rollback-command:` in the agreed intent. The project owns artifact
+identity, promotion, the real destination and its permission checks.
+Bind the deploy stage to the same immutable artifact verification tested.
+Keep the project release entry usable independently of this plugin.
 
-If unhealthy, use the authorized rollback path to the last known healthy tree
-and diagnose the failure.
+After an authorized commit and separate permission to deploy that artifact,
+the lead runs `ca release --target staging --answer "<user's permission>"`
+for an agreed staging release. It checks a clean checkout, runs missing
+verification or reuses matching proof, and requires independent review.
+Missing review stops rollout. The conductor records the exact deploy and
+health commands separately. A repeat on a healthy release skips both.
+After a successful deploy without passing health, it retries health only.
+Confirm live state before retrying an interrupted action.
+
+A leftover `release.lock` means the outcome may be unknown. Reconcile the
+live target, processes and receipts before clearing an interrupted lock.
+Never repeat an uncertain deployment on the strength of local state alone.
+On failure, stop and obtain separate authorization for any rollback. Follow
+the [recovery procedure](../../skills/general/delivery-pipeline/rules/releases.md).
 
 ## 10. Close and resume
 
 The conductor closes the feature with a summary, learnings and deployment
 outcome. `history.md` gets the full entry. `product.md` keeps one-line views
 of recent features and learnings. Closing the feature removes it from
-`CURRENT`, restoring any interrupted feature.
+`CURRENT`, restoring any interrupted feature. The goal index shows the
+outcome without silently completing the goal or launching another feature.
 
 Session startup is read-only. Before pausing, log any changed `owners:`,
 `decision:`, `open_questions:`, `handoff:` and `next:` fields with `ledger.sh log`.

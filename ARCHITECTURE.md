@@ -5,7 +5,8 @@ and Codex. Role prompts coordinate the work, the ledger preserves decisions,
 and executable gates check the evidence before a change advances. The runtime
 runs directly from the checkout without a build step or an application server.
 
-The v8 candidate keeps the v7 ledger and evidence formats. It packages **4 roles,
+The v8 candidate reads existing ledgers and adds an intent digest to new
+evidence. It packages **4 roles,
 5 skills, 8 gates, 12 templates, 3 runtime libraries, 2 lifecycle hooks and a
 Git pre-commit gate**, with zero bundled MCP servers.
 
@@ -99,6 +100,7 @@ but cannot authenticate who wrote the findings.
 ├── CURRENT                     stack; last non-empty line is active
 ├── product.md                  project memory, read by section (12 KB target)
 │   ├── vision/current state
+│   ├── goals                   optional outcomes, dependencies, linked feature results
 │   ├── conventions             agreed rules, each naming its contract test
 │   ├── decisions               live/superseded ADRs
 │   ├── backlog                 deferred work with its spec
@@ -132,13 +134,15 @@ and vendor-neutral: README, AGENTS, PRODUCT, DESIGN, `docs/architecture.md`,
 Each evidence line carries the command, result and project identity.
 
 ```text
-id · kind · tier · command · exit · stdout_sha · tree_sha · head · timestamp · duration · output tail
+id · kind · tier · command · exit · stdout_sha · tree_sha · intent_sha · head · timestamp · duration · output tail
 ```
 
 `tree_sha` hashes the content and paths of tracked and non-ignored untracked project files
 while excluding `.coding-agent/`. It is stable across staging and committing
 byte-identical content, but changes when source changes. This lets gates reject a
-green result from an older tree.
+green result from an older tree. `intent_sha` binds proof to the feature's
+intent, including agreement and revision markers. The goal link sits outside
+that section. Updating a priority or handoff preserves verification.
 
 For `kind=test`, `record.sh` accepts only the exact command declared as
 `test-command-<tier>` in the frozen intent. For each declared tier, `proven?`
@@ -188,6 +192,15 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 
 ### 7.3 `lib/ca.sh`
 
+- `goals` delegates to `scripts/goals.py` for the optional section of
+  `product.md`. A linked feature has one stable goal ID. `framed?` checks
+  that the link is valid and the goal is ready. `steer` revises the active
+  feature and records the new agreement. [Workflow](docs/concepts/workflow.md#ongoing-goals-and-steering)
+  describes how work stays scoped during interruptions.
+- `release` checks the target, clean committed source, current proof and
+  independent review. It binds dispatch to the active feature, HEAD, tree
+  and intent. `scripts/release.py` validates the frozen contract and orders
+  deployment attempts, health observations and recovery.
 - `start --mode prototype` prints draft guidance without opening a feature.
   `preview -- <files>` lists existing local artifacts without executing them.
   Neither command records evidence or advances any gate.
@@ -226,9 +239,13 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 
 ### 7.4 `lib/record.sh`
 
-- Runs a command and preserves its real exit status.
+- Runs a command and reports its exit status. During test, review or release,
+  a change of active scope or source produces exit 75 and prevents a stale pass.
 - Restricts evidence kinds and tier syntax.
-- Binds tests to frozen commands and all evidence to the source tree.
+- Binds tests and rollout stages to their exact declared commands. A
+  release lock spans execution and recording. An uncertain outcome requires
+  reconciliation. The handoff prevents accidental direct dispatch. User
+  permission and independent reviewer identity remain the lead's responsibility.
 - Serializes concurrent appends with an atomic directory lock. A receipt names
   the evidence ID, tier, exit code, full tree hash and evidence file. Append
   failures block the command and produce no receipt.
@@ -242,14 +259,15 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   declared tiers, intent tags, strict design-verdict verification, and the
   pre-commit gate installer.
 - Test, review, deploy, and observe evidence is checked against the current
-  tree. `designed?` checks the human's verdict against `design.html` on every
+  tree and intent. `designed?` checks the human's verdict against `design.html` on every
   run. Editing that file invalidates the approval. The gate also accepts a
   waiver that quotes the user declining visual review.
 - `reviewed?` lets the quick lane skip review only while the diff since the
   recorded `base` is ≤ 150 lines and the intent has no `ui`, `consequential`, or
   `deploys` tag. For a review artifact, the gate compares its `reviewed-tree:`
-  header with the current tree hash. Legacy reviews without that header still
-  require current review evidence.
+  header with the current tree hash. A revised scope requires the reviewer’s
+  matching `reviewed-intent:` as well. Legacy receipts without the intent
+  digest need fresh proof and review.
 
 ### 7.6 `hooks/`
 

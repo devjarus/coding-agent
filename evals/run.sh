@@ -200,6 +200,10 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 "$HERE/test_codex.py" || overall=1
   python3 "$HERE/test_research.py" || overall=1
   python3 "$HERE/test_modes.py" || overall=1
+  python3 -B "$HERE/test_goals.py" || overall=1
+  python3 -B "$HERE/test_steering.py" || overall=1
+  python3 -B "$HERE/test_release.py" || overall=1
+  python3 -B "$HERE/cases/project-setup/grade.py" --selftest || overall=1
   python3 "$HERE/../bench/test_report.py" || overall=1
   for d in "$HERE"/scenarios/*/; do
     if [ "$SCENARIO" = offline ] && [ -f "$d/prompt.md" ]; then continue; fi

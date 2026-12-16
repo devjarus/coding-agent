@@ -29,13 +29,14 @@ if intent_touches ui && ! echo "$tiers" | grep -qx 'e2e'; then
 fi
 
 cur="$(ca_tree_sha)"
+intent_sha="$(ca_intent_sha)" || gate_result block "cannot read intent"
 missing=""
 missing_commands=""
 while IFS= read -r t; do
   [ -n "$t" ] || continue
   command_for_tier="$(declared_test_command "$t")"
   [ -n "$command_for_tier" ] || missing_commands="$missing_commands $t"
-  evidence_match_tier test "$t" "$cur" "$command_for_tier" >/dev/null || missing="$missing $t"
+  evidence_match_tier test "$t" "$cur" "$command_for_tier" "$intent_sha" >/dev/null || missing="$missing $t"
 done <<< "$tiers"
 
 [ -z "$missing_commands" ] \

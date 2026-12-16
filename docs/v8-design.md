@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Updated in 8.0.0-rc.5.** Keep one engineer in charge.
+**Updated in 8.0.0-rc.6.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
@@ -12,6 +12,13 @@ The workflow grants no permission to send code to another model, commit
 changes or deploy.
 
 ## What happens on each request
+
+Use the [goal index](concepts/workflow.md#ongoing-goals-and-steering) when
+several outcomes compete for attention. The lead handles follow-ups in
+the same turn. One feature can progress while others wait. A priority
+update leaves proof intact. A revised feature requires fresh verification.
+For project setup, choose the [build boundary](../skills/general/software-design/rules/repositories.md)
+before defining commands or packaging.
 
 [Prototype](concepts/workflow.md#execution-modes) stops at local output.
 Default, Fast and Economy apply to delivery. The conductor reads the request
@@ -84,7 +91,7 @@ outcome and next action from the command that produced them. Show a short
 failure excerpt when needed. Use `ca next` on resume, uncertainty or explicit
 request. Preserve the initial failing reproduction and the passing run after
 the fix. Run all agreed tiers on the integrated tree. A later failure or a
-changed command invalidates earlier proof. Never cache clearance across edits.
+changed command or intent invalidates earlier proof. Never cache clearance across edits.
 
 **Finishing.** Use `ca commit --close` for authorized quick
 changes with no deployment or pending work. Require explicit paths, summary
@@ -101,8 +108,8 @@ goal, latest decision, relevant conventions, owner, unresolved questions,
 evidence references and next action. Show deferred titles on startup and
 retrieve the full agreed specification when requested. Keep full rollups in
 history. Omit transcripts and intermediate searches. Check current files
-before reassigning abandoned work. Preserve the existing formats so a v7 or
-v8 feature can resume without migration.
+before reassigning abandoned work. Older ledgers remain readable. Obtain
+fresh proof for receipts predating the intent digest.
 
 ## Who should get a separate context
 

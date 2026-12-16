@@ -31,6 +31,20 @@ fi
 review="$(ca_feature_dir)/review.md"
 [ -f "$review" ] || gate_result block "no review.md — obtain an independent review and transcribe the findings"
 
+# A previous review is stale even on identical files when the user steers.
+# A first, unrevised frame still accepts existing review templates.
+scope="$(ca_intent_sha)" || gate_result block "cannot read intent"
+required=0
+if ledger_section "$(ca_ledger)" intent | awk '/^> revision @/{rev=1} /^> frozen: agreed @/{n++} END{exit !(rev || n>1)}'; then
+  required=1
+fi
+strip_comments < "$review" | awk -v sha="$scope" -v required="$required" '
+  /^[[:space:]]*reviewed-intent:/ {
+    if (++seen > 1 || NF != 2 || $2 != sha) bad=1
+  }
+  END {exit (bad || (required && !seen))}
+' || gate_result block "reviewed-intent is missing or stale — obtain an independent delta review"
+
 # A conductor can transcribe an old review after an edit. Re-recording a green
 # verdict must not refresh the tree the reviewer saw. Legacy files may omit
 # the header. If present, require one complete, matching value.

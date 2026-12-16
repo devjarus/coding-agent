@@ -94,6 +94,8 @@ bash "$L" freeze intent --answer "yes" >/dev/null
 ev_assert "one green tier is not proof of two"  test "$(ev_gate proven)" = block
 ev_assert "the missing tier is named"           sh -c "bash '$EV_PLUGIN_ROOT/gates/proven.sh' 2>&1 | grep -q e2e"
 bash "$R" "bash thing.e2e.sh" test e2e >/dev/null
+ev_assert "a changed intent also retires the original unit result" test "$(ev_gate proven)" = block
+bash "$R" "bash thing.test.sh" test unit >/dev/null
 ev_assert "proven? passes with every tier"      test "$(ev_gate proven)" = pass
 
 # ── an agreed convention must be enforced by a test, not held as prose ──────
@@ -176,14 +178,49 @@ if bash "$R" "true" test "bad tier" >/dev/null 2>&1; then badt=0; else badt=$?; 
 ev_assert "record.sh rejects a bad tier token"  test "$badt" -eq 64
 
 # ── TA16 — rollback names the last HEALTHY release, not the last deploy ─────
-bash "$R" "true" deploy >/dev/null && bash "$R" "true" observe >/dev/null
+release_fixture() {
+  # Model only the internal handoff to record.sh for local fixture commands.
+  if [ "$2" = deploy ]; then
+    CA_RELEASE_BINDING="$(source "$EV_PLUGIN_ROOT/gates/lib.sh"; ca_release_binding)" bash "$R" "$@"
+  else
+    bash "$R" "$@"
+  fi
+}
+ev_assert_not "unrequested deployment cannot execute" release_fixture 'touch .coding-agent/unwanted' deploy
+release_intent='goal: simulate local rollout
+tiers: unit
+test-command-unit: bash thing.test.sh
+deploys: yes
+deploy-target: fixture
+deploy-command: test -f thing.sh
+health-check: ! grep -q regression thing.sh
+rollback-command: test -f thing.test.sh'
+setintent smoke-feature "$release_intent"
+ev_assert_not "unfrozen release intent cannot execute" release_fixture 'test -f thing.sh' deploy
+bash "$L" freeze intent --answer "Exercise the local fixture" >/dev/null
+ev_assert_not "raw deploy needs the release preflight" bash "$R" 'test -f thing.sh' deploy
+for kind in deploy observe rollback; do
+  ev_assert_not "reject substitute $kind before execution" release_fixture 'touch .coding-agent/unwanted' "$kind"
+done
+ev_assert "rejected commands never ran" test ! -e .coding-agent/unwanted
+ev_assert_not "observation needs an earlier deployment" bash "$R" '! grep -q regression thing.sh' observe
+release_fixture 'test -f thing.sh' deploy >/dev/null
+bash "$R" '! grep -q regression thing.sh' observe >/dev/null
+ev_assert "healthy fixture clears observed" test "$(ev_gate observed)" = pass
 good_head="$(git rev-parse HEAD)"
-echo "regression" >> thing.sh
-git add -- . ':(exclude).coding-agent'
+echo "# regression" >> thing.sh
+ev_assert "source change invalidates deployed state" test "$(ev_gate shipped)" = block
+git add -- thing.sh
 if git commit -qm "bad release" >/dev/null 2>&1; then walled=0; else walled=1; fi
 ev_assert "the commit wall refuses an unproven tree" test "$walled" -eq 1
-git commit -q --no-verify -m "bad release"      # a human shipping past the loop
-bash "$R" "true" deploy >/dev/null; bash "$R" "false" observe >/dev/null 2>&1
+# The unit check passes. Only the post-deploy probe detects this regression.
+bash "$R" 'bash thing.test.sh' test unit >/dev/null
+printf '# review\n\nreviewed-tree: %s\nreviewed-intent: %s\n\n## findings\n\n' \
+  "$(ev_tree_sha)" "$(source "$EV_PLUGIN_ROOT/gates/lib.sh"; ca_intent_sha)" > .coding-agent/smoke-feature/review.md
+bash "$EV_PLUGIN_ROOT/lib/ca.sh" verdict >/dev/null
+ev_assert "commit the verified local fixture" git commit -qm "simulate failing health check"
+release_fixture 'test -f thing.sh' deploy >/dev/null
+ev_assert_not "record a failed health check" bash "$R" '! grep -q regression thing.sh' observe
 ev_assert "rollback targets the healthy head"   sh -c "bash '$L' rollback | grep -q '$good_head'"
 
 # ── TA15 + TA17 — an incident interrupts, then pops back ────────────────────
@@ -358,7 +395,8 @@ ev_assert "nothing stays staged after the refusal" test -z "$(git diff --cached 
 rm -rf gen
 ev_assert "ca next names the next step"          grep -q '^NEXT: close' <<< "$(bash "$CA" next)"
 # a verdict vouches only for code the reviewer saw
-printf '# review\n\n## findings\n\n' > .coding-agent/smoke-quick/review.md
+reviewed_intent="$(bash -c 'source "$1/gates/lib.sh"; ca_intent_sha' _ "$EV_PLUGIN_ROOT")"
+printf '# review\nreviewed-intent: %s\n\n## findings\n\n' "$reviewed_intent" > .coding-agent/smoke-quick/review.md
 verdict_output="$(trace_ca verdict)"
 ev_assert "ca verdict evaluates reviewed once" test "$(grep -c '^reviewed.sh$' .coding-agent/gate-calls)" -eq 1
 ev_assert "verdict prints the review result" python3 -c 'import json,sys; r=json.loads(sys.stdin.readline()); sys.exit(r["gate"]!="reviewed" or r["status"]!="pass")' <<< "$verdict_output"
@@ -386,6 +424,7 @@ goal: test a local rollout
 tiers: unit
 test-command-unit: bash thing.test.sh
 deploys: yes
+deploy-target: fixture
 deploy-command: test -f thing.sh
 health-check: bash thing.test.sh
 rollback-command: false
@@ -418,8 +457,11 @@ ev_assert "brief verdict stops after checking staging" test "$(gate_calls)" = "f
 ev_assert "full next puts commit before deployment" grep -q '^NEXT: commit' <<< "$(bash "$CA" next)"
 commit_output="$(bash "$CA" commit -m "smoke rollout" -- thing.sh)"
 ev_assert "committed rollout prompts for authorized deployment" grep -q '^NEXT: shipped?.*authorization' <<< "$commit_output"
-bash "$R" "test -f thing.sh" deploy >/dev/null
+release_fixture 'test -f thing.sh' deploy >/dev/null
 ev_assert "deployment requires an observation" grep -q '^NEXT: observed?' <<< "$(bash "$CA" next)"
+bash "$R" "bash thing.test.sh" observe >/dev/null
+release_fixture 'test -f thing.sh' deploy >/dev/null
+ev_assert "same-tree redeployment requires fresh health" test "$(ev_gate observed)" = block
 bash "$R" "bash thing.test.sh" observe >/dev/null
 ev_assert "verified rollout closes" bash "$CA" close --deployment "local fixture" --summary "smoke rollout" --learnings "bind review to source"
 

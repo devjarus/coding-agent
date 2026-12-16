@@ -18,7 +18,7 @@ the bug, changed defaults, unsafe input, access checks, retry or concurrency
 errors, lost data and mismatches with approved UI or existing clients. A
 delta review covers the earlier blockers and any subsequent changes.
 
-Return `did` (base, reviewed tree, coverage and findings), `changed_paths: []`,
+Return `did` (base, reviewed tree and intent hashes, coverage and findings), `changed_paths: []`,
 `evidence_ids: []`, `gate_status: pass | block`, `open_questions` and
 `skipped_or_assumed`. A pass needs adequate coverage and zero blockers.
 Use one flush-left line per finding, with a reproducible case and impact.

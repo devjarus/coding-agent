@@ -4,17 +4,23 @@
 # ledger.sh, record.sh, and the gates; none of them loosens a gate.
 #
 #   ca next                                   run the gates in order; print status + the next action
+#   ca goals                                  list goals, dependencies, progress and suggested priority
+#   ca goals set <id> --outcome "..." --success "..." --next "..." [--priority N] [--depends a,b]
+#   ca goals set <id> [--progress "..."] [--status open|paused|done|cancelled]
+#   ca goals link <id>                        link the active feature to a goal
 #   ca start <slug> --mode prototype          preview instructions only, without a feature or gate
 #   ca preview -- <files...>                  list local outputs without executing them
 #   ca start <slug> [--mode default|fast|economy] [--lane quick|standard|deep] [--worker-model <id>]
-#                  [--interrupting "<why>"] [--answer "<user's words>" < frame.md]
+#                  [--goal <id>] [--interrupting "<why>"] [--answer "<user's words>" < frame.md]
 #                                             open a feature (product ledger too), record lane + base commit;
 #                                             with --answer, also frame + freeze from stdin in the same call
 #   ca frame --answer "<user's words>" < frame.md
+#   ca steer --answer "<updated requirements>" < frame.md
 #                                             replace ## intent and ## plan from stdin, then freeze
 #                                             (earlier freeze/revision markers are kept)
 #   ca prove                                  record every declared tier's frozen test command
 #   ca verdict                                record the review verdict for review.md at this tree
+#   ca release --target <name> --answer "<deployment permission>"
 #   ca waive design --answer "<user's words>" the user declined visual review; designed? honours it
 #   ca commit -m "<message>" -- <paths...>    stage exactly these paths, clean?, commit (pre-commit gate re-checks)
 #   ca commit --close -m "..." --summary "..." --learnings "..." -- <files...>  finish an authorized quick change
@@ -68,6 +74,7 @@ route() { # gate reason lane -> one line of advice
   local g="$1" why="$2" lane="$3"
   case "$g" in
     framed)
+      case "$why" in "goal "*) echo "$why — inspect ca goals before resuming"; return ;; esac
       if [ "$lane" = deep ]; then echo "resolve material questions with the user, then ca frame --answer \"<their words>\" < frame.md"
       else echo "write ## intent + ## plan from the agreed request, then ca frame --answer \"<the user's words>\" < frame.md"; fi ;;
     architected) echo "ask design-changing questions before drafting an ADR in product.md ## decisions. A one-way door needs explicit user agreement" ;;
@@ -77,14 +84,14 @@ route() { # gate reason lane -> one line of advice
     proven) echo "build or fix, then ca prove. For persistent failures, a researcher can investigate the cause" ;;
     reviewed)
       case "$why" in
-        *"reviewed-tree"*) echo "obtain an independent delta review on the current tree, transcribe its findings and hash, then ca verdict" ;;
+        *"reviewed-tree"*|*"reviewed-intent"*) echo "obtain an independent delta review on the current tree and intent, transcribe findings and hashes, then ca verdict" ;;
         *"no review.md"*|*"quick lane"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
         *"blocking finding"*) echo "fix the blocking findings, obtain an independent re-review, update review.md and run ca verdict" ;;
         *"no verdict"*) echo "ca verdict" ;;
         *) echo "correct the format of the independent findings in review.md, then ca verdict" ;;
       esac ;;
     clean) echo "inspect the staged findings, fix the affected paths and check again before committing" ;;
-    shipped) echo "confirm user authorization and record the agreed deployment command (kind=deploy)" ;;
+    shipped) echo "confirm user authorization, then ca release --target <name> --answer \"<their words>\"" ;;
     observed) echo "record a fresh health check (kind=observe). If unhealthy, inspect ledger.sh rollback and obtain authorization before recovery" ;;
   esac
 }
@@ -92,6 +99,9 @@ route() { # gate reason lane -> one line of advice
 show_next() { # [--brief [report_gate]] — table or first block, plus an explicitly requested JSON result
     local brief="${1:-}" report="${2:-}" slug lane first="" first_reason="" g out st why changes
     slug="$(ca_current)"
+    if [ "$brief" != --brief ] && grep -q '^## goals$' "$(ca_product)" 2>/dev/null; then
+      ca_goals summary "$(ca_goal_id)" || return 1
+    fi
     [ -n "$slug" ] && [ -f "$(ca_ledger)" ] || { echo "no active feature — for a change, run: ca start <slug> --lane quick|standard|deep"; return 0; }
     lane="$(intent_value lane)"; lane="${lane:-standard}"
     if [ "$brief" != --brief ]; then
@@ -128,10 +138,43 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
     fi
 }
 
+run_tiers() {
+    local tiers scope rc t c out receipt e
+    tiers="$(declared_tiers)"; [ -n "$tiers" ] || die "intent declares no tiers:"
+    rc=0; scope="$(ca_intent_sha)" || die "cannot read intent"
+    while IFS= read -r t; do
+      c="$(declared_test_command "$t")"
+      [ -n "$c" ] || { echo "✗ $t: no test-command-$t in the frozen intent"; rc=1; continue; }
+      out="$(CA_EXPECTED_INTENT="$scope" bash "$R" "$c" test "$t" 2>&1)"; e=$?
+      receipt="$(printf '%s\n' "$out" | grep -m1 '^▶ evidence #' || true)"
+      if [ "$e" -eq 0 ] && [ -n "$receipt" ]; then
+        echo "✓ $t  ${receipt#▶ }"
+      else
+        rc=1
+        echo "✗ $t exit=$e  ${receipt#▶ }"
+        printf '%s\n' "$out" | grep -v '^▶ evidence #' | tail -20 | cut -c1-300 | sed 's/^/    /'
+      fi
+    done <<< "$tiers"
+    return "$rc"
+}
+
 cmd="${1:-help}"; shift || true
 case "$cmd" in
   next)
     show_next ;;
+
+  goals)
+    case "${1:-list}" in
+      list) ca_goals list ;;
+      set)
+        [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null || exit $?
+        bash "$L" prepare >/dev/null || exit $?
+        ca_goals "$@" ;;
+      link)
+        [ $# -eq 2 ] || die "usage: ca goals link <id>"
+        bash "$L" link "$2" ;;
+      *) die "usage: ca goals [list | set <id> <fields> | link <id>]" ;;
+    esac ;;
 
   preview)
     [ "$#" -ge 2 ] && [ "$1" = -- ] || die "usage: ca preview -- <output files>"
@@ -164,7 +207,7 @@ PY
 
   start)
     slug="${1:?usage: ca start <slug> [--lane quick|standard|deep]}"; shift || true
-    lane=standard; strategy=default; worker=""; extra=(); answer=""; options=0; selected=0
+    lane=standard; strategy=default; worker=""; goal=""; extra=(); answer=""; options=0; selected=0
     while [ $# -gt 0 ]; do
       [ $# -ge 2 ] && [[ "$2" =~ [^[:space:]] ]] || die "missing value for $1"
       case "$1" in
@@ -175,6 +218,7 @@ PY
           [[ "$2" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$ ]] || die "invalid worker model name"
           worker="$2" ;;
         --lane) lane="$2" ;;
+        --goal) [ -z "$goal" ] || die "choose one goal"; goal="$2" ;;
         --interrupting) extra=(--interrupting "$2") ;;
         --answer) answer="$2" ;;
         *) die "unknown option: $1" ;;
@@ -198,6 +242,7 @@ PY
     if [ -n "$(ca_current)" ] && [ -z "${extra[1]:-}" ]; then
       die "an active feature exists, resume it or specify --interrupting with a reason"
     fi
+    if [ -n "$goal" ]; then ca_goals check "$goal" "$slug" || exit 64; fi
     [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null || exit $?
     bash "$L" init "$slug" ${extra[@]+"${extra[@]}"} || exit $?
     base="$(git rev-parse --verify -q HEAD || echo none)"
@@ -210,6 +255,7 @@ PY
         next
       }
       { print }' "$l" > "$tmp" && mv "$tmp" "$l" || die "cannot record lane and base"
+    if [ -n "$goal" ]; then bash "$L" link "$goal" || exit $?; fi
     echo "lane: $lane   base: ${base:0:12}"
     show_strategy "$strategy" "$lane" "$worker"
     # With --answer and the frame on stdin, start + frame + freeze in one call.
@@ -219,14 +265,18 @@ PY
       show_next --brief
     fi ;;
 
-  frame)
+  frame|steer)
     answer=""
     while [ $# -gt 0 ]; do [ $# -ge 2 ] || die "missing value for $1"; case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
-    [ -n "$answer" ] || die "frame needs --answer \"<what the user actually said>\" — agreement is recorded, never assumed"
+    [[ "$answer" =~ [^[:space:]] ]] || die "frame needs --answer \"<what the user actually said>\" — agreement is recorded, never assumed"
     [ -n "$(ca_current)" ] || die "no active feature — ca start <slug> first"
     ca_prepare_state || exit $?
     bodyf="$(mktemp)"; cat > "$bodyf"
-    grep -q '^## intent' "$bodyf" && grep -q '^## plan' "$bodyf" || die "stdin must contain '## intent' and '## plan' sections"
+    [ "$(grep -c '^## ' "$bodyf")" = 2 ] && [ "$(grep '^## ' "$bodyf")" = $'## intent\n## plan' ] || die "stdin must contain only '## intent' then '## plan' sections"
+    if [ "$cmd" = steer ]; then
+      bash "$L" revise intent "user changed scope" >/dev/null || exit $?
+      bash "$L" log "steer: reconcile in-flight work against the new scope" || exit $?
+    fi
     l="$(ca_ledger)"; keep="$(ledger_section "$l" intent | grep -E '^(lane|base|mode|worker-model):' || true)"
     python3 - "$l" "$keep" "$bodyf" <<'PY' || die "could not write the frame"
 import re, sys
@@ -241,7 +291,7 @@ MARKER = r'> (frozen: agreed|revision) @'
 # last marker). Markers in stdin are dropped: only ledger.sh writes them.
 old = re.search(r'(?ms)^## intent\n(.*?)(?=^## )', ledger)
 history = [l for l in (old.group(1) if old else "").splitlines() if re.match(MARKER, l)]
-intent = "\n".join(l for l in intent.splitlines() if not re.match(r'\s*(lane|base|mode|worker-model)\s*:', l, re.I) and not re.match(MARKER, l)).rstrip("\n")
+intent = "\n".join(l for l in intent.splitlines() if not re.match(r'\s*(lane|base|mode|worker-model|goal-id)\s*:', l, re.I) and not re.match(r'> (frozen: agreed|revision|waived: design) @', l)).rstrip("\n")
 if history:
     intent += "\n" + "\n".join(history)
 ledger = re.sub(r'(?ms)^## intent\n.*?(?=^## )', lambda m: "## intent\n" + (keep + "\n" if keep else "") + intent + "\n\n", ledger, count=1)
@@ -254,24 +304,49 @@ PY
 
   prove)
     [ -n "$(ca_current)" ] || die "no active feature"
-    tiers="$(declared_tiers)"; [ -n "$tiers" ] || die "intent declares no tiers:"
-    rc=0
-    while IFS= read -r t; do
-      c="$(declared_test_command "$t")"
-      [ -n "$c" ] || { echo "✗ $t: no test-command-$t in the frozen intent"; rc=1; continue; }
-      out="$(bash "$R" "$c" test "$t" 2>&1)"; e=$?
-      receipt="$(printf '%s\n' "$out" | grep -m1 '^▶ evidence #' || true)"
-      if [ "$e" -eq 0 ] && [ -n "$receipt" ]; then
-        echo "✓ $t  ${receipt#▶ }"
-      else
-        rc=1
-        echo "✗ $t exit=$e  ${receipt#▶ }"
-        printf '%s\n' "$out" | grep -v '^▶ evidence #' | tail -20 | cut -c1-300 | sed 's/^/    /'
-      fi
-    done <<< "$tiers"
+    run_tiers; rc=$?
     if [ "$rc" -eq 0 ]; then show_next --brief
     else echo "NEXT: proven? — inspect the failed tier or missing receipt, fix and rerun ca prove"; fi
     exit "$rc" ;;
+
+  release)
+    target=""; answer=""
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] && [[ "$2" != --* && "$2" =~ [^[:space:]] ]] || die "missing value for $1"
+      case "$1" in
+        --target) [ -z "$target" ] || die "choose one target"; target="$2" ;;
+        --answer) [ -z "$answer" ] || die "give one authorization"; answer="$2" ;;
+        *) die "unknown option: $1" ;;
+      esac
+      shift 2
+    done
+    [ -n "$target" ] && [ -n "$answer" ] || die "release requires --target and the user's --answer"
+    slug="$(ca_current)"; scope="$(ca_intent_sha)" || die "no active feature"
+    [ -n "$slug" ] && [ "$(ca_release command target)" = "$target" ] || die "target must match the agreed release"
+    binding="$(ca_release_binding)" || die "release requires a commit"
+    changes="$(attributable_changes)" && [ -z "$changes" ] || die "commit verified changes first"
+    # One pass through the delivery checks. Reuse a verified build, or
+    # run the agreed tiers and leave the release open for required review.
+    for g in framed architected designed proven reviewed clean; do
+      read -r st why < <(gate_summary "$(gate_line "$g")")
+      if [ "$st" = pass ] || { [ "$st" = "n/a" ] && [ "$g" != reviewed ] && [ "$g" != proven ]; }; then continue; fi
+      [ "$g" = proven ] || die "$g? blocks release — inspect ca next"
+      run_tiers && bash "$ROOT/gates/proven.sh" || die "verification failed"
+    done
+    [ "$(ca_current)" = "$slug" ] && [ "$(ca_intent_sha)" = "$scope" ] || die "feature or scope changed"
+    changes="$(attributable_changes)" && [ -z "$changes" ] || die "build changed source, inspect ca next"
+    action="$(ca_release status)" || die "inspect release history before retrying"
+    if [ "$action" = healthy ]; then echo "already deployed and healthy on $target"; exit 0; fi
+    if [ "$action" = deploy ]; then
+      deploy="$(ca_release command deploy)" || exit 1
+      bash "$L" log "release: $target — user said: $(printf '%s' "$answer" | tr '\r\n' ' ')" || exit 1
+      CA_RELEASE_BINDING="$binding" CA_EXPECTED_INTENT="$scope" bash "$R" "$deploy" deploy || exit 1
+    elif [ "$action" != observe ]; then
+      die "recovery is separate from release, inspect the target"
+    fi
+    health="$(ca_release command observe)" || exit 1
+    CA_EXPECTED_INTENT="$scope" bash "$R" "$health" observe || die "health check failed, reconcile $target"
+    ca_release observed && echo "deployed and healthy on $target" ;;
 
   verdict)
     [ -n "$(ca_current)" ] || die "no active feature"

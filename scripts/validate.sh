@@ -211,10 +211,15 @@ for route in routes:
     assert str(skill.relative_to(root)) in conductor, route
 
 delivery = root / entry
-for name in ("dispatch.md", "releases.md"):
+for name in ("dispatch.md", "releases.md", "steering.md"):
     rule = "rules/" + name
     assert ("${CLAUDE_SKILL_DIR}/" + rule) in (delivery / "SKILL.md").read_text()
     assert (delivery / rule).is_file() and ("skills/general/delivery-pipeline/" + rule) in conductor
+
+for skill, name in (("software-design", "repositories.md"), ("implementation", "project-setup.md")):
+    folder = root / "skills/general" / skill
+    assert ("${CLAUDE_SKILL_DIR}/rules/" + name) in (folder / "SKILL.md").read_text()
+    assert (folder / "rules" / name).stat().st_size > 0
 
 design = root / "skills/general/software-design"
 assert "${CLAUDE_SKILL_DIR}/rules/c4.md" in (design / "SKILL.md").read_text()
@@ -285,7 +290,7 @@ fi
 
 echo "▸ design surface + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
-for helper in design-review-server.py commit-paths.py research.py; do
+for helper in design-review-server.py commit-paths.py research.py goals.py release.py; do
   python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/$helper" \
     && pass "$helper compiles" || error "$helper does not compile"
 done

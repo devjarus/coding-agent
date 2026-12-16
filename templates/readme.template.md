@@ -1,4 +1,5 @@
-<!-- Single source of truth: install/run quick-start + pinned versions + structure tree. Everything else links out. Keep under 80 lines. -->
+<!-- Owns quick start, verification entry point, pinned versions and structure tree.
+     Keep under 80 lines. Omit sections and links that do not apply. -->
 
 # <Project Name>
 
@@ -18,16 +19,16 @@
 ## Project Structure
 
 ```
-<tree of key directories, one-line each — the only authoritative tree>
+<tree of the build root, packages, tests and any deployment units, one line each>
 ```
 
-## Testing
+## Verification
 
 ```bash
-<the single entry test command>
+<one command from the root to build and run checks locally and in CI>
 ```
 
-Full build/test/lint commands and conventions: [AGENTS.md](AGENTS.md).
+See [AGENTS.md](AGENTS.md) for focused checks and conventions.
 
 ## Documentation Map
 

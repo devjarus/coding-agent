@@ -1,6 +1,6 @@
 ---
 name: delivery-pipeline
-description: Build a local prototype or run the Coding Agent delivery workflow in Default, Fast or Economy mode. Use for implementation, verification, independent review and authorized releases.
+description: Build a local prototype, track goals or steer work across sessions. Use Default, Fast or Economy for project setup, implementation, verification, independent review and authorized releases.
 ---
 
 # Delivery workflow
@@ -32,4 +32,5 @@ standalone reviews need no writes.
 Resolve `${CLAUDE_SKILL_DIR}` from this skill's directory. Read only as needed.
 
 - Fast or Economy delivery uses `${CLAUDE_SKILL_DIR}/rules/dispatch.md`.
+- For ongoing goals and changes of direction use `${CLAUDE_SKILL_DIR}/rules/steering.md`.
 - For authorized releases follow `${CLAUDE_SKILL_DIR}/rules/releases.md`.

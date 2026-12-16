@@ -2,6 +2,7 @@
 # Shared helpers for gates, record.sh, and ledger.sh.
 # Source this; do not execute. Intentionally NO `set -e` (grep no-match is fine).
 set -uo pipefail
+CA_PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 # The MAIN worktree root — where the single .coding-agent/ ledger lives. Uses
 # --git-common-dir (shared by all linked worktrees) to locate the conductor's
@@ -98,6 +99,45 @@ ledger_section() { # file name
 # templates. Frozen markers are blockquotes (> ...), not comments, so they survive.
 strip_comments() { perl -0777 -pe 's/<!--.*?-->//gs' 2>/dev/null || sed '/<!--/,/-->/d'; }
 
+# Bind work to the actual agreed scope, including revision history. Changes to
+# the plan, log, other features or product priorities do not invalidate proof.
+ca_intent_sha() {
+  local ledger
+  ledger="${1:-$(ca_ledger)}"
+  [ -f "$ledger" ] || return 1
+  ledger_section "$ledger" intent | shasum -a 256 | cut -d' ' -f1
+}
+
+ca_goals() {
+  python3 -I "$CA_PLUGIN_ROOT/scripts/goals.py" "$(ca_dir)" "$@"
+}
+
+ca_goal_id() {
+  local ledger
+  ledger="${1:-$(ca_ledger)}"
+  [ -f "$ledger" ] || return 0
+  awk '/^## /{exit} /^goal-id: /{print $2; exit}' "$ledger"
+}
+
+ca_release() {
+  local folder intent="" tree=""
+  folder="$(ca_feature_dir)"
+  if [ "$1" != command ]; then
+    intent="$(ca_intent_sha "$folder/ledger.md")" && tree="$(ca_tree_sha)" || return 1
+  fi
+  python3 -I "$CA_PLUGIN_ROOT/scripts/release.py" "$folder" "$intent" "$tree" "$@"
+}
+
+# Short-lived handoff from the conductor's preflight. The agreed target and
+# commands are in the intent. This guards stale dispatch, not user identity.
+ca_release_binding() {
+  local feature head tree intent
+  feature="$(ca_current)"
+  [ -n "$feature" ] && head="$(git rev-parse --verify -q HEAD)" || return 1
+  tree="${1:-$(ca_tree_sha)}" && intent="$(ca_intent_sha)" || return 1
+  [ -n "$tree" ] && printf '%s:%s:%s:%s\n' "$feature" "$head" "$tree" "$intent"
+}
+
 # A stable hash of the working-tree CONTENT (tracked + untracked, excluding
 # .coding-agent/), or a content hash when not in a git repo. Never mutates the
 # index.
@@ -113,7 +153,9 @@ ca_tree_sha() {
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     git ls-files -co --exclude-standard -z -- ':(exclude).coding-agent/' \
       | sort -z \
-      | while IFS= read -r -d '' f; do [ -f "$f" ] && shasum -a 256 "$f"; done \
+      | while IFS= read -r -d '' f; do
+          if [ -f "$f" ]; then shasum -a 256 -- "$f" || exit 1; fi
+        done \
       | shasum -a 256 | cut -d' ' -f1
   else
     find "$(ca_root)" -type f -not -path '*/.git/*' -not -path '*/.coding-agent/*' -print0 2>/dev/null \
@@ -121,22 +163,25 @@ ca_tree_sha() {
   fi
 }
 
-# Latest evidence line matching a kind, exit 0, and the current tree sha.
+# Test and review results also belong to one agreed version of the feature.
 evidence_match() { # kind  [tree_sha]
-  local ev kind tree
+  local ev kind tree intent
   ev="$(ca_evidence)"; kind="$1"; tree="${2:-$(ca_tree_sha)}"
   [ -f "$ev" ] || return 1
-  grep "\"kind\":\"$kind\"" "$ev" | grep '"exit":0' | grep "\"tree_sha\":\"$tree\"" | tail -1
+  intent="$(ca_intent_sha)" || return 1
+  grep -F "\"kind\":\"$kind\"" "$ev" | grep -F "\"tree_sha\":\"$tree\"" \
+    | grep -F "\"intent_sha\":\"$intent\"" | tail -1 | grep -F '"exit":0,'
 }
 
 # A revision can change the verification contract without changing the tree.
 # Match record.sh's JSON encoding even for quotes, pipes and regex characters.
-evidence_match_tier() { # kind tier tree_sha command
-  local ev
+evidence_match_tier() { # kind tier tree_sha command [intent_sha]
+  local ev intent
   ev="$(ca_evidence)"
   [ -f "$ev" ] && [ -n "$4" ] || return 1
+  intent="${5:-$(ca_intent_sha)}"; [ -n "$intent" ] || return 1
   grep -F "\"kind\":\"$1\"" "$ev" | grep -F "\"tier\":\"$2\"" \
-    | grep -F "\"tree_sha\":\"$3\"" | tail -1 \
+    | grep -F "\"tree_sha\":\"$3\"" | grep -F "\"intent_sha\":\"$intent\"" | tail -1 \
     | grep -F "\"cmd\":$(json_str "$4")," | grep -F '"exit":0,'
 }
 

@@ -42,8 +42,12 @@ command runs ─► evidence appended ─► gate matches current tree ─► pa
                                source bytes change
                                             │
                                             ▼
-                                          stale
+                                            stale
 ```
+
+Changing agreed requirements also retires the old proof. Evidence for the
+previous intent remains available for diagnosis. A command that spans a
+change of source or active scope cannot provide a passing result.
 
 Stale evidence remains in the audit trail. Run the command again to produce
 evidence for the new tree.
@@ -137,9 +141,10 @@ prove → review → clean → commit → deploy → observe
 The conductor runs `clean?` on the staged diff. When the Git hook is in place,
 it also reruns the gates through `clean?` before the commit lands.
 
-A known-healthy rollback target requires both a successful deploy and a later
-successful observation at the same tree. The previous commit is not assumed to
-be safe merely because it is previous.
+A known-healthy rollback target requires a successful deploy and a passing
+last observation in that attempt at the same tree and intent. A new deployment
+or rollback ends the previous health window. An interrupted release with no
+receipt keeps its lock until the target has been reconciled.
 
 ## Session recovery
 
@@ -157,6 +162,7 @@ The product ledger survives across features.
 | Section | Growth rule |
 |---|---|
 | Vision/current state | conductor-owned current snapshot |
+| Goals | Optional stable IDs, outcomes, priorities, dependencies, success criteria, progress, next actions and linked feature results. Startup includes up to five current or open goals within 1,200 bytes. |
 | Conventions | one line per agreed rule with its contract test or `test: none (<why>)`. Only the user's words change a rule |
 | Decisions | Append decisions and mark supersession. Superseded ADRs may move to `history.md` |
 | Backlog | Preserve the full deferred specification in the user's words until it ships |

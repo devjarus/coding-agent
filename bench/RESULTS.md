@@ -1,5 +1,28 @@
 # v8 candidate (2026-12-15)
 
+## Project setup and steering in rc.6
+
+Two fresh agents worked sequentially in the same disposable Node.js
+repository using a local snapshot of the plugin. The [first request and
+follow-up](../evals/cases/project-setup/README.md#two-session-nodejs-trial)
+produced one CSV CLI, one documented npm verification command, two linked
+goals and one active feature. Each session recorded a passing verification
+with a different intent digest. Five independent CLI probes passed after
+the second session. Weekly delivery stayed paused and JSON remained pending.
+This was one local trial, with no commit, deployment or paid CLI benchmark.
+
+In a separate CSV fixture, changing only the acceptance criteria left the
+test gate green on rc.5. On rc.6 it blocked immediately. The [offline
+exercise](../evals/test_steering.py) also checks that an old review cannot
+clear the new scope. It shows why adding a test for the changed behavior
+still matters. Fresh execution alone cannot establish coverage.
+
+Against rc.5 (`45f1280`), ordinary Codex entry instructions grew from
+10,782 to 11,272 source bytes. The optional steering guide adds 3,230 bytes
+when loaded. The two project setup guides add 4,250 bytes together. Four
+roles and five skills remain. The paired comparison against native and
+rules controls is still open. These checks do not measure model spend.
+
 ## Prototype and delivery modes
 
 In rc.5, the [offline mode tests](../evals/test_modes.py) traced zero gate

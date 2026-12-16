@@ -1,9 +1,12 @@
 ---
 name: implementation
-description: Plan a compatible edit across callers, persistent data or UI states. Includes the human design review procedure for user-facing changes.
+description: Set up builds, tests, runtime configuration, logging and packaging. Make compatible changes across callers, data and UI states, including human design review.
 ---
 
 # Make a compatible change
+
+For project setup, configuration, logging, containers or delivery tooling,
+use [project setup](${CLAUDE_SKILL_DIR}/rules/project-setup.md).
 
 Follow one operation through its actual callers. Write a failing behavior
 example, make the smallest change through the owning module, then refactor

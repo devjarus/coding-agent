@@ -7,6 +7,10 @@ l="$(ca_ledger)"
 [ -f "$l" ] || gate_result block "no ledger for active feature"
 sec="$(ledger_section "$l" intent | strip_comments)"
 [ -n "$(echo "$sec" | tr -d '[:space:]')" ] || gate_result block "intent is empty"
+goal="$(ca_goal_id "$l")"
+if [ -n "$goal" ]; then
+  reason="$(ca_goals linked "$goal" "$(ca_current)" 2>&1)" || gate_result block "goal $goal unavailable — $reason"
+fi
 plan="$(ledger_section "$l" plan | strip_comments)"
 [ -n "$(echo "$plan" | sed '/^[[:space:]]*1\.[[:space:]]*$/d' | tr -d '[:space:]')" ] \
   || gate_result block "delivery plan is empty — frame must include bounded ordered steps"

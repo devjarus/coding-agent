@@ -11,7 +11,7 @@
      test-command-<tier>: REQUIRED — the exact command approved for each tier,
                           e.g. `test-command-unit: npm test -- --runInBand`.
                           record.sh rejects substitutes.
-     deploy-command / health-check / rollback-command:
+     deploy-target / deploy-command / health-check / rollback-command:
                           REQUIRED with deploys: yes — the exact commands the
                           user approved. The conductor runs only these. -->
 goal:

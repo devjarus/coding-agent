@@ -59,6 +59,12 @@ coding-agent/
 - **One coordinator writer:** only the conductor edits ledger/product state.
 - **One evidence writer:** only `lib/record.sh` appends `evidence.jsonl`.
 - **Current-tree proof:** evidence cannot clear a gate after source changes.
+- **Scope changes reopen proof.** Test and review results must match the
+  active intent. Goals are optional product ledger entries. A progress update
+  never starts a feature or grants permission.
+- **Authorized releases** use `ca release` with the agreed target and the
+  user's words. Require exact commands and a healthy result after the last
+  deployment. Keep recovery distinct from successful delivery.
 - **Frozen command contract:** test evidence must use the intent’s exact command
   for that tier.
 - **User owns authority:** never invent intent agreement, a one-way-door

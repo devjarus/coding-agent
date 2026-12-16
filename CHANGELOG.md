@@ -5,6 +5,35 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.6] — 2026-12-15 — Ongoing goals and project setup
+
+### Added
+
+- Track optional outcomes, dependencies, priorities, linked features, progress
+  and next actions with `ca goals`. Steer a feature with the revised agreement.
+- Add on-demand repository and setup guides for native builds, configuration,
+  logging, tests, packaging and a shared verification command for local and CI use.
+- Add `ca release` for an authorized target, with independent review, exact
+  deployment and health commands, plus recovery after interruption.
+- Exercise project setup, steering across sessions, goal dependencies and
+  simulated deployments with offline checks.
+
+### Changed
+
+- Test, review and release evidence includes an intent digest. Existing
+  ledgers remain readable. Refresh evidence without this field before delivery.
+  Revised reviews must include the matching `reviewed-intent:` header.
+- Use `ca release --target <name> --answer "<permission>"` for delivery.
+  Active release plans now need an explicit `deploy-target:`. Reconcile prior
+  deployments before resuming. A rollback has its own evidence kind.
+
+### Fixed
+
+- Retire previous proof after acceptance changes even when the command and
+  source stay identical. Detect a change of scope or files during execution.
+- Reject substituted release commands, early or outdated health checks,
+  and redeploys that try to reuse a previous observation.
+
 ## [8.0.0-rc.5] — 2026-12-15 — Local prototypes and delivery modes
 
 ### Added

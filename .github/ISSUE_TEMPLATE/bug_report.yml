@@ -62,7 +62,7 @@ body:
     attributes:
       label: Plugin version
       description: From .claude-plugin/plugin.json
-      placeholder: "8.0.0-rc.5"
+      placeholder: "8.0.0-rc.6"
 
   - type: input
     id: claude-code-version

@@ -9,6 +9,7 @@
      line, in exactly the shape below. -->
 
 reviewed-tree: <the tree sha this review covered — `gates/lib.sh ca_tree_sha`>
+reviewed-intent: <the intent sha supplied to the reviewer — `gates/lib.sh ca_intent_sha`>
 base: <the diff base this review read>
 
 ## findings

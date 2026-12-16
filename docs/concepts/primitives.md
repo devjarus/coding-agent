@@ -9,7 +9,7 @@ A ledger is the durable account of what a feature means and what happened to it.
 
 ```text
 .coding-agent/
-├── product.md          bounded memory: conventions, decisions, backlog, recent shipped/learnings
+├── product.md          goals, conventions, decisions, backlog, recent shipped/learnings
 ├── history.md          every closed feature's full rollup, read on demand
 ├── CURRENT             active-feature stack
 └── <feature>/
@@ -38,15 +38,16 @@ Full search transcripts and intermediate agent context stay out of the ledger.
 Evidence is an append-only JSONL record written exclusively by `lib/record.sh`.
 
 ```json
-{"id":7,"kind":"test","tier":"e2e","cmd":"npm run test:e2e","exit":0,"stdout_sha":"…","tree_sha":"…","head":"…","at":"…","dur_s":12,"out_tail":"…"}
+{"id":7,"kind":"test","tier":"e2e","cmd":"npm run test:e2e","exit":0,"stdout_sha":"…","tree_sha":"…","intent_sha":"…","head":"…","at":"…","dur_s":12,"out_tail":"…"}
 ```
 
 | Field | Meaning |
 |---|---|
 | `id` | Monotonic feature-local identifier |
-| `kind` | `test`, `review`, `design`, `deploy`, `observe`, or `run` |
+| `kind` | `test`, `review`, `design`, `deploy`, `observe`, `rollback`, or `run` |
 | `tier` | Named verification tier such as `unit`, `integration`, or `e2e` |
-| `cmd` / `exit` | Exact command and real process result |
+| `cmd` / `exit` | Exact command and result. A mid-run scope or source change invalidates a check with exit 75. |
+| `intent_sha` | Digest of the feature's intent section, including its agreement and revision history |
 | `stdout_sha` | Digest of captured output |
 | `tree_sha` | Content identity of the project tree the result covers |
 | `head` / `at` | Git commit and UTC timestamp at execution |
@@ -58,8 +59,10 @@ intent's `test-command-<tier>` entry. Concurrent recorders serialize their
 appends. In Claude Code, the evidence hook blocks direct edits and obvious
 shell or interpreter writes as an extra guard against accidental edits.
 `proven?` checks the latest test result for each declared tier on the current
-tree. It must match the frozen command and pass. A newer failure or a change
-to the agreed command reopens proof even when the source stays the same.
+tree and intent. It must match the frozen command and pass. A newer failure
+or changed acceptance case reopens proof even when the command stays the same.
+Existing ledgers remain readable. Refresh older results without an intent
+digest and recheck any prior live release directly before taking further action.
 
 Evidence proves execution. It does not decide whether the result is sufficient
 to advance.

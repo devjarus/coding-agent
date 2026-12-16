@@ -1,6 +1,6 @@
 {
   "name": "coding-agent",
-  "version": "8.0.0-rc.5",
+  "version": "8.0.0-rc.6",
   "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
   "author": {
     "name": "Suraj",
@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "Coding Agent",
     "shortDescription": "Local prototypes and verified software delivery.",
-    "longDescription": "Choose Prototype for local output only. Default, Fast and Economy coordinate delivery with integrated tests and independent review when required.",
+    "longDescription": "Track goals across sessions, set up project builds and verify changes before authorized releases. Choose Prototype for local output only, or Default, Fast or Economy for delivery.",
     "developerName": "Suraj",
     "category": "Developer Tools",
     "capabilities": [
