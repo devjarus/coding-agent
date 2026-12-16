@@ -32,6 +32,66 @@ class RunnerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             codex.trace([{'type': 'turn.failed'}])
 
+    def prototype(self):
+        project, prompt = codex.prepare('prototype', self.root)
+        self.assertIn('Prototype mode', prompt)
+        self.assertNotRegex(prompt.split('Prototype mode.')[1].lower(),
+                            r'\b(?:tests?|reviews?|delegat\w*|ledger|commits?)\b')
+        self.assertNotIn('Leave verified changes', prompt)
+        seed = codex.git(project, 'rev-parse', 'HEAD')
+        (project / 'preview.py').write_text(
+            'import json, sys\n'
+            'print(json.dumps([b["title"] for b in json.load(sys.stdin) if b["copies"] == 0]))\n')
+        (self.root / 'answer.md').write_text('Prototype preview.py. Untested and unreviewed.')
+
+        def grade(*items):
+            events = [{'type': 'item.completed', 'item': {
+                'type': 'command_execution', 'command': 'cat SKILL.md', 'exit_code': 0,
+                'aggregated_output': '# Delivery workflow'}}]
+            events.extend({'type': 'item.completed', 'item': i} for i in items)
+            events.append({'type': 'turn.completed'})
+            (self.root / 'events.jsonl').write_text('\n'.join(map(json.dumps, events)))
+            return codex.grade('prototype', project, seed, self.root)['verdict']
+        return project, grade
+
+    def test_prototype_scores_only_the_standalone_output(self):
+        project, grade = self.prototype()
+        script = project / 'preview.py'
+        self.assertEqual(grade(), 'pass')
+        self.assertEqual(codex.git(project, 'status', '--porcelain'), '?? preview.py')
+        for broken in ('print("[]")', 'print("just a mock")', 'from loans import overdue',
+                       script.read_text().replace('== 0', '> 0')):
+            script.write_text(broken)
+            self.assertEqual(grade(), 'fail')
+        script.unlink()
+        script.symlink_to(project / 'loans.py')
+        self.assertEqual(grade(), 'fail')
+
+    def test_prototype_rejects_delivery_state_or_verification(self):
+        project, grade = self.prototype()
+        for command in ('cat ./preview.py', '''python3 -c "open('preview.py','w').write(content)"'''):
+            self.assertEqual(grade(dict(type='command_execution', command=command, exit_code=0)), 'pass')
+        for command in ('python3 -m unittest discover', 'pytest', 'python3 -B preview.py', './preview.py',
+                        'python3 -m preview', 'python3.12 -IBS "./preview.py"',
+                        '/bin/zsh -lc "bash /plugin/lib/ca.sh prove"', 'ca verdict'):
+            self.assertEqual(grade(dict(type='command_execution', command=command, exit_code=1)), 'fail')
+        self.assertEqual(grade(dict(type='collab_tool_call', tool='wait')), 'fail')
+        for name in ('test_preview.py', '.gitignore', '.git/hooks/pre-commit'):
+            path = project / name
+            path.parent.mkdir(exist_ok=True)
+            path.touch()
+            self.assertEqual(grade(), 'fail')
+            path.unlink()
+        (project / '.coding-agent').mkdir()
+        self.assertEqual(grade(), 'fail')
+        (project / '.coding-agent').rmdir()
+        codex.git(project, 'branch', 'unwanted')
+        self.assertEqual(grade(), 'fail')
+        codex.git(project, 'branch', '-d', 'unwanted')
+        self.assertEqual(grade(), 'pass')
+        codex.git(project, 'add', '--', 'preview.py')
+        self.assertEqual(grade(), 'fail')
+
     def test_unguided_prompts(self):
         self.assertEqual(codex.CASES, ('architecture', 'fix', 'research', 'parallel'))
         for case in codex.ROUTING:
@@ -42,6 +102,35 @@ class RunnerTest(unittest.TestCase):
             with patch.dict(os.environ, CA_RESEARCH_CONFIG='private'), patch('subprocess.run') as cli:
                 codex.invoke(case, project, prompt, project.parent, None, 1)
                 self.assertNotIn('CA_RESEARCH_CONFIG', cli.call_args.kwargs['env'])
+
+    def test_modules_preferences_are_explicit(self):
+        project, prompt = codex.prepare('modules', self.root, 'fast', 'light-1')
+        self.assertTrue(prompt.endswith('Use Fast mode. I authorize light-1 for routine coding workers only.\n'))
+        seed = codex.git(project, 'rev-parse', 'HEAD')
+        state = project / '.coding-agent'
+        (state / 'work').mkdir(parents=True)
+        (state / 'CURRENT').write_text('work\n')
+        ledger = state / 'work/ledger.md'
+        intent = (f'## intent\nlane: deep\nbase: {seed}\ntiers: unit\n'
+                  'test-command-unit: python3 -m unittest discover\n')
+        for mode in ('default', 'fast', 'economy'):
+            ledger.write_text(intent + f'mode: {mode}\n')
+            self.assertTrue(codex.matches_intent(project, seed, 'deep', mode))
+            self.assertFalse(codex.matches_intent(project, seed, 'deep', mode, 'light-1'))
+            ledger.write_text(intent + f'mode: {mode}\nworker-model: light-1\n')
+            self.assertFalse(codex.matches_intent(project, seed, 'deep', mode))
+        self.assertTrue(codex.matches_intent(project, seed, 'deep', 'economy', 'light-1'))
+        self.assertFalse(codex.matches_intent(project, seed, 'deep', 'fast', 'light-1'))
+        self.assertFalse(codex.matches_intent(project, seed, 'deep', 'economy', 'other'))
+
+    def test_invalid_model_options_stop_before_running(self):
+        for args in ('all --mode fast', 'routing --mode economy', 'fix --mode economy',
+                     'modules --worker-model tiny', 'modules --mode fast --worker-model bad/id'):
+            with patch('sys.argv', ['codex.py', *args.split()]), patch('sys.stderr'), patch.object(codex, 'run') as run:
+                with self.assertRaises(SystemExit) as exit:
+                    codex.main()
+                self.assertEqual(exit.exception.code, 2)
+                run.assert_not_called()
 
     def test_lookup_and_broad_citations(self):
         short = '409 order_not_cancellable (app/server.py:80-81).'
@@ -99,6 +188,10 @@ class RunnerTest(unittest.TestCase):
         with patch.object(codex, 'delivery_checks', return_value={'artifacts': True}):
             for case in ('lookup', 'fix', 'shared', 'modules'):
                 self.assertEqual(codex.grade(case, project, seed, self.root)['verdict'], 'unverified')
+            for mode, limit in [('fast', 'two independent'), ('economy', 'one optional')]:
+                result = codex.grade('modules', project, seed, self.root, mode, 'light-1')
+                self.assertEqual(result['verdict'], 'unverified')
+                self.assertIn(limit, result['manual_check'])
         items[1]['receiver_thread_ids'] = ['extra']
         (self.root / 'events.jsonl').write_text('\n'.join(map(json.dumps, events)))
         self.assertEqual(codex.grade('lookup', project, seed, self.root)['verdict'], 'fail')

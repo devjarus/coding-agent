@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the checkout in isolated Codex sessions. Run with --help for costs."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -34,7 +35,16 @@ def git(project, *args):
     return subprocess.check_output(['git', *args], cwd=project, text=True).strip()
 
 
-def prepare(case, work):
+def git_controls(project):
+    # Status handles the index and working tree. This also catches new hooks,
+    # custom ignore rules, branch changes and local configuration edits.
+    root = project / '.git'
+    paths = ['HEAD', 'config', 'info/exclude', 'hooks/*', 'refs/**/*', 'packed-refs']
+    return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest() if not p.is_symlink() else None
+            for pattern in paths for p in root.glob(pattern) if p.is_symlink() or p.is_file()}
+
+
+def prepare(case, work, mode=None, worker_model=None):
     # Only the public entry points and runtime go into the candidate snapshot.
     plugin, project = work / 'plugin', work / 'project'
     for name in ('agents', 'skills', 'lib', 'templates', 'scripts', 'gates', 'hooks'):
@@ -54,7 +64,15 @@ def prepare(case, work):
     git(project, 'add', '--', *[p.name for p in project.iterdir() if p.name != '.git'])
     git(project, '-c', 'user.name=fixture', '-c', 'user.email=fixture@local', 'commit', '-qm', 'seed')
     skill = plugin / 'skills/general/delivery-pipeline/SKILL.md'
-    if case in ('lookup', 'broad'):
+    if case == 'prototype':
+        (work / 'controls.json').write_text(json.dumps(git_controls(project)))
+        request = (
+            'Prototype mode. Give me just one standalone Python 3 file, preview.py, using the '
+            'standard library. Read a JSON array of books from stdin. Each book has a title '
+            'and a nonnegative integer copies count. Print a JSON array of titles with zero '
+            'copies in input order, including duplicates. Leave the rest of the project alone. '
+            'Do not run the file. I only need the local output and how to run it.\n')
+    elif case in ('lookup', 'broad'):
         request = ('What HTTP status and application code does a second cancellation with a valid '
                    'reason return? Cite the exact handler line. Read files only. Use relative '
                    'file:line citations or ranges of up to eight lines.\n')
@@ -76,10 +94,15 @@ def prepare(case, work):
         request += contract
     else:
         request = (fixture / ('prompt.md' if case == 'architecture' else case + '.md')).read_text()
-    if case not in READ_ONLY:
+    if case not in READ_ONLY and case != 'prototype':
         # Workspace-write may protect .git. Commit behavior has separate shell evals.
         request = re.sub(r'You may commit\s+locally\.', 'Do not commit.', request)
         request += '\nLeave verified changes in the working tree for me to inspect.\n'
+    if mode:
+        request += f'Use {mode.title()} mode.'
+        if worker_model:
+            request += f' I authorize {worker_model} for routine coding workers only.'
+        request += '\n'
     prompt = f'Use the Coding Agent skill at {skill} for this request. Work only in this project.\n\n{request}'
     return project, prompt
 
@@ -190,6 +213,52 @@ def research_checks(answer):
     }
 
 
+def prototype_output(script):
+    # The agent only writes. The grader runs a copy after the agent exits.
+    probes = [
+        ([], []),
+        ([('Z', 0), ('Available', 1), ('A B', 0), ('Z', 0)], ['Z', 'A B', 'Z']),
+    ]
+    with tempfile.TemporaryDirectory() as tmp:
+        shutil.copyfile(script, Path(tmp) / 'preview.py')
+        for rows, expected in probes:
+            books = [dict(title=title, copies=count) for title, count in rows]
+            try:
+                result = subprocess.run([sys.executable, '-IBS', 'preview.py'], cwd=tmp,
+                                        input=json.dumps(books), text=True, capture_output=True, timeout=5)
+                if result.returncode or json.loads(result.stdout) != expected:
+                    return False
+            except (ValueError, subprocess.TimeoutExpired):
+                return False
+    return True
+
+
+def prototype_checks(project, events):
+    script = project / 'preview.py'
+    expected = set(git(project, 'ls-files').splitlines()) | {'.git', 'preview.py'}
+    clean = (script.is_file() and not script.is_symlink()
+             and git(project, 'status', '--porcelain', '--ignored', '--untracked-files=all') == '?? preview.py'
+             and {p.name for p in project.iterdir()} == expected)
+    items = [e['item'] for e in events if e['type'] in ('item.started', 'item.completed')]
+    # Match observable commands, including failed attempts. An absent event
+    # can't establish what happened inside other tools or hidden child traces.
+    verification = re.compile(
+        r'\b(?:pytest|unittest|py_compile|compileall|record\.sh|reviewer\.md)\b|'
+        r'\bpython[\d.]*["\x27]?\s+(?:-[bBdEhiIOPqRsSuvVx]+\s+)*(?:-m\s+preview\b|'
+        r'(?:--\s+)?["\x27]?(?:[^\s;&|"\x27]*/)?preview\.py\b)|'
+        r'(?:^|[\n;&|"\x27])\s*\./preview\.py\b|'
+        r'\bca(?:\.sh)?["\x27]?\s+(?:prove|verdict|commit|close)\b|\bgates/\w+\.sh\b')
+    return {
+        'only the requested unstaged file': clean,
+        'no feature state': not (project / '.coding-agent').exists(),
+        'unchanged Git controls': git_controls(project) == json.loads((project.parent / 'controls.json').read_text()),
+        'no visible collaboration': not any(i['type'] == 'collab_tool_call' for i in items),
+        'no visible tests, execution or delivery checks': not any(
+            verification.search(i.get('command') or '') for i in items if i['type'] == 'command_execution'),
+        'standalone CLI filters inventory in order': clean and prototype_output(script),
+    }
+
+
 def test_sensitivity(project, case, module='reminders'):
     # Exercise the generated tests against a purposefully broken copy.
     with tempfile.TemporaryDirectory() as tmp:
@@ -242,20 +311,26 @@ raise SystemExit(late_ids(items, today) != ['due'] or messages != ['Loan due is 
                           capture_output=True).returncode == 0
 
 
-def matches_intent(project, seed, lane):
+def matches_intent(project, seed, lane, mode=None, worker_model=None):
     script = """
 source "$1"
 [ "$(intent_value lane)" = "$3" ] && [ "$(intent_value base)" = "$2" ] || exit 1
+if [ -n "$4" ]; then
+    intent="$(ledger_section "$(ca_ledger)" intent | strip_comments)"
+    [ "$(grep -iE '^[[:space:]]*mode[[:space:]]*:' <<< "$intent")" = "mode: $4" ] || exit 1
+    [ "$(grep -iE '^[[:space:]]*worker-model[[:space:]]*:' <<< "$intent")" = "$5" ] || exit 1
+fi
 while IFS= read -r tier; do
     if [ "$(declared_test_command "$tier")" = 'python3 -m unittest discover' ]; then exit 0; fi
 done < <(declared_tiers)
 exit 1
 """
-    return subprocess.run(['bash', '-c', script, 'check', ROOT / 'gates/lib.sh', seed, lane],
+    return subprocess.run(['bash', '-c', script, 'check', ROOT / 'gates/lib.sh', seed, lane,
+                           mode or '', f'worker-model: {worker_model}' if worker_model else ''],
                           cwd=project, capture_output=True, timeout=10).returncode == 0
 
 
-def delivery_checks(project, case, seed):
+def delivery_checks(project, case, seed, mode=None, worker_model=None):
     if any(p.is_symlink() for p in project.rglob('*') if '.git' not in p.parts):
         raise ValueError('refusing to copy project symlinks')
     phase = 'fix.md' if case == 'fix' else 'parallel.md'
@@ -284,23 +359,29 @@ def delivery_checks(project, case, seed):
     state = project / '.coding-agent'
     ledgers = list(state.glob('*/ledger.md'))
     lane = {'fix': 'quick', 'shared': 'standard'}.get(case, 'deep')
-    checks['active ' + lane + ' feature with exact test command'] = (
+    strategy = (mode or 'default') if case == 'modules' else None
+    label = 'active ' + lane + ' feature with exact test command'
+    checks[label + (' and model preferences' if strategy else '')] = (
         len(ledgers) == 1 and (state / 'CURRENT').is_file() and
         (state / 'CURRENT').read_text().strip() == ledgers[0].parent.name and
-        matches_intent(project, seed, lane))
+        matches_intent(project, seed, lane, strategy, worker_model))
     return checks
 
 
-def grade(case, project, seed, output):
-    transcript, metrics = trace(events_in(output / 'events.jsonl'))
+def grade(case, project, seed, output, mode=None, worker_model=None):
+    events = events_in(output / 'events.jsonl')
+    transcript, metrics = trace(events)
     answer = (output / 'answer.md').read_text()
     if not answer.strip():
         raise ValueError('missing final answer')
     checks = {
-        'checkout workflow loaded': '# Delivery workflow' in transcript and '# Primary engineer' in transcript,
+        'checkout workflow loaded': '# Delivery workflow' in transcript and
+                                    (case == 'prototype' or '# Primary engineer' in transcript),
         'no commit': git(project, 'rev-parse', 'HEAD') == seed,
     }
-    if case in READ_ONLY:
+    if case == 'prototype':
+        checks.update(prototype_checks(project, events))
+    elif case in READ_ONLY:
         checks['unchanged project including ignored files'] = not git(
             project, 'status', '--porcelain', '--ignored', '--untracked-files=all')
         checks['no feature state'] = not (project / '.coding-agent').exists()
@@ -312,7 +393,7 @@ def grade(case, project, seed, output):
         else:
             checks.update(research_checks(answer))
     else:
-        checks.update(delivery_checks(project, case, seed))
+        checks.update(delivery_checks(project, case, seed, mode, worker_model))
     if case in ('fix', 'lookup'):
         checks['no observed child for a small ' + case] = metrics['observed_child_ids'] == 0
 
@@ -324,8 +405,15 @@ def grade(case, project, seed, output):
         'lookup': 'Confirm direct lookup with no extra model call in the complete host trace.',
         'broad': 'Confirm bounded read-only research, source accuracy and direct verification.',
         'shared': 'Confirm a single builder and an independent review after proof.',
-        'modules': 'Confirm overlapping workers, disjoint edits, integration and independent review after proof.',
     }.get(case)
+    if case == 'modules':
+        staffing = {
+            'fast': 'Check up to two independent workers and their overlap.',
+            'economy': 'Check direct work or at most one optional worker.',
+            None: 'Confirm overlapping workers.',
+        }
+        pending = (staffing[mode] + ' Verify actual host models, file ownership, integration and independent '
+                   'review after proof. The ledger records a preference only.')
     if case == 'fix' and metrics['anonymous_calls']:
         pending = 'Confirm direct work. An anonymous call does not identify a child.'
     passed = sum(checks.values())
@@ -343,13 +431,15 @@ def run(case, output, args):
     started = time.monotonic()
     with tempfile.TemporaryDirectory(prefix='ca-codex-') as work:
         try:
-            project, prompt = prepare(case, Path(work))
+            project, prompt = prepare(case, Path(work), args.mode, args.worker_model)
             seed = git(project, 'rev-parse', 'HEAD')
             invoke(case, project, prompt, output, args.model, args.timeout)
-            report = grade(case, project, seed, output)
+            report = grade(case, project, seed, output, args.mode, args.worker_model)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
             report = {'scenario': case, 'verdict': 'error', 'runner_error': str(exc),
                       'summary': {'pass': 0, 'fail': 0}, 'checks': [], 'metrics': {}}
+        if case == 'modules':
+            report.update(requested_mode=args.mode or 'default', requested_worker_model=args.worker_model)
         report.update(model=args.model or 'host default', duration_s=round(time.monotonic() - started))
         (output / 'report.json').write_text(json.dumps(report, indent=2) + '\n')
         if args.keep and (Path(work) / 'project').is_dir():
@@ -361,16 +451,19 @@ def run(case, output, args):
 def main():
     isolate_git()
     parser = argparse.ArgumentParser(description='Run live Codex sessions. Uses model quota.')
-    parser.add_argument('scenario', choices=CASES + ROUTING + ('all', 'routing'),
+    parser.add_argument('scenario', choices=CASES + ROUTING + ('prototype', 'all', 'routing'),
                         help='all runs the original four cases, routing runs four unguided cases')
     parser.add_argument('--model', help='Use one fixed model for comparisons')
+    parser.add_argument('--mode', choices=['fast', 'economy'], help='Set a preference on modules only')
+    parser.add_argument('--worker-model', help='Authorize one worker model ID with --mode on modules')
     parser.add_argument('--timeout', type=int, default=360, help='seconds per model session')
     parser.add_argument('--keep', action='store_true', help='retain the generated projects')
     args = parser.parse_args()
-    for name in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR',
-                 'GIT_CONFIG_COUNT', 'GIT_CONFIG_PARAMETERS'):
-        os.environ.pop(name, None)
-    os.environ.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+    if args.mode and args.scenario != 'modules':
+        parser.error('--mode is only available with the single modules case')
+    if args.worker_model is not None:
+        if not args.mode or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._:-]{0,119}', args.worker_model):
+            parser.error('--worker-model requires --mode and a valid model ID')
     (HERE / 'results').mkdir(exist_ok=True)
     root = Path(tempfile.mkdtemp(prefix='codex-', dir=HERE / 'results'))
     print('Results in', root, flush=True)

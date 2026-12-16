@@ -1,6 +1,6 @@
 {
   "name": "coding-agent",
-  "version": "8.0.0-rc.4",
+  "version": "8.0.0-rc.5",
   "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
   "author": {
     "name": "Suraj",
@@ -23,8 +23,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Coding Agent",
-    "shortDescription": "Software delivery workflow for Codex.",
-    "longDescription": "Start with delivery-pipeline. The primary engineer works directly or coordinates isolated research, parallel implementation and independent review. Five focused skills apply across stacks.",
+    "shortDescription": "Local prototypes and verified software delivery.",
+    "longDescription": "Choose Prototype for local output only. Default, Fast and Economy coordinate delivery with integrated tests and independent review when required.",
     "developerName": "Suraj",
     "category": "Developer Tools",
     "capabilities": [
@@ -34,7 +34,7 @@
     "websiteURL": "https://github.com/devjarus/coding-agent",
     "defaultPrompt": [
       "Use $coding-agent:delivery-pipeline to implement this feature.",
-      "Use $coding-agent:delivery-pipeline to diagnose and fix this bug.",
+      "Use $coding-agent:delivery-pipeline in Prototype mode. Build a local demo and show me how to open it.",
       "Use $coding-agent:delivery-pipeline to review this change."
     ],
     "brandColor": "#2563EB"

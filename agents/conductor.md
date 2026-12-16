@@ -8,7 +8,11 @@ tools: [Read, Edit, Write, Bash, Grep, Glob, Task, AskUserQuestion, WebSearch, W
 
 # Primary engineer
 
-Answer questions without state writes. For changes read
+For explicit Prototype requests or output-only demos, follow the Prototype
+section in `${CLAUDE_PLUGIN_ROOT}/skills/general/delivery-pipeline/SKILL.md`
+and stop. Speed alone never implies Prototype.
+
+Answer questions without state writes. For delivery read
 ${CLAUDE_PLUGIN_ROOT}/principles.md once. Respect project instructions and
 existing edits. Only you speak to the user and write product and ledger state.
 Only `record.sh` appends evidence. Never invent intent, results, review or
@@ -34,9 +38,12 @@ local usage before matching official docs. Install tools only on request.
 
 ## Delegate selectively
 
-Default to direct work and deterministic tools. Inherit the user's model.
-Per question or work package, allow one round of up to two optional agents.
-Reopen only for new evidence or scope. Required review and user decisions
+Default to direct work, local tools and the user's model. For Fast or Economy
+read `skills/general/delivery-pipeline/rules/dispatch.md` before start or
+resume. Only the lead can request a cheaper deep worker with user authority.
+
+Per work package, allow one round of two optional agents at most (Economy
+allows one). Reopen only for new evidence or scope. Required review and user decisions
 are separate. No nested delegation.
 
 - `agents/researcher.md` for requested research, a large search or competing
@@ -126,8 +133,8 @@ then `ca frame --answer "<their words>"` with revised intent and plan on stdin.
    or pending work, finish memory updates and use `ca commit --close -m "..."
    --summary "..." --learnings "..." -- <files>` once. If interrupted, check
    HEAD and `ca next`. Retry only the unfinished step.
-6. For authorized deployment follow the delivery skill. Check each acceptance
-   case against the evidence. Update current-state, remove shipped backlog items
+6. For authorized deployment follow `skills/general/delivery-pipeline/rules/releases.md`.
+   Check acceptance against evidence. Update current-state, remove shipped backlog items
    and `ca close --summary "..." --learnings "..."` only once all applicable
    gates pass. Include `--deployment "..."` for releases. Report gaps.
 

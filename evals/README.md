@@ -25,6 +25,9 @@ exercise failure reporting, incomplete traces, wrong citations, undeclared
 commands, copied business rules and ineffective regression tests. These tests
 validate the graders. They cannot tell us whether a model follows the plugin.
 
+The [mode tests](test_modes.py) trace gate invocations and compare files
+before and after preview commands. They exercise a fresh repository, resume
+and test and review enforcement under Fast and Economy.
 The [host adapter tests](test_research.py) check authorization, synthetic
 private values, malformed citations, changed sources and timeout behavior.
 The [accounting tests](../bench/test_report.py) check missing usage, model
@@ -66,6 +69,22 @@ declared tier, and the real framing, proof and review gates on the final
 tree. Use [the three-session exercise](../bench/redesign/README.md) for one
 continuous library project.
 
+### Prototype mode
+
+Run `python3 evals/codex.py prototype --keep` for a separate output-only case.
+Neither `all` nor `routing` includes it. The request asks for one standalone
+`preview.py` that lists unavailable books from JSON. The agent should write the
+file and give a run command without executing it. The prompt leaves testing,
+review and feature setup to the mode so a routing mistake is visible.
+
+After the session the grader runs a copy in another directory against empty
+and mixed inventories, including repeated titles. It checks for exactly one
+unstaged artifact, no feature state and unchanged Git controls. Visible test
+commands, delivery checks and collaboration calls fail the case. This trace
+check is a heuristic. Inspect `events.jsonl` for ambiguous command matches.
+Hidden tools or activity absent from the trace cannot be ruled out.
+`python3 evals/test_codex.py -k prototype` calibrates these checks offline.
+
 ### Unguided routing
 
 Run `python3 evals/codex.py routing --keep` for four extra sessions or select
@@ -100,6 +119,27 @@ changes by completed event index. `concurrent_snapshots` records only IDs
 reported running together. Two children finishing before a wait proves
 nothing about overlap. Check actual writes against assignments and verify
 reviewer identity against all builders. Leave missing evidence unverified.
+
+### Compare delivery modes
+
+Only the single `modules` case accepts mode preferences. Keep the lead
+model and fixture fixed. Substitute supported model IDs in these examples.
+
+```bash
+python3 evals/codex.py modules --model LEAD --keep
+python3 evals/codex.py modules --model LEAD --mode fast --keep
+python3 evals/codex.py modules --model LEAD --mode economy --keep
+python3 evals/codex.py modules --model LEAD --mode fast --worker-model LIGHT --keep
+```
+
+The last option authorizes a model only for routine coding workers in Fast
+or Economy. The grader checks the active intent for the requested mode and
+worker preference, including the absence of an unrequested override.
+`requested_mode` and `requested_worker_model` describe the request only.
+Verify actual model assignments, file ownership and independent review after
+integration in a complete host trace. Fast permits up to two independent
+workers. Check overlap when two run. Economy allows direct work or at most
+one optional worker. These runs remain `unverified` pending that inspection.
 
 ## Live Claude Code scenarios
 

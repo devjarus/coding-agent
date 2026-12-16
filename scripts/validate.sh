@@ -210,6 +210,12 @@ for route in routes:
     assert skill.read_text().splitlines()[1] == "name: " + skill.parent.name, route
     assert str(skill.relative_to(root)) in conductor, route
 
+delivery = root / entry
+for name in ("dispatch.md", "releases.md"):
+    rule = "rules/" + name
+    assert ("${CLAUDE_SKILL_DIR}/" + rule) in (delivery / "SKILL.md").read_text()
+    assert (delivery / rule).is_file() and ("skills/general/delivery-pipeline/" + rule) in conductor
+
 design = root / "skills/general/software-design"
 assert "${CLAUDE_SKILL_DIR}/rules/c4.md" in (design / "SKILL.md").read_text()
 assert (design / "rules/c4.md").stat().st_size > 0

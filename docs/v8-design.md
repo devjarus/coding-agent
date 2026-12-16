@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Implemented in 8.0.0-rc.4.** Keep one engineer in charge.
+**Updated in 8.0.0-rc.5.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
@@ -13,12 +13,15 @@ changes or deploy.
 
 ## What happens on each request
 
-The conductor reads the request and relevant project rules, then chooses a
-path in the same turn. There is no classifier call. Risk decides which checks
+[Prototype](concepts/workflow.md#execution-modes) stops at local output.
+Default, Fast and Economy apply to delivery. The conductor reads the request
+and relevant project rules, then chooses a path in the same turn.
+There is no classifier call. Risk decides which checks
 apply. Independence decides whether more people can work at once.
 
 | Request | Who does the work | What must survive |
 |---|---|---|
+| Make a local prototype | Conductor creates the draft directly. | The artifact, how to run it and an unverified label. No delivery state. |
 | Explain a function or draw a C4 map | Conductor answers from sources. One researcher can take a broad investigation. | Answer, source locations and unknowns in the conversation. No project writes. |
 | Fix a local boundary bug | Conductor reproduces the failure and fixes it. | One-step quick plan, regression test, current proof and a short handoff. |
 | Add a feature with coupled edits | Conductor implements it, then an independent reviewer checks the integrated result. | Standard plan, contracts, proof and review. |
@@ -123,11 +126,15 @@ v8 feature can resume without migration.
 
 ### Optional smaller or local model
 
-Keep `model: inherit` on every role. First decide whether a research task
+Keep `model: inherit` on every role. For independent deep coding work in Fast
+or Economy, the lead may request a user-authorized cheaper model for an
+individual worker through the host. The lead owns integration and high-risk
+decisions. Keep independent review on the selected model.
+
+The separate research adapter is read-only. First decide whether a research task
 needs delegation. Only then may the host offer a user-enabled cheaper model
 for a read-only extraction, such as finding callers across many modules.
-Use one researcher slot and one attempt. Keep code changes, consequential
-reasoning, integration and independent review on the selected model.
+Use one researcher slot and one attempt. The adapter never implements code.
 
 The host must identify the authorized model, allowed source scope and data
 boundary. Pass only the necessary excerpts. Exclude secrets. Local-only

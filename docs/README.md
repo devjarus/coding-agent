@@ -14,7 +14,7 @@ primary engineer works alone, delegates research or runs parallel builds.
 | [Evaluations](../evals/README.md) | Offline checks, scenario coverage and live model trials |
 | [Principles](../principles.md) | Engineering decisions shared across roles and skills |
 | [Primitives](concepts/primitives.md) | Ledger, evidence, and gate semantics |
-| [Workflow](concepts/workflow.md) | Control loop, architecture dialogue, dispatch, and routing |
+| [Workflow](concepts/workflow.md) | [Execution modes](concepts/workflow.md#execution-modes), delivery loop, architecture dialogue and delegation |
 | [Optional research](concepts/research.md) | Trusted host configuration, local data boundaries and caller extraction |
 | [Lifecycle](concepts/lifecycle.md) | Feature state, evidence currency, interruption, deployment, and recovery |
 | [Contributor guide](../AGENTS.md) | Repository structure, invariants, validation, and releases |

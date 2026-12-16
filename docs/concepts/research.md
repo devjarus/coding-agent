@@ -3,8 +3,8 @@
 Start with local search, compiler references or a parser. Use this experiment
 only if classifying many possible calls still warrants a separate context.
 The conductor spends one optional researcher slot on a single host invocation.
-All four roles keep the user's model. This command cannot write a ledger,
-change code, record proof or approve a review.
+The adapter is separate from [worker model selection](workflow.md#execution-modes).
+This command cannot write a ledger, change code, record proof or approve a review.
 
 ## Enable for one project
 

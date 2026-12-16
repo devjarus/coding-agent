@@ -19,10 +19,13 @@ User in Claude Code or Codex
       │
       ▼
 Conductor (primary engineer) ◄── skills on demand
-      │    ├── Researcher → findings and sources
-      │    ├── Worker     → scoped changes
-      │    └── Reviewer   → independent findings
-      ▼
+      ├── Prototype → local output only
+      │
+      └── Delivery
+           ├── Researcher → findings and sources
+           ├── Worker     → scoped changes
+           └── Reviewer   → independent findings
+           ▼
 Integrated project tree + .coding-agent/ state
       │
       ├── lib/    → ledger and recorded evidence
@@ -35,7 +38,10 @@ committed technical documentation.
 
 ## 2. Control plane
 
-The conductor resolves the first unmet gate and resumes the same loop.
+The user may request a local [Prototype](docs/concepts/workflow.md#execution-modes).
+It produces an unverified artifact without entering or modifying a delivery
+workflow. For delivery, the conductor resolves the first unmet gate and
+resumes the same loop.
 
 ```text
 read durable state
@@ -65,7 +71,10 @@ for the full gate table when resuming or investigating a block.
 ## 3. Role architecture
 
 The four prompts in `agents/` define responsibilities. Each dispatch creates
-a fresh instance that inherits the host model. The conductor stays in the
+a fresh instance that inherits the host model by default. Fast and Economy
+can request a user-authorized lower-cost model for an independent coding
+worker through the host. Model selection and concurrency are host capabilities.
+No project value authorizes a provider change. The conductor stays in the
 main conversation and can complete a small change alone.
 
 | Role | Responsibility | Write scope |
@@ -179,6 +188,11 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 
 ### 7.3 `lib/ca.sh`
 
+- `start --mode prototype` prints draft guidance without opening a feature.
+  `preview -- <files>` lists existing local artifacts without executing them.
+  Neither command records evidence or advances any gate.
+- `start` persists the delivery mode and optional requested worker model in
+  the intent. The lead applies the policy through host-native delegation.
 - The loop's mechanics as one command each: `next`, `start` (with lane, base
   commit, and optionally frame + freeze), `frame`, `prove` (every declared tier),
   `verdict`, `waive design`, `commit` (explicit paths → `clean?` → commit),

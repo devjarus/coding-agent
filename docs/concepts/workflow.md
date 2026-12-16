@@ -1,7 +1,56 @@
 # Workflow
 
 The conductor is the primary engineer. One workflow adapts to scope, risk and
-opportunities for parallel work. All changes need proof on the integrated tree.
+opportunities for parallel work. Delivery requires proof on the integrated tree.
+
+## Execution modes
+
+**Prototype** is a local draft requested explicitly by the user. Build the
+output directly and give its location, how to open or run it, and the label
+“Prototype · unverified”. Prefer sample data and reversible changes. Skip
+the delivery ledger, test work, code review and design approval workflow.
+A request for speed alone keeps the delivery checks.
+
+Both commands below are optional. The first prints guidance only. The second
+lists existing nonempty local files without running them. Neither creates the
+artifact, writes state, installs hooks or changes the active feature.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start demo --mode prototype
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" preview -- demo.html
+```
+
+Keep preview files separate from active work. Editing the same working tree
+can invalidate existing proof. Prototype grants no permission to commit,
+publish, deploy or perform irreversible operations. To deliver a draft, start
+or resume a normal feature, assess its risk, verify the integrated work and
+obtain all applicable approvals. A prototype cannot satisfy a gate.
+
+**Default**, **Fast** and **Economy** control how the lead allocates delivery
+work. The lane still controls who may implement and when review applies.
+Select a mode through the request. The conductor passes it to `ca start`.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start reminders --mode fast --lane deep \
+  --worker-model "<approved-model>" --answer "<user's words>" < frame.md
+```
+
+- Default keeps direct work and selective delegation. Existing ledgers
+  without a mode continue in Default.
+- Fast favors up to two concurrent workers for independent deep tasks.
+  Assign distinct implementation and test files, a stable interface and
+  short pseudocode for tricky behavior. Integrate once.
+- Economy uses deterministic tools first. Use at most one optional delegate
+  per work package. A small edit stays with the lead.
+
+Only deep Fast or Economy work accepts `--worker-model`. Omit it to keep the
+host default. Use an authorized lower-cost worker only when the user asks.
+The lead passes the chosen name to the host for that worker alone. The CLI
+records a preference. It cannot spawn a model or verify which one ran.
+Check host traces for the actual assignment. If unavailable, disclose the
+fallback and work directly within budget. Respect hard model constraints.
+The lead keeps sensitive decisions, integration and shared files. Independent
+review stays on the selected model. See [worker instructions](../../skills/general/delivery-pipeline/rules/dispatch.md).
 
 ## 1. Entry
 
@@ -9,7 +58,7 @@ The conductor first decides whether the request needs a ledger.
 
 - Questions, read-only research and standalone reviews need no ledger. Answer
   directly unless the investigation warrants a separate context.
-- A code, configuration, test, documentation, or deployment change opens or
+- A delivery change to code, configuration, tests, docs or deployment opens or
   resumes a feature ledger.
 - Existing user changes are snapshotted and preserved before delegation.
 
@@ -44,7 +93,7 @@ reviewer even if the lane remains `quick`.
 - **Reviewer** — get independent judgment on the integrated result. The
   reviewer must be separate from every builder.
 
-For each distinct question or work package, start with one round of at most
+By default, for each question or work package, use one round of at most
 two concurrent optional agents. Reopen it only for changed scope or new
 evidence. Only the conductor delegates. This budget leaves required review
 and human approvals intact. If review is required and the host cannot provide

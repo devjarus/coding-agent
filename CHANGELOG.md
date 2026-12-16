@@ -5,6 +5,28 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.5] — 2026-12-15 — Local prototypes and delivery modes
+
+### Added
+
+- Prototype produces a local draft without tests, code reviews or delivery
+  setup. The optional `ca preview` command lists outputs without running them.
+- Fast favors parallel independent workers. Economy prefers local tools and
+  at most one optional delegate. Both support requesting a user-authorized
+  lower-cost worker for deep work through the host.
+- Added offline mode and handoff tests and an opt-in Codex prototype case.
+
+### Changed
+
+- Preserve delivery preferences across reframing and resume. Default behavior
+  and delivery gate requirements stay the same. Load worker strategy and
+  release details only when needed.
+
+### Fixed
+
+- New repositories without a first commit record `base: none` instead of
+  failing to initialize the delivery intent.
+
 ## [8.0.0-rc.4] — 2026-12-15 — Shorter quick fixes and bounded research
 
 ### Added

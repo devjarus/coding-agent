@@ -1,38 +1,35 @@
 ---
 name: delivery-pipeline
-description: Run or resume the Coding Agent workflow for an agreed change, verification or independent review. Includes rollout and recovery when explicitly requested.
+description: Build a local prototype or run the Coding Agent delivery workflow in Default, Fast or Economy mode. Use for implementation, verification, independent review and authorized releases.
 ---
 
 # Delivery workflow
 
-In Codex derive the absolute plugin root by removing
-`/skills/general/delivery-pipeline/SKILL.md` from this file's installed path.
-Replace ${CLAUDE_PLUGIN_ROOT} in paths and examples with that root. Read
-${CLAUDE_PLUGIN_ROOT}/agents/conductor.md and act as the primary engineer.
-Resolve `${CLAUDE_SKILL_DIR}` from the directory of the selected skill.
-Claude Code already runs that role when selected. Follow the shared loop once.
+## Prototype
 
-Use host-native questions and delegation. Enforce read-only scopes, model
-settings and permissions. Without subagents, do optional work directly and
-report required independent review as outstanding.
+When the user explicitly wants Prototype mode or just a local demo without
+testing and review, create the requested output directly. Prefer a runnable
+artifact with sample data. Respect existing files, permissions and project
+rules. Keep drafts separate from active delivery work.
 
-In Codex run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"` once
-for changes. Claude Code runs it automatically. Startup, questions and
-standalone reviews are read-only. Follow the conductor's resume procedure.
+Skip setup, planning artifacts, tests, reviewers and approval screens. Run
+only what is needed to produce or show the requested output. Do not stage,
+commit, publish, deploy or record approval. Return the artifact or its path,
+how to open it and a short “Prototype · unverified” label. Stop here.
+A later delivery request needs the normal workflow and fresh proof.
 
-## Authorized releases only
+## Delivery
 
-During framing identify the artifact, environment, approval, safe rollback
-target and compatibility with the previous release. Freeze `deploy-command:`,
-`health-check:` and `rollback-command:` with `deploys: yes`. A missing command
-or changed target requires agreement before execution.
+In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
+to find ${CLAUDE_PLUGIN_ROOT}. Read ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md
+and act as the lead. Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
+once for changes. Claude Code selects the role and runs hooks automatically.
 
-After a verified, reviewed, authorized commit, confirm a clean tree. Use
-`lib/record.sh "<command>" deploy` with the approved command. Only on success
-record the separate user-visible health check as `observe`. Require a fresh
-observation after this deployment, even when redeploying the same tree.
+Use host-native delegation and enforce read-only roles. Without subagents,
+build directly and report outstanding required review. Questions and
+standalone reviews need no writes.
 
-On failure report the evidence and stop rollout. `lib/ledger.sh rollback`
-suggests a previously healthy target. Confirm compatibility and user authority
-before using the agreed recovery command. Record recovery and verify health
-again. Report a rollback as recovery and keep the failed release distinct.
+Resolve `${CLAUDE_SKILL_DIR}` from this skill's directory. Read only as needed.
+
+- Fast or Economy delivery uses `${CLAUDE_SKILL_DIR}/rules/dispatch.md`.
+- For authorized releases follow `${CLAUDE_SKILL_DIR}/rules/releases.md`.

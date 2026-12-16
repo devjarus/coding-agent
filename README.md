@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.4-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.5-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -16,6 +16,24 @@ Its cost and quality comparison with v7.3.3 is still open.
 See the [v8 workflow and model policy](docs/v8-design.md) and
 [measurements](bench/RESULTS.md). The [runtime guide](docs/concepts/workflow.md)
 describes the behavior available today.
+
+## Choose a mode
+
+> Use `$coding-agent:delivery-pipeline` in Prototype mode. Build a one-file
+> dashboard with sample orders. Just give me the HTML file and how to open it.
+
+| Mode | What you get |
+|---|---|
+| **Prototype** | A local, unverified draft. Skip formal planning, tests, code review and release steps. |
+| **Default** | Choose a delivery lane by risk and scope. Work directly or delegate as needed. |
+| **Fast** | Split independent modules across up to two workers. The lead integrates and verifies. |
+| **Economy** | Start with local tools. Use at most one optional delegate when it saves work. |
+
+Name the mode in your request. Default applies when you omit it. For a
+lower-cost worker, ask explicitly, for example “Fast mode. Use cheaper
+workers for the parser and formatter. Keep integration and review on my
+selected model.” Availability depends on the host. [Mode details](docs/concepts/workflow.md#execution-modes)
+cover fallback behavior and moving from a prototype to delivery.
 
 ## What changes with the task
 
@@ -30,7 +48,7 @@ describes the behavior available today.
 The four roles are `conductor` (primary engineer), `researcher`, `worker` and
 `reviewer`. The default is one round of up to two optional delegates per
 distinct assignment. Required independent review stays separate. All roles
-inherit the selected model. A trusted host can opt into a
+inherit the selected model by default. A trusted host can separately enable a
 [smaller or local model](docs/concepts/research.md) for bounded caller searches.
 This experiment is off by default.
 
@@ -38,7 +56,7 @@ This experiment is off by default.
 
 | Skill | Use it for |
 |---|---|
-| [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Starting and resuming work, authorized releases and recovery |
+| [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Local prototypes, delivery modes, authorized releases and recovery |
 | [product-thinking](skills/general/product-thinking/SKILL.md) | Outcomes, scope and acceptance examples |
 | [software-design](skills/general/software-design/SKILL.md) | C4 diagrams, ownership, SOLID, useful abstractions and inversion of control |
 | [implementation](skills/general/implementation/SKILL.md) | Compatible edits, data changes, user interfaces and design review |
@@ -89,7 +107,7 @@ After a local version bump run
 Claude Code. The manifest registers four roles and `settings.json` selects the
 conductor. Ask for a change in the project you want to work on.
 
-## How it works
+## How delivery works
 
 ```text
 Agree on intent → [architecture] → [visual design] → build → prove → review

@@ -48,6 +48,10 @@ if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is
     if stack[:-1]:
         add("interrupted, resume after close: " + " ".join(stack[:-1]))
     intent = section(ledger, "intent")
+    strategy = re.search(r"^mode: (fast|economy)$", intent, re.M)
+    if strategy:
+        worker = re.search(r"^worker-model: ([A-Za-z0-9][A-Za-z0-9._:-]{0,119})$", intent, re.M)
+        add(strategy.group() + (" · " + worker.group() if worker else ""))
     for pattern in (r"^goal: .+", r"^> (?:frozen: agreed|revision).*"):
         matches = re.findall(pattern, intent, re.M)
         if matches:

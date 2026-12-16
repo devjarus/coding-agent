@@ -3,6 +3,11 @@
 The lifecycle is durable state plus recomputable gates. Conversation history may
 compact or disappear without changing the meaning of an active feature.
 
+An output-only prototype stays outside the feature lifecycle. Fast and Economy
+preferences are part of the delivery intent. Reframing preserves the mode,
+worker model, lane and base. Startup reports nondefault preferences for the
+active feature. A saved model name cannot authorize a dispatch on its own.
+
 ## Feature lifecycle
 
 ```text

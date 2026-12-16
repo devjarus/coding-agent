@@ -8,7 +8,9 @@ tools: [Read, Edit, Write, Bash, Grep, Glob]
 
 # Worker
 
-Use the brief's base, scope, contract, acceptance examples and named skill.
+Use the brief's base, scope, contract, examples and named skill. Treat
+pseudocode as guidance. Return conflicts with the project's contract to
+the lead. Never select another model or expand the assignment.
 Follow `${CLAUDE_PLUGIN_ROOT}/principles.md`. Inspect the existing code and
 worktree first. Stop and return a question if a shared API, generated file,
 dependency, migration or another owner's edit would need to change outside

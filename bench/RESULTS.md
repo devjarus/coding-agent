@@ -1,5 +1,24 @@
 # v8 candidate (2026-12-15)
 
+## Prototype and delivery modes
+
+In rc.5, the [offline mode tests](../evals/test_modes.py) traced zero gate
+or evidence script calls for Prototype, both outside Git and with an active
+delivery. The preview commands left the project unchanged. Fast and Economy
+each rejected an undeclared test command and blocked commit pending review.
+
+In a separate disposable project, a fresh agent used the [Prototype request](../evals/README.md#prototype-mode)
+and returned one unstaged Python file, a launch command and an unverified
+label. Git settings and the seed files stayed intact. After handoff, the
+grader ran a copy against empty and mixed inventories. Both passed. This
+manual trial lacked a full host trace.
+
+The Codex Prototype route needs only the 1,648-byte delivery skill entry.
+For ordinary delivery the entry, conductor and principles total 10,782 bytes,
+up 42 bytes from rc.4. Fast and Economy load 2,673 more bytes of guidance.
+These are source sizes. Worker model choice, latency and spend still need
+[paired live runs](../evals/README.md#compare-delivery-modes).
+
 ## Quick-fix gate trace
 
 Two offline rc.4 runs used separate disposable Git repositories with the

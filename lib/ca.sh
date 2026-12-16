@@ -4,7 +4,10 @@
 # ledger.sh, record.sh, and the gates; none of them loosens a gate.
 #
 #   ca next                                   run the gates in order; print status + the next action
-#   ca start <slug> [--lane quick|standard|deep] [--interrupting "<why>"] [--answer "<user's words>" < frame.md]
+#   ca start <slug> --mode prototype          preview instructions only, without a feature or gate
+#   ca preview -- <files...>                  list local outputs without executing them
+#   ca start <slug> [--mode default|fast|economy] [--lane quick|standard|deep] [--worker-model <id>]
+#                  [--interrupting "<why>"] [--answer "<user's words>" < frame.md]
 #                                             open a feature (product ledger too), record lane + base commit;
 #                                             with --answer, also frame + freeze from stdin in the same call
 #   ca frame --answer "<user's words>" < frame.md
@@ -26,7 +29,8 @@ source "$ROOT/gates/lib.sh"
 L="$ROOT/lib/ledger.sh"
 R="$ROOT/lib/record.sh"
 GATES="framed architected designed proven reviewed clean shipped observed"
-cd "$(ca_root)" || exit 1
+# A standalone preview belongs to the caller's folder, even outside Git.
+if [ "${1:-}" != preview ]; then cd "$(ca_root)" || exit 1; fi
 
 die() { echo "ca: $*" >&2; exit 64; }
 gate_line() { bash "$ROOT/gates/$1.sh" 2>/dev/null | head -1; }
@@ -37,6 +41,27 @@ g = json.loads(sys.argv[1])
 if g["status"] not in ("pass", "n/a", "block"): sys.exit(1)
 print(g["status"], g["reason"].replace("\n", " "))' "$1" 2>/dev/null || echo "error invalid gate result"
 }
+# Scheduling advice only. Host model selection is a per-worker request,
+# never a command, credential or authorization read from the project.
+show_strategy() { # mode lane worker-model
+  local strategy="${1:-default}" lane="$2" worker="${3:-}"
+  case "$strategy" in
+    fast|economy) ;;
+    *) return 0 ;;
+  esac
+  echo "mode: $strategy${worker:+   worker-model: $worker}"
+  [ -z "$worker" ] || echo "Request the approved worker model through the host. The recorded preference does not confirm dispatch."
+  if [ "$lane" != deep ]; then
+    echo "Build directly. Keep all applicable delivery checks."
+  elif [ "$strategy" = fast ]; then
+    echo "Use up to two parallel workers for independent files and tests. Keep shared or risky changes with the lead."
+  elif [ -n "$worker" ]; then
+    echo "Use local tools first, then at most one approved worker for a bounded task."
+  else
+    echo "Use local tools and build directly. Minimize optional delegation."
+  fi
+}
+
 attributable_changes() { git status --porcelain --untracked-files=all -- . ':(exclude).coding-agent/'; }
 
 route() { # gate reason lane -> one line of advice
@@ -69,7 +94,10 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
     slug="$(ca_current)"
     [ -n "$slug" ] && [ -f "$(ca_ledger)" ] || { echo "no active feature — for a change, run: ca start <slug> --lane quick|standard|deep"; return 0; }
     lane="$(intent_value lane)"; lane="${lane:-standard}"
-    [ "$brief" = --brief ] || echo "feature: $slug   lane: $lane"
+    if [ "$brief" != --brief ]; then
+      echo "feature: $slug   lane: $lane"
+      show_strategy "$(intent_value mode)" "$lane" "$(intent_value worker-model)"
+    fi
     for g in $GATES; do
       # Brief hints need only the first block. A verdict must still show its
       # review JSON even if proof blocked earlier in this same invocation.
@@ -105,32 +133,85 @@ case "$cmd" in
   next)
     show_next ;;
 
+  preview)
+    [ "$#" -ge 2 ] && [ "$1" = -- ] || die "usage: ca preview -- <output files>"
+    shift
+    # This is a handoff, never evidence. Inspect metadata only, with no Git
+    # dependency, server, project imports or changes to an active feature.
+    exec python3 -I - "$@" <<'PY'
+from pathlib import Path
+import sys
+
+root = Path.cwd()
+outputs = []
+for name in sys.argv[1:]:
+    path = Path(name)
+    try:
+        if (path.is_absolute() or any(p.casefold() in {"..", ".git", ".coding-agent"} for p in path.parts)
+                or not name.isprintable() or path.resolve(strict=True) != root / path
+                or not path.is_file() or not path.stat().st_size):
+            raise ValueError()
+    except (OSError, RuntimeError, ValueError):
+        sys.exit("ca: list nonempty, local output files without symlinks or traversal")
+    outputs.append(name)
+print("Prototype · unverified · no tests or review performed by ca preview")
+print(*outputs, sep="\n")
+PY
+    ;;
+
   extract)
     exec python3 -I "$ROOT/scripts/research.py" "$@" ;;
 
   start)
     slug="${1:?usage: ca start <slug> [--lane quick|standard|deep]}"; shift || true
-    lane=standard; extra=(); answer=""
+    lane=standard; strategy=default; worker=""; extra=(); answer=""; options=0; selected=0
     while [ $# -gt 0 ]; do
-      [ $# -ge 2 ] || die "missing value for $1"
+      [ $# -ge 2 ] && [[ "$2" =~ [^[:space:]] ]] || die "missing value for $1"
       case "$1" in
-        --lane) lane="${2:-}"; shift 2 ;;
-        --interrupting) extra+=(--interrupting "${2:-}"); shift 2 ;;
-        --answer) answer="${2:-}"; shift 2 ;;
+        --mode)
+          [ "$selected" = 0 ] || die "choose one mode"
+          strategy="$2"; selected=1 ;;
+        --worker-model)
+          [[ "$2" =~ ^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,119}$ ]] || die "invalid worker model name"
+          worker="$2" ;;
+        --lane) lane="$2" ;;
+        --interrupting) extra=(--interrupting "$2") ;;
+        --answer) answer="$2" ;;
         *) die "unknown option: $1" ;;
       esac
+      options=$((options + 1)); shift 2
     done
+    case "$strategy" in
+      prototype)
+        [ "$options" = 1 ] || die "prototype is output-only, omit delivery and model options"
+        echo "NEXT: preview — build the local output directly. Give the file or run command and label it unverified."
+        echo "No feature opened. Skip tests and reviews. Leave existing work, Git and releases alone."
+        exit 0 ;;
+      default|fast|economy) ;;
+      *) die "mode must be default, fast, economy or prototype" ;;
+    esac
     case "$lane" in quick|standard|deep) ;; *) die "lane must be quick, standard, or deep" ;; esac
+    if [ -n "$worker" ] && { [ "$strategy" = default ] || [ "$lane" != deep ]; }; then
+      die "--worker-model requires --lane deep and --mode fast or economy"
+    fi
     [ ! -e "$(ca_ledger "$slug")" ] || die "feature already exists, inspect ca next and resume it"
     if [ -n "$(ca_current)" ] && [ -z "${extra[1]:-}" ]; then
       die "an active feature exists, resume it or specify --interrupting with a reason"
     fi
     [ -f "$(ca_product)" ] || bash "$L" product-init >/dev/null || exit $?
     bash "$L" init "$slug" ${extra[@]+"${extra[@]}"} || exit $?
-    base="$(git rev-parse HEAD 2>/dev/null || echo none)"
+    base="$(git rev-parse --verify -q HEAD || echo none)"
     l="$(ca_ledger)"; tmp="$(mktemp)"
-    awk -v lane="$lane" -v base="$base" '/^## intent/ { print; print "lane: " lane; print "base: " base; next } { print }' "$l" > "$tmp" && mv "$tmp" "$l" || die "cannot record lane and base"
+    awk -v lane="$lane" -v base="$base" -v strategy="$strategy" -v worker="$worker" '
+      /^## intent/ {
+        print; print "lane: " lane; print "base: " base
+        print "mode: " strategy
+        if (length(worker)) print "worker-model: " worker
+        next
+      }
+      { print }' "$l" > "$tmp" && mv "$tmp" "$l" || die "cannot record lane and base"
     echo "lane: $lane   base: ${base:0:12}"
+    show_strategy "$strategy" "$lane" "$worker"
     # With --answer and the frame on stdin, start + frame + freeze in one call.
     if [ -n "$answer" ]; then
       "$0" frame --answer "$answer"
@@ -146,7 +227,7 @@ case "$cmd" in
     ca_prepare_state || exit $?
     bodyf="$(mktemp)"; cat > "$bodyf"
     grep -q '^## intent' "$bodyf" && grep -q '^## plan' "$bodyf" || die "stdin must contain '## intent' and '## plan' sections"
-    l="$(ca_ledger)"; keep="$(ledger_section "$l" intent | grep -E '^(lane|base):' || true)"
+    l="$(ca_ledger)"; keep="$(ledger_section "$l" intent | grep -E '^(lane|base|mode|worker-model):' || true)"
     python3 - "$l" "$keep" "$bodyf" <<'PY' || die "could not write the frame"
 import re, sys
 path, keep, bodyf = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -160,7 +241,7 @@ MARKER = r'> (frozen: agreed|revision) @'
 # last marker). Markers in stdin are dropped: only ledger.sh writes them.
 old = re.search(r'(?ms)^## intent\n(.*?)(?=^## )', ledger)
 history = [l for l in (old.group(1) if old else "").splitlines() if re.match(MARKER, l)]
-intent = "\n".join(l for l in intent.splitlines() if not re.match(r'(lane|base):', l) and not re.match(MARKER, l)).rstrip("\n")
+intent = "\n".join(l for l in intent.splitlines() if not re.match(r'\s*(lane|base|mode|worker-model)\s*:', l, re.I) and not re.match(MARKER, l)).rstrip("\n")
 if history:
     intent += "\n" + "\n".join(history)
 ledger = re.sub(r'(?ms)^## intent\n.*?(?=^## )', lambda m: "## intent\n" + (keep + "\n" if keep else "") + intent + "\n\n", ledger, count=1)
@@ -295,5 +376,5 @@ PY
     bash "$L" close ${args[@]+"${args[@]}"} ;;
 
   *)
-    sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+    sed -n '2,/^# frame.md/p' "$0" | sed 's/^# \{0,1\}//' ;;
 esac

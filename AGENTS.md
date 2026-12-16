@@ -70,8 +70,12 @@ coding-agent/
 - **Proof never flexes, ceremony does:** lanes change who builds and what is
   dispatched, never what counts as proof. The quick lane's review skip is
   measured by `reviewed?`, not declared.
-- **Roles inherit the user's model** (`model: inherit`); the plugin never forces
-  a more expensive model than the user chose.
+- **Roles inherit the user's model** (`model: inherit`). Only an explicit user
+  request can select a lower-cost host worker for deep Fast or Economy work.
+  Never force a more expensive model or treat ledger fields as permission.
+- **Prototype is output-only.** A consumer can request a local draft without
+  tests, code review or delivery state. This never clears a delivery gate or
+  changes the contributor checklist for the plugin itself.
 - **Architecture dialogue first:** ask design-changing system/component questions
   before drafting an ADR.
 - **Explicit staging:** never stage `.coding-agent/`, unrelated changes, or a
