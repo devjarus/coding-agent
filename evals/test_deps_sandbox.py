@@ -80,13 +80,29 @@ class Sandbox(unittest.TestCase):
                                        (0, selected + '/../../..', False)):
             with self.subTest(path=path, result=result), patch.object(
                     subprocess, 'run', return_value=subprocess.CompletedProcess([], result, path + '\n')) as run:
-                args = sandbox._seatbelt(self.root, [], self.root.parent)
+                developer = sandbox._xcode_developer()
+                args = sandbox._seatbelt(self.root, [], self.root.parent, developer)
                 run.assert_called_once_with(['/usr/bin/xcode-select', '-p'], cwd='/', env={},
                                             capture_output=True, text=True)
                 self.assertEqual(f'XCODE={selected}' in args, expected)
                 profile = args[args.index('-p') + 1]
                 self.assertEqual('(allow file-read* (subpath (param "XCODE")))' in profile, expected)
                 self.assertEqual(profile.count('XCODE'), int(expected))
+
+    def test_selected_xcode_tools_avoid_the_system_python_launcher(self):
+        developer = Path('/Applications/Xcode_26.6.app/Contents/Developer')
+        tools = developer / 'usr/bin'
+        with patch.object(sys, 'platform', 'darwin'), patch.object(sandbox, 'backend', return_value='seatbelt'), \
+                patch.object(sandbox, '_xcode_developer', return_value=developer), \
+                patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
+            for command in (['/usr/bin/python3', '-IB', 'grade.py'], ['/bin/sh', '-c', 'python3 -V']):
+                self.assertEqual(sandbox.run(command, self.root, [], self.env), 0)
+                argv = run.call_args.args[0]
+                child = argv[argv.index('--') + 1:]
+                self.assertEqual(child[0], str(tools / 'python3') if command[0] == '/usr/bin/python3' else command[0])
+                self.assertEqual(child[1:], command[1:])
+                self.assertEqual(run.call_args.kwargs['env']['PATH'], str(tools) + ':' + self.env['PATH'])
+                self.assertNotIn('SharedFrameworks', argv[argv.index('-p') + 1])
 
 
 CHILD = """

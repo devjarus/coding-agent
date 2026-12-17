@@ -15,7 +15,17 @@ def backend():
     return binary if binary and os.access(binary, os.X_OK) else None
 
 
-def _seatbelt(root, protected, scratch):
+def _xcode_developer():
+    # Consult the system selection only. Ignore project environment overrides.
+    selected = subprocess.run(['/usr/bin/xcode-select', '-p'], cwd='/', env={},
+                              capture_output=True, text=True)
+    if selected.returncode == 0:
+        developer = Path(selected.stdout.strip()).resolve()
+        if re.fullmatch(r'/Applications/Xcode(?:_[0-9]+(?:\.[0-9]+)*)?\.app/Contents/Developer', str(developer)):
+            return developer
+
+
+def _seatbelt(root, protected, scratch, developer):
     # Path strings are profile parameters. No project text is evaluated as policy.
     profile = """
 (version 1)
@@ -24,7 +34,7 @@ def _seatbelt(root, protected, scratch):
 (allow process-info* signal (target same-sandbox))
 (allow file-read-metadata)
 (allow file-read* (literal "/") (subpath "/usr") (subpath "/bin") (subpath "/sbin")
- (subpath "/System") (subpath "/Library/Developer") (subpath "/Applications/Xcode.app")
+ (subpath "/System") (subpath "/Library/Developer")
  (literal "/private/etc/localtime") (subpath "/private/var/db/timezone")
  (literal "/dev/zero") (literal "/dev/random") (literal "/dev/urandom")
  (literal "/dev/null") (subpath "/dev/fd"))
@@ -32,15 +42,9 @@ def _seatbelt(root, protected, scratch):
 (allow file-read* file-write* (subpath (param "ROOT")) (subpath (param "TMP")))
 """
     args = ['-D', f'ROOT={root}', '-D', f'TMP={scratch}']
-    # /usr/bin/python3 uses xcrun. Hosted macOS images select a versioned
-    # Xcode bundle. Ignore project overrides and grant only its developer tree.
-    selected = subprocess.run(['/usr/bin/xcode-select', '-p'], cwd='/', env={},
-                              capture_output=True, text=True)
-    if selected.returncode == 0:
-        developer = Path(selected.stdout.strip()).resolve()
-        if re.fullmatch(r'/Applications/Xcode_[0-9]+(?:\.[0-9]+)*\.app/Contents/Developer', str(developer)):
-            args += ['-D', f'XCODE={developer}']
-            profile += '(allow file-read* (subpath (param "XCODE")))\n'
+    if developer:
+        args += ['-D', f'XCODE={developer}']
+        profile += '(allow file-read* (subpath (param "XCODE")))\n'
     pinned = set()
     for i, path in enumerate(protected):
         args += ['-D', f'RO{i}={path}']
@@ -98,7 +102,15 @@ def run(argv, root, protected, env):
                          XDG_CONFIG_HOME=str(scratch / 'config'))
             opts = dict(cwd=root, env=clean, stdin=subprocess.DEVNULL)
             if sys.platform == 'darwin':
-                args = _seatbelt(root, paths, scratch)
+                developer = _xcode_developer()
+                if developer:
+                    # The /usr/bin/python3 launcher may start xcodebuild, which
+                    # requires GUI frameworks outside the allowed developer tree.
+                    tools = developer / 'usr/bin'
+                    clean['PATH'] = str(tools) + ':' + clean.get('PATH', os.defpath)
+                    if argv[0] == '/usr/bin/python3':
+                        argv = [str(tools / 'python3'), *argv[1:]]
+                args = _seatbelt(root, paths, scratch, developer)
                 return subprocess.run([binary, *args, *argv], **opts).returncode
             with tempfile.TemporaryFile(dir=scratch) as rules:
                 args = _bubblewrap(root, paths, scratch, rules)

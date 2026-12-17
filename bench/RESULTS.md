@@ -1,13 +1,13 @@
-# v8 candidate (2026-12-16)
+# v8 candidate (2026-12-17)
 
-## Verification in rc.18
+## Verification in rc.19
 
 [Reproduce the checks](README.md) · [Five staffing options](#replaying-the-five-final-snapshots) · [Engineering judgment](#separate-judgment-cases) · [Release targets](GOAL.md) · [Roadmap](../roadmap.md)
 
 | Offline check on macOS | Result |
 |---|---:|
 | Package checks and failing, passing and stale proof | Passed |
-| Python tests | 189 passed |
+| Python tests | 190 passed |
 | Smoke, commit protection and continuity assertions | 206 + 109 + 31 passed |
 | Hidden test calibration | All 28 phases accepted the reference and rejected the incomplete start |
 
@@ -22,16 +22,19 @@ line blocked the next append without changing the file.
 The first hosted macOS run exposed a Bash 3.2 parsing error in review,
 a difference in when Bash sets the script name during test tracing, and
 a versioned Xcode location that blocked the isolated Python tests. The
-rc.17 fixes preserve the review checks and restrict the new toolchain
-read permission to the selected developer directory. See the [CI runs](https://github.com/devjarus/coding-agent/pull/6/checks).
+review checks passed on hosted macOS in rc.17. The system Python launcher
+still attempted to load frameworks outside the developer tree. In rc.19
+the isolated runner calls the selected Xcode tools directly. Local isolation
+tests passed with both Command Line Tools and the Xcode interpreter.
+See the [CI runs](https://github.com/devjarus/coding-agent/pull/6/checks).
 
-The rc.17 runner replayed the saved Codex supervisor trial below. No new
+The rc.19 runner replayed the saved Codex supervisor trial below. No new
 delivery sessions were timed. The original 402.8 seconds and 97.20 estimated
 credits remain one observation. The replay confirmed 66/66 initial and
 107/107 cumulative checks, detection of all eight injected faults, distinct
 proof and review for both phases, upgrade and stress checks, and 5/5
-engineering checks. The new local API medians were 0.559 ms for route ranking
-and 0.219 ms for billing. Timing varies with machine load.
+engineering checks. The new local API medians were 0.517 ms for route ranking
+and 0.207 ms for billing. Timing varies with machine load.
 
 The new Claude Code path was tested with offline CLI fixtures. Live Claude Code
 delivery and decisions results are pending. Do not combine reported USD

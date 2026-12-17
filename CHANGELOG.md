@@ -5,6 +5,18 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.19] — 2026-12-17 — Use the selected macOS toolchain directly
+
+### Fixed
+
+- Invoke the selected Xcode tools inside the offline sandbox, including
+  Python for the benchmark grader. Avoid starting the Xcode build service
+  to resolve the Python launcher. Limit Xcode reads to the developer tree.
+
+### Changed
+
+- Pin GitHub checkout to the verified v7.0.1 commit using Node 24.
+
 ## [8.0.0-rc.18] — 2026-12-16 — Serialize concurrent evidence writes
 
 ### Fixed
