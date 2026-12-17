@@ -5,6 +5,17 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.20] — 2026-12-17 — Separate runtime checks from benchmark calibration
+
+### Changed
+
+- Report plugin verification on Linux and macOS separately from reference
+  calibration. Calibrate all benchmark phases on Ubuntu in pull requests.
+  Manual workflows also exercise the hosted Mac with the system Python.
+- Stop calibration at the first failed phase to avoid repeating a broken
+  server startup across cumulative scenarios. The local `./test full`
+  command continues to include every calibration.
+
 ## [8.0.0-rc.19] — 2026-12-17 — Use the selected macOS toolchain directly
 
 ### Fixed

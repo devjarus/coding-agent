@@ -26,13 +26,35 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Validate plugin, exercise offline scenarios and calibrate benchmarks
-        run: ./test full
+      - name: Verify package and current-tree proof
+        run: ./test quick
+
+      - name: Exercise offline scenarios and graders
+        run: evals/run.sh offline
 
       - name: Summarize verification
         run: |
           {
-            echo "### Offline verification passed on ${{ matrix.os }}"
-            echo "Package and proof checks, offline scenarios and benchmark calibration passed."
-            echo "No model calls. [Measured runs and limitations](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/bench/RESULTS.md)"
+            echo "### Plugin verification passed on ${{ matrix.os }}"
+            echo "Package, proof and offline scenarios passed. No model calls."
+            echo "[Measured runs and limitations](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/bench/RESULTS.md)"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  calibration:
+    name: Calibrate reference and seed projects (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Calibrate once per PR. Manual runs also exercise the hosted Mac HTTP fixtures.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check every scored phase against its reference and incomplete starting state
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/usr/bin:/bin:$PATH"; fi
+          bench/selftest.sh
+          echo "All reference and seed checks passed on ${{ matrix.os }}. No model calls." >> "$GITHUB_STEP_SUMMARY"

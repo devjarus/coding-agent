@@ -1,6 +1,6 @@
 # v8 candidate (2026-12-17)
 
-## Verification in rc.19
+## Verification in rc.20
 
 [Reproduce the checks](README.md) · [Five staffing options](#replaying-the-five-final-snapshots) · [Engineering judgment](#separate-judgment-cases) · [Release targets](GOAL.md) · [Roadmap](../roadmap.md)
 
@@ -10,6 +10,13 @@
 | Python tests | 190 passed |
 | Smoke, commit protection and continuity assertions | 206 + 109 + 31 passed |
 | Hidden test calibration | All 28 phases accepted the reference and rejected the incomplete start |
+
+On GitHub's hosted Mac, the rc.19 plugin checks passed, including the
+isolated Python tests. Several HTTP reference servers then missed their
+startup deadline during calibration and the job timed out. The same 28
+phases passed on Ubuntu and the local Mac. The cause on hosted macOS
+remains open. Starting with rc.20, PRs report plugin checks on each OS
+and full calibration separately on Ubuntu. Manual runs add macOS calibration.
 
 The second Ubuntu run found duplicate IDs when two recorders finished
 together. That invalidated the release history and several downstream

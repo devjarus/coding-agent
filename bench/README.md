@@ -4,6 +4,12 @@ Use [current results](RESULTS.md) to pick the question to investigate.
 Routine changes need only `./test quick` while editing and `./test full`
 before opening a PR. Both run offline from the repository root.
 
+GitHub checks the plugin on Linux and macOS. A separate Ubuntu job checks
+all reference solutions and starting states on every pull request. Manual
+runs of **Validate** also calibrate on hosted macOS with system Python.
+The [results](RESULTS.md) describe the hosted Mac HTTP startup issue.
+A failed phase stops calibration and returns a nonzero status.
+
 ## Run an occasional comparison
 
 Choose one host and replace `ID` with a model available on that account.
