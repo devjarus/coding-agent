@@ -72,6 +72,26 @@ class ReportTest(unittest.TestCase):
         self.data['repetition'] = 2
         self.assertEqual(self.rows()[0]['status'], 'invalid')
 
+    def test_team_totals_exclude_parent_double_counting(self):
+        plan = dict(arms=['mixed'], reps=1, host='codex', model='lead', worker_model='light')
+        (self.root / 'plan.json').write_text(json.dumps(plan))
+        self.data.update(arm='mixed', fresh_unit_proof=True, review_pass=True)
+        self.path = self.root / 'mixed-1/report.json'
+        self.path.parent.mkdir()
+        for phase in self.data['phases']:
+            phase['team'] = dict(thread_id=phase['phase'], verified=True, credits=0.52, input_tokens=880)
+        row = self.rows()[0]
+        self.assertEqual(row['input_tokens'], '310')
+        self.assertEqual(row['team_input_tokens'], '1760')
+        self.assertEqual(row['team_est_credits'], '1.040')
+        self.assertEqual(row['staffing'], 'verified')
+        self.data['phases'][1]['team'] = self.data['phases'][0]['team']
+        self.assertEqual(self.rows()[0]['team_est_credits'], '?')
+        self.assertEqual(self.rows()[0]['staffing'], 'unverified')
+        del self.data['phases'][0]['team']
+        self.assertEqual(self.rows()[0]['team_est_credits'], '?')
+        self.assertEqual(self.rows()[0]['staffing'], 'unverified')
+
     def test_cli_still_displays_other_roots(self):
         self.path.write_text('{')
         res = subprocess.run([sys.executable, '-IB', wr.__file__, self.path.parent, self.root],

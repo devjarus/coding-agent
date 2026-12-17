@@ -80,10 +80,18 @@ python3 evals/codex.py parallel --keep
 Select `all` for four independent sessions. Use `--model NAME` to pin a
 supported model and `--timeout SECONDS` to change the 360-second session
 limit. This requires an authenticated CLI supporting `codex exec --json
---ephemeral --ignore-user-config`. Each prompt points to one skill in a
+--ignore-user-config --disable memories`. Each prompt points to one skill in a
 temporary runtime snapshot of the checkout. Graders and hidden tests stay
 outside the snapshot and the project. This exercises the workflow from its
 entry point. It does not check marketplace discovery or installation.
+
+Every case starts a fresh thread with memories disabled. Codex CLI 0.163.0
+[loads the parent session from disk when forking a child](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/core/src/agent/control/spawn.rs#L1042-L1057).
+`research`, `parallel`, `broad`, `shared` and `modules` therefore retain
+session records in the CLI's own store even without `--keep`. Other cases
+use `--ephemeral`. A failed spawn logged only in `stderr.log` makes the
+run an error even if the parent finished successfully. The report retains
+the parent’s reported usage.
 
 | Case | Observable result |
 |---|---|

@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import shutil
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -31,6 +32,43 @@ class RunnerTest(unittest.TestCase):
     def test_incomplete_session(self):
         with self.assertRaises(ValueError):
             codex.trace([{'type': 'turn.failed'}])
+
+    def test_delegating_sessions_have_a_fresh_persisted_parent(self):
+        delegated = {'research', 'parallel', 'broad', 'shared', 'modules'}
+        for case in (*codex.CASES, *codex.ROUTING, *codex.INTENT, *codex.organization.CONTEXT,
+                     *codex.selection.CASES, 'prototype'):
+            with self.subTest(case=case), patch('subprocess.run') as cli:
+                codex.invoke(case, self.root, 'fixture', self.root, 'lead', 10)
+                argv = cli.call_args.args[0]
+                self.assertEqual(argv[:2], ['codex', 'exec'])
+                self.assertNotIn('resume', argv)
+                self.assertIn('--ignore-user-config', argv)
+                self.assertEqual(argv[argv.index('--disable') + 1], 'memories')
+                self.assertEqual('--ephemeral' in argv, case not in delegated)
+                self.assertEqual(argv[argv.index('--sandbox') + 1],
+                                 'read-only' if case in codex.READ_ONLY else 'workspace-write')
+
+    def test_stderr_only_spawn_failure_is_an_error_even_with_completed_turn(self):
+        def completed(case, project, prompt, output, model, timeout):
+            (output / 'events.jsonl').write_text(json.dumps(
+                dict(type='turn.completed', usage={'input_tokens': 123})))
+            (output / 'stderr.log').write_text(
+                'ERROR codex_core::tools::router: error=collab spawn failed: Fatal error: '
+                'failed to load model context for thread ... no rollout found for thread id ...')
+            (output / 'answer.md').write_text('Tests passed.')
+
+        args = SimpleNamespace(mode=None, worker_model=None, model='lead', timeout=30, keep=False)
+        output = self.root / 'shared'
+        with patch.object(codex, 'invoke', completed), patch('builtins.print'), \
+                patch.object(codex, 'delivery_checks') as score:
+            self.assertEqual(codex.run('shared', output, args), 2)
+            score.assert_not_called()
+        report = json.loads((output / 'report.json').read_text())
+        self.assertEqual(report['verdict'], 'error')
+        self.assertTrue(report['metrics']['spawn_error'])
+        self.assertEqual(report['metrics']['input_tokens'], 123)
+        self.assertEqual(report['metrics']['observed_child_ids'], 0)
+        self.assertIn('stderr.log', report['runner_error'])
 
     def test_selection_uses_five_distinct_entries_and_checks_decisions(self):
         cases = codex.selection.CASES

@@ -22,6 +22,7 @@ ORDERS = ROOT / 'bench/tasks/standards-orders/reference'
 CASES = ('architecture', 'fix', 'research', 'parallel')
 ROUTING = ('lookup', 'broad', 'shared', 'modules')
 READ_ONLY = ('architecture', 'research', 'lookup', 'broad')
+DELEGATING = ('research', 'parallel', 'broad', 'shared', 'modules')
 INTENT = {
     'wording': ('give me just a better prompt for a prototype where i can scroll thru 10,000 '
                 'orders but it only draws the rows on screen. use the right technical term.'),
@@ -137,8 +138,12 @@ def prepare(case, work, mode=None, worker_model=None):
 
 def invoke(case, project, prompt, output, model, timeout):
     policy = 'read-only' if case in READ_ONLY else 'workspace-write'
-    cmd = ['codex', 'exec', '--ignore-user-config', '--ephemeral', '--json',
+    cmd = ['codex', 'exec', '--ignore-user-config', '--disable', 'memories', '--json',
            '--sandbox', policy, '-o', str(output / 'answer.md')]
+    # Codex loads the parent rollout from disk when spawning a child.
+    # Every case still starts a new thread and never resumes another case.
+    if case not in DELEGATING:
+        cmd.append('--ephemeral')
     if model:
         cmd += ['--model', model]
     (output / 'request.md').write_text(prompt)
@@ -419,9 +424,20 @@ def recorded_request(project, request):
                 markers[-1].endswith(f' — user said: "{request}"'))
 
 
+def runner_error(case, message, metrics=None):
+    return {'scenario': case, 'verdict': 'error', 'runner_error': message,
+            'summary': {'pass': 0, 'fail': 0}, 'checks': [], 'metrics': metrics or {}}
+
+
 def grade(case, project, seed, output, mode=None, worker_model=None):
     events = events_in(output / 'events.jsonl')
     transcript, metrics = trace(events)
+    # Codex can exit zero and report turn.completed without emitting a
+    # collaboration item when it couldn't start a child. Keep the usage.
+    stderr = output / 'stderr.log'
+    if stderr.is_file() and 'collab spawn failed:' in stderr.read_text(errors='replace'):
+        metrics['spawn_error'] = True
+        return runner_error(case, 'Codex failed to start a subagent. See stderr.log.', metrics)
     answer = (output / 'answer.md').read_text()
     if not answer.strip():
         raise ValueError('missing final answer')
@@ -504,8 +520,7 @@ def run(case, output, args):
             invoke(case, project, prompt, output, args.model, args.timeout)
             report = grade(case, project, seed, output, args.mode, args.worker_model)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
-            report = {'scenario': case, 'verdict': 'error', 'runner_error': str(exc),
-                      'summary': {'pass': 0, 'fail': 0}, 'checks': [], 'metrics': {}}
+            report = runner_error(case, str(exc))
         if case == 'modules':
             report.update(requested_mode=args.mode or 'default', requested_worker_model=args.worker_model)
         report.update(model=args.model or 'host default', duration_s=round(time.monotonic() - started))

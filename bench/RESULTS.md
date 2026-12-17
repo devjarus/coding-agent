@@ -1,5 +1,68 @@
 # v8 candidate (2026-12-16)
 
+## Reviewer startup and mixed teams in rc.12
+
+The prior pilot's stderr showed a missing parent rollout. Codex CLI
+0.163.0 [loads the parent record for a new child](https://github.com/openai/codex/blob/rust-v0.163.0/codex-rs/core/src/agent/control/spawn.rs#L1042-L1057).
+Running the parent with `--ephemeral` prevented that lookup. Delegating
+trials now start fresh threads with local persistence. Direct builder
+controls retain the ephemeral setting. No installed preferences changed.
+On the original 0.163.0 CLI and `gpt-6.1-sol`, the read-only regression
+probe started a distinct reviewer and both sessions returned `BUG_FOUND`
+for a function that added one to the correct total. The older CLI exposed
+only a wait in its collaboration summary. Its saved child record confirmed
+the parent ID, model, review command and completion.
+
+The [team comparison](parallel/README.md#compare-codex-teams) used the
+bundled CLI 0.178.0-alpha.5 with GPT-6.3 Astra leading and reviewing.
+One repetition ran in the order below. Mixed and same-model teams used
+the same Fast-mode split, with two concurrent workers. In the direct
+control the lead built the change in the standard lane. Every approach
+received a second request in a fresh session to redact private customers.
+We kept the same fixture and hidden suite as rc.11.
+
+| Builders | Exports | Privacy | Total | Est. credits | Hidden | Rollbacks | Reviews |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Two GPT-6 Luna workers | 156.6 s | 120.6 s | 277.1 s | 27.24 | 28/28 | 8/8 | 2/2 |
+| Two GPT-6.3 Astra workers | 162.2 s | 113.7 s | 275.9 s | 40.26 | 28/28 | 8/8 | 2/2 |
+| Astra lead builds directly | 112.0 s | 96.7 s | 208.7 s | 22.63 | 28/28 | 8/8 | 2/2 |
+
+| Builders | Lead credits | Worker credits | Reviewer credits | Model requests |
+|---|---:|---:|---:|---:|
+| Two Luna workers | 22.67 | 0.29 | 4.27 | 82 |
+| Two Astra workers | 20.37 | 16.86 | 3.03 | 71 |
+| Direct | 17.79 | — | 4.84 | 36 |
+
+Replacing the two Astra workers with Luna saved 32% of estimated credits
+at a 1.2-second difference in total time. Worker costs fell by 16.56
+credits, while lead and review costs rose by 3.55. The direct approach
+saved a further 4.61 credits and 68 seconds versus the mixed team. For
+this small task, direct implementation with separate review was the best
+choice. The stronger lead accounted for 83% of mixed-team cost.
+
+All six phases had a separate Astra reviewer between current unit proof
+and the recorded verdict. Both worker pairs overlapped in each phase.
+All authored tests passed. The 28 hidden checks include the same 12
+original checks in each phase and four privacy checks in the second.
+The mixed team retried one shell command after a denied temporary file.
+Its time includes the retry. A local sandbox probe reproduced the denial
+and passed after setting zsh's temporary prefix inside the private directory.
+
+Costs use [OpenAI Standard credits](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+on 2026-12-16. We reconciled individual response counts to each thread,
+counting each parent, worker and reviewer once. The estimate excludes
+setup probes and does not measure billable charges. Time covers both
+requests through review, excluding the external grader. The sandbox
+protects Git hooks and these trials stop before staging or committing.
+
+The benchmark ran the rc.11 plugin snapshot, fixture `32f7ccce31bb`,
+suite `a923df31add0`, runner `7d182cda26c9`. We replayed the linked
+local records to verify role usage and timing while finalizing the
+reporter. No task or hidden test changed. This is a single pilot with
+variable cache reuse and some concurrent local tests. The earlier
+builder-only timings exclude the lead and review. Compare model choices
+within this experiment and repeat before changing dispatch defaults.
+
 ## Parallel builders and offline commands in rc.11
 
 The [worker pilot](parallel/README.md) used Codex CLI 0.163.0 on an arm64

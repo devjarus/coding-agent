@@ -5,6 +5,23 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.12] — 2026-12-16 — Restore independent review in Codex evals
+
+### Fixed
+
+- Start delegation trials with a fresh, saved Codex parent so reviewers
+  and workers can load its context. Surface launch errors even when the
+  parent exits successfully.
+
+### Added
+
+- Compare a lead building directly, a lead with two same-model workers
+  and a lead with two explicitly selected lower-cost workers. All three
+  use an independent reviewer on the lead model.
+- Match individual Codex requests to role and model records, check worker
+  overlap and review order, and estimate Standard credits from usage.
+  These options affect benchmarks only.
+
 ## [8.0.0-rc.11] — 2026-12-16 — Measure parallel work and command startup
 
 ### Added

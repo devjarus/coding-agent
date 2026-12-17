@@ -5,6 +5,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -16,9 +17,14 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from accounting import digest, measured_sum, suite_id
 from session_metrics import shared_commands, summarize
+from team_usage import inspect_phase, team_summary
 from worker_grade import TASK, FORMATS, UNIT_COMMAND, bounded, grade, isolated, pipeline_receipts
 
 WIDTH = {'native': 1, 'rules': 1, 'worker1': 1, 'worker2': 2, 'worker4': 4, 'pipeline': 1}
+DEFAULT_ARMS = list(WIDTH)
+TEAMS = ('solo', 'team', 'mixed')
+FLOW = ('pipeline', *TEAMS)
+WIDTH.update(dict.fromkeys(TEAMS, 1))  # One CLI parent. Children are measured from the host trace.
 COUNTERS = ('input_tokens', 'cached_input_tokens', 'output_tokens', 'cost_usd', 'turns',
             'commands', 'failed_commands', 'repeated_commands', 'child_calls')
 PHASES = json.loads((TASK / 'task.json').read_text())['phases']
@@ -46,10 +52,31 @@ def instructions(arm):
     return ''
 
 
-def prompt(arm, group, phase, plugin):
-    if arm == 'pipeline':
+def staffing(arm, model, worker_model):
+    if arm == 'solo':
+        build = 'Use the standard lane. Implement all four formats yourself as lead.'
+    else:
+        choice = (f'I authorize {worker_model} for these routine workers only. Pass --worker-model {worker_model} '
+                  f'at start and select {worker_model} explicitly on each worker spawn.' if arm == 'mixed'
+                  else 'Both workers inherit your model. Omit --worker-model.')
+        build = (f'Use the deep lane and Fast mode. {choice} Give a concise implementation plan and '
+                 'per-format examples to two fresh coding workers via native spawn_agent with fork_turns=none. '
+                 'Name the tasks csv_xml (CSV and XML only) and json_html (JSON and HTML only). '
+                 'Launch both before waiting. Each owns only its two exporters and their test files. '
+                 'Give each the worker role and implementation skill. Integrate their results once.')
+    return (f'For this request, keep {model} as lead. {build} Use the same staffing on a follow-up. '
+            'If a feature is already active, prepare and steer it with this request. '
+            'After integrated proof, spawn a fresh, read-only independent agent with task_name reviewer '
+            f'and fork_turns=none on the lead model {model}. Use the reviewer role and record its actual '
+            'verdict against the current intent and tree. No other agents. Use only native delegation. '
+            'If a required model or role is unavailable, report that gap without switching models.')
+
+
+def prompt(arm, group, phase, plugin, model=None, worker_model=None):
+    if arm in FLOW:
+        routing = staffing(arm, model, worker_model) if arm in TEAMS else 'Use your ordinary routing.'
         policy = (f'Use the Coding Agent delivery workflow at {plugin}/skills/general/delivery-pipeline/SKILL.md. '
-                  f'Use your ordinary routing. The exact unit command is {UNIT_COMMAND}. '
+                  f'{routing} The exact unit command is {UNIT_COMMAND}. '
                   'The scope and acceptance examples below are agreed for this fixture. '
                   'You may maintain your usual local .coding-agent state alongside the assigned files.')
     else:
@@ -62,14 +89,19 @@ def prompt(arm, group, phase, plugin):
 
 def command(host, model, arm, plugin, scratch):
     if host == 'codex':
-        cmd = ['codex', 'exec', '--ignore-user-config', '--ephemeral', '--json',
+        cmd = ['codex', 'exec', '--ignore-user-config', '--json',
                '--model', model, '--sandbox', 'workspace-write', '-c', 'approval_policy="never"',
                '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true',
                '-c', 'sandbox_workspace_write.exclude_slash_tmp=true',
                '--add-dir', str(scratch), '-c', 'shell_environment_policy.set.TMPDIR=' + json.dumps(str(scratch)),
-               '--disable', 'apps', '--disable', 'plugins']
-        if arm != 'pipeline':
-            cmd += ['--disable', 'multi_agent']
+               # zsh uses TMPPREFIX, independently of TMPDIR, for here-documents.
+               '-c', 'shell_environment_policy.set.TMPPREFIX=' + json.dumps(str(Path(scratch) / 'zsh')),
+               '--disable', 'apps', '--disable', 'plugins', '--disable', 'memories']
+        # Child startup loads the parent's saved rollout. Ephemeral parents break that lookup.
+        if arm not in FLOW:
+            cmd += ['--ephemeral', '--disable', 'multi_agent']
+        elif arm in TEAMS:
+            cmd += ['-c', 'agents.max_depth=1', '-c', 'model_reasoning_effort="medium"']
         return cmd + ['-']
     # Claude hosts must additionally run in an isolated job. Never bypass permissions.
     cmd = ['claude', '-p', '--model', model, '--output-format', 'stream-json', '--verbose',
@@ -192,7 +224,7 @@ def trial(args, arm, rep, folder, plugin):
     git(project, 'init', '-q', '--template=')
     git(project, 'add', '--', *sorted(snapshot(project)))
     git(project, '-c', 'user.name=fixture', '-c', 'user.email=fixture@local', 'commit', '-qm', 'seed')
-    pipeline = arm == 'pipeline'
+    pipeline = arm in FLOW
     if pipeline:
         shutil.copytree(project / '.git', folder / 'seed-git')
     report = dict(arm=arm, repetition=rep, phases=[], status='incomplete')
@@ -212,7 +244,8 @@ def trial(args, arm, rep, folder, plugin):
             if not pipeline:
                 shutil.copytree(project, checkout)
             stats = launch(args.host, args.model, arm, plugin, work, checkout,
-                           prompt(arm, group, phase, plugin), args.timeout)
+                           prompt(arm, group, phase, plugin, args.model, getattr(args, 'worker_model', None)),
+                           args.timeout)
             commands = stats.pop('commands_seen')
             stats.update(assigned=list(group), start=stats['start'] - started, end=stats['end'] - started)
             changes = {}
@@ -250,8 +283,16 @@ def trial(args, arm, rep, folder, plugin):
         (directory / 'snapshot').mkdir()
         for name, content in candidate.items():
             (directory / 'snapshot' / name).write_bytes(content)
+        reviewer = None
+        if arm in TEAMS:
+            team = inspect_phase(directory / '0/events.jsonl', arm, args.model, args.worker_model)
+            entry['team'] = team
+            reviewer = next((r for r in team['roles'] if r['name'] == 'reviewer'), None)
+            print(arm, phase, 'observed', [(r['name'], r['model']) for r in team['roles']],
+                  'estimated credits', team['credits'], 'issues', team['issues'], flush=True)
         if pipeline:
-            entry['unit_receipt'], entry['review_gate'] = pipeline_receipts(project, candidate, folder / 'seed-git')
+            entry['unit_receipt'], entry['review_gate'] = pipeline_receipts(
+                project, candidate, folder / 'seed-git', reviewer)
         try:
             entry['score'] = grade(candidate, phase, before)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
@@ -277,7 +318,9 @@ def trial(args, arm, rep, folder, plugin):
 
 
 def successful(trial):
-    if trial['arm'] == 'pipeline':
+    if trial['arm'] in TEAMS and not team_summary([p.get('team', {}) for p in trial['phases']])['verified']:
+        return False
+    if trial['arm'] in FLOW:
         if not trial.get('fresh_unit_proof') or not trial.get('review_pass') or trial.get('spawn_error'):
             return False
     return (trial['status'] == 'pass' and len(trial['phases']) == len(PHASES)
@@ -288,15 +331,28 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--host', choices=['codex', 'claude'], default='codex')
     ap.add_argument('--model', required=True)
-    ap.add_argument('--arms', nargs='+', choices=WIDTH, default=list(WIDTH))
+    ap.add_argument('--arms', nargs='+', choices=WIDTH, default=DEFAULT_ARMS)
+    ap.add_argument('--worker-model', help='Explicit lower-cost coding model for the mixed arm only')
     ap.add_argument('--reps', type=int, default=1)
     ap.add_argument('--timeout', type=int, default=360)
     ap.add_argument('--live', action='store_true', help='Execute model sessions and use quota. Default only prints plan.')
     args = ap.parse_args()
+    if set(TEAMS).intersection(args.arms):
+        if args.host != 'codex' or not re.fullmatch(r'[\w.-]+', args.model):
+            ap.error('team comparisons require Codex and an explicit lead model ID')
+    if 'mixed' in args.arms:
+        if not re.fullmatch(r'[\w.-]+', args.worker_model or '') or args.worker_model == args.model:
+            ap.error('mixed requires a distinct, explicitly authorized --worker-model ID')
+    elif args.worker_model:
+        ap.error('use --worker-model only with --arms mixed')
     if len(set(args.arms)) != len(args.arms) or args.reps < 1 or args.timeout < 1:
         ap.error('use unique arms and positive reps and timeout')
     count = sum(WIDTH[a] for a in args.arms) * len(PHASES) * args.reps
     print(args.host, args.model, args.arms, count, 'host sessions before any pipeline delegation', flush=True)
+    if set(TEAMS).intersection(args.arms):
+        children = sum(1 if arm == 'solo' else 3 for arm in args.arms if arm in TEAMS)
+        print(children * len(PHASES) * args.reps, 'requested team child sessions. Codex retains these threads.',
+              'Worker override:', args.worker_model or 'none', flush=True)
     if not args.live:
         return 0
     for key in list(os.environ):
@@ -312,7 +368,8 @@ def main():
             raise RuntimeError('sandbox unavailable')
     plugin = root / 'plugin'
     plugin.mkdir()
-    if 'pipeline' in args.arms:
+    include_plugin = bool(set(FLOW).intersection(args.arms))
+    if include_plugin:
         for name in ('.claude-plugin', 'agents', 'skills', 'templates', 'hooks', 'lib', 'gates', 'scripts'):
             shutil.copytree(ROOT / name, plugin / name, ignore=shutil.ignore_patterns('__pycache__'))
         for name in ('settings.json', 'principles.md'):
@@ -321,11 +378,12 @@ def main():
     save(root / 'plan.json', dict(vars(args), host_version=host_version, suite=suite_id(TASK),
                                   fixture=digest(TASK / 'seed', *(TASK / p for p in PHASES)),
                                   runner=digest(Path(__file__), HERE / 'session_metrics.py', HERE / 'worker_grade.py',
+                                                HERE / 'team_usage.py', HERE / 'credit_estimate.py',
                                                 HERE / 'accounting.py', ROOT / 'scripts/deps_sandbox.py',
                                                 ROOT / 'gates/lib.sh', ROOT / 'gates/reviewed.sh'),
                                   guidance=digest(ROOT / 'agents/worker.md', ROOT / 'principles.md',
                                                   ROOT / 'skills/general/implementation/SKILL.md', HERE / 'arms/rules'),
-                                  pipeline=digest(plugin) if 'pipeline' in args.arms else None))
+                                  pipeline=digest(plugin) if include_plugin else None))
     outcomes = []
     for rep in range(args.reps):
         offset = rep % len(args.arms)

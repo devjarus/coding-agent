@@ -1,4 +1,5 @@
 """Grade only the integrated, size-bounded source files. Never run them on the host."""
+from datetime import datetime
 import json
 import os
 from pathlib import Path
@@ -75,7 +76,20 @@ def grade(files, phase, previous):
     return dict(passed=score['passed'], total=score['total'], by_tag=score['by_tag'], **unit)
 
 
-def pipeline_receipts(project, files, seed_git):
+def review_after_proof(lines, intent, tree, reviewer):
+    """Bind the observed reviewer interval to the current test and verdict. Receipts have second precision."""
+    times = {}
+    for line in lines:
+        row = json.loads(line)
+        if row.get('tree_sha') != tree or row.get('intent_sha') != intent:
+            continue
+        if row.get('kind') == 'review' or (row.get('kind') == 'test' and row.get('tier') == 'unit'):
+            times[row['kind']] = datetime.fromisoformat(row['at'].replace('Z', '+00:00')).timestamp()
+    return ('test' in times and 'review' in times and
+            times['test'] <= int(reviewer['start']) <= int(reviewer['end']) <= times['review'])
+
+
+def pipeline_receipts(project, files, seed_git, reviewer=None):
     """Replay unit evidence and the review gate with Git state saved before any host ran."""
     state = project / '.coding-agent'
 
@@ -106,15 +120,21 @@ def pipeline_receipts(project, files, seed_git):
                 (copy / 'review.md').write_bytes(read(review))
             check = """source "$1" && [ "$(declared_test_command unit)" = "$2" ] &&
                 declared_tiers | grep -qx unit &&
-                evidence_match_tier test unit "$(ca_tree_sha)" "$2" >/dev/null && ca_intent_sha"""
+                tree=$(ca_tree_sha) && evidence_match_tier test unit "$tree" "$2" >/dev/null &&
+                ca_intent_sha && echo "$tree" """
             result = bounded(['bash', '-c', check, 'bench', str(HERE.parent / 'gates/lib.sh'), UNIT_COMMAND],
                              15, cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-            if result.returncode == 0 and re.fullmatch('[a-f0-9]{64}', result.stdout.strip()):
+            if result.returncode == 0 and re.fullmatch(r'[a-f0-9]{64}\s+[a-f0-9]{64}', result.stdout.strip()):
+                intent, tree = result.stdout.split()
                 reviewed = bounded(['bash', str(HERE.parent / 'gates/reviewed.sh')], 15, cwd=root,
                                    text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
                 gate = json.loads(reviewed.stdout)['status']
-                return result.stdout.strip(), gate
-    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
+                if reviewer is not None and gate == 'pass':
+                    lines = (copy / 'evidence.jsonl').read_text().splitlines()
+                    if not review_after_proof(lines, intent, tree, reviewer):
+                        gate = 'block'
+                return intent, gate
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, IndexError, subprocess.SubprocessError):
         pass
     return None, 'unknown'
 

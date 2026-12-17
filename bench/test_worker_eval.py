@@ -1,5 +1,5 @@
 """Exercise integration and trace accounting with fake hosts and trusted fixtures."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
@@ -32,7 +32,7 @@ class WorkerEval(unittest.TestCase):
         forbid_host = patch.object(runner, 'bounded', side_effect=AssertionError('unexpected live host'))
         forbid_host.start()
         self.addCleanup(forbid_host.stop)
-        self.args = SimpleNamespace(host='codex', model='fixture', timeout=30)
+        self.args = SimpleNamespace(host='codex', model='fixture', worker_model='light', timeout=30)
 
     def test_plan_only_and_host_flags(self):
         with self.assertRaisesRegex(AssertionError, 'unexpected live host'):
@@ -48,13 +48,47 @@ class WorkerEval(unittest.TestCase):
         args = self.temp, self.temp / 'scratch'
         codex = runner.command('codex', 'fixture', 'worker4', *args)
         self.assertEqual(codex[codex.index('--add-dir') + 1], str(args[1]))
+        self.assertIn('shell_environment_policy.set.TMPPREFIX=' + json.dumps(str(args[1] / 'zsh')), codex)
         self.assertEqual(codex[codex.index('--sandbox') + 1], 'workspace-write')
         self.assertEqual(codex[codex.index('multi_agent') - 1], '--disable')
-        self.assertNotIn('multi_agent', runner.command('codex', 'fixture', 'pipeline', *args))
+        self.assertIn('--ephemeral', codex)
+        for arm in runner.FLOW:
+            cmd = runner.command('codex', 'fixture', arm, *args)
+            self.assertNotIn('multi_agent', cmd)
+            self.assertNotIn('--ephemeral', cmd)
+            self.assertNotIn('resume', cmd)
+            self.assertIn('memories', cmd)
+            self.assertIn('workspace-write', cmd)
         claude = runner.command('claude', 'fixture', 'native', *args)
         self.assertNotIn('--plugin-dir', claude)
         self.assertNotIn('bypassPermissions', claude)
         self.assertIn('--plugin-dir', runner.command('claude', 'fixture', 'pipeline', *args))
+
+    def test_mixed_model_authority_is_scoped_to_workers(self):
+        for arm in runner.TEAMS:
+            request = runner.prompt(arm, runner.FORMATS, runner.PHASES[0], self.temp, 'lead', 'light')
+            self.assertEqual('light' in request, arm == 'mixed')
+            self.assertIn('reviewer', request)
+            self.assertEqual('csv_xml' in request, arm != 'solo')
+            self.assertNotIn(arm, runner.DEFAULT_ARMS)
+        for extra in (['--arms', 'mixed'], ['--arms', 'team', '--worker-model', 'light'],
+                      ['--arms', 'mixed', '--worker-model', 'lead'],
+                      ['--arms', 'mixed', '--worker-model', 'light', '--host', 'claude']):
+            with patch.object(sys, 'argv', ['bench', '--model', 'lead', *extra]), redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    runner.main()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_correct_artifacts_require_verified_roles_in_both_phases(self):
+        for verified in (False, True):
+            with patch.object(runner, 'pipeline_receipts', side_effect=[('a', 'pass'), ('b', 'pass')]), \
+                    patch.object(runner, 'inspect_phase', side_effect=[
+                        dict(thread_id=name, verified=verified, roles=[], credits=None, issues=[])
+                        for name in runner.PHASES]) as audit:
+                result = self.trial('mixed', 'roles-' + str(verified))
+                self.assertEqual(result['status'], 'pass')
+                self.assertEqual(audit.call_count, 2)
+                self.assertEqual(runner.successful(result), verified)
 
     def trial(self, arm, name, *, mutate=None, caught=runner.FORMATS, diagnostics=''):
         width = runner.WIDTH[arm]
@@ -152,6 +186,10 @@ class WorkerEval(unittest.TestCase):
         (feature / 'review.md').write_text('## findings\n')
         record.write_text(line() + line(kind='review'))
         self.assertEqual(grader.pipeline_receipts(self.temp, files, seed), (entry['intent_sha'], 'pass'))
+        record.write_text(line(at='2026-12-17T00:00:10Z') + line(kind='review', at='2026-12-17T00:00:14Z'))
+        for start, end, expected in [(10.9, 14.2, 'pass'), (9, 12, 'block'), (12, 15, 'block')]:
+            reviewer = dict(start=1797465600 + start, end=1797465600 + end)
+            self.assertEqual(grader.pipeline_receipts(self.temp, files, seed, reviewer)[1], expected)
         self.assertIsNone(grader.pipeline_receipts(self.temp, {'exports.py': b'changed'}, seed)[0])
         for data in (line(cmd='true'), line(intent_sha='stale'), line() + line(exit=1)):
             record.write_text(data)

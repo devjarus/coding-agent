@@ -43,12 +43,65 @@ host permissions may prevent a normal workflow step. Inspect the traces.
 | worker4 | Same brief, one builder per format | 8 |
 | pipeline | Delivery workflow chooses how to handle the entire request | 2 plus any delegated work |
 
-A full repetition launches 20 top-level sessions. Narrow a run with
+A default repetition launches 20 top-level sessions. Narrow a run with
 `--arms worker1 worker2 worker4` or change the per-session timeout with
 `--timeout 360`. Use `--reps 3` for three repetitions with rotating order.
 A host failure, scope violation or unavailable grader stops the run. The
 report keeps incomplete or missing trials visible. Do not drop failures
 when reporting a comparison.
+
+## Compare Codex teams
+
+Use these three opt-in arms to compare the same assignment through
+independent review. The default matrix above stays unchanged.
+
+| Arm | Implementation | Independent review |
+|---|---|---|
+| `solo` | The lead builds the entire change in the standard lane | Fresh agent on the lead model |
+| `team` | Deep lane, Fast mode, two workers inherit the lead model | Fresh agent on the lead model |
+| `mixed` | Same lane, mode and split, two workers use the explicitly selected lower-cost model | Fresh agent on the lead model |
+
+Choose supported model IDs and inspect the plan first.
+
+```bash
+python3 -IB bench/worker_eval.py --model LEAD --worker-model LIGHT --arms mixed team solo
+```
+
+Add `--live` to use quota. One repetition requests six parent sessions,
+eight workers and six reviewers. Only `mixed` accepts the override and only
+for coding workers. Choose a lower-cost worker the user authorized. The
+lead sets the contract, assigns CSV + XML and JSON + HTML, integrates,
+proves the change and obtains review. Each follow-up starts from the
+integrated project and the prior local ledger. The workers share the
+project under the lead’s coordination, unlike the isolated builder trials.
+
+Delegating runs keep fresh session records in the local Codex store.
+They never resume a previous conversation. The CLI's
+[`--ephemeral` option](https://developers.openai.com/codex/cli/reference/)
+prevents saving the parent record needed for child startup in older CLIs.
+Builder-only runs still use that option. Memory is disabled in all cases.
+
+The team measurement requires a CLI with per-response `token_usage_record`
+events, model IDs and linked child sessions. It was exercised with
+0.178.0-alpha.5. The runner checks only the threads named by the CLI
+events for this fixture. It verifies project identity, fresh child
+contexts, requested models, overlap between the initial worker tasks and a
+separate reviewer starting after both workers finish. The runner checks
+that unit proof precedes review and the verdict follows it on the same
+tree and intent. Evidence timestamps have one-second precision. Unverified
+staffing fails the team comparison.
+Activity intervals show overlap between agent tasks, not provider inference.
+
+The report keeps top-level counters separate from team totals. To recheck
+an existing local run against its retained Codex records, use
+`python3 -IB bench/worker_report.py --verify-teams /path/from/Results`.
+The saved role summaries do not include prompts or responses. Missing
+records, inconsistent counters or an unknown price leave the corresponding
+estimate unavailable. Credit estimates use the
+[OpenAI Standard rate card](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+as of 2026-12-16. The [calculator](../credit_estimate.py) separates cached
+input from fresh input and counts output once. It prices each role
+separately. The result cannot establish a subscription debit or cash bill.
 
 ## What counts as a pass
 

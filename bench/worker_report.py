@@ -7,7 +7,8 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from worker_eval import COUNTERS, FORMATS, PHASES, WIDTH, measured_sum
+from worker_eval import COUNTERS, FLOW, FORMATS, PHASES, TEAMS, WIDTH, measured_sum
+from team_usage import TOKENS, inspect_phase, team_summary
 
 
 def number(value, decimal=False):
@@ -33,7 +34,7 @@ def phase(row):
     return label, p == n and unit and hits == len(FORMATS)
 
 
-def trial(root, arm, rep):
+def trial(root, arm, rep, verify=None):
     path = root / f'{arm}-{rep}' / 'report.json'
     try:
         data = json.loads(path.read_text())
@@ -67,7 +68,7 @@ def trial(root, arm, rep):
     shared = number(measured_sum(p.get('shared_commands') for p in rows)) if finished else '?'
     condition = '?'
     if finished:
-        if arm == 'pipeline':
+        if arm in FLOW:
             fresh = data.get('fresh_unit_proof')
             condition = 'fresh' if fresh is True else 'unverified' if fresh is False else '?'
             passed = data.get('review_pass')
@@ -77,24 +78,37 @@ def trial(root, arm, rep):
                 condition += ' / spawn failed'
         elif '?' not in peaks:
             condition = 'matched' if all(p == str(WIDTH[arm]) for p in peaks) else 'width-mismatch'
-    return [arm, rep, status, *scores, peak, wall,
-            *(number(usage.get(key), key == 'cost_usd') for key in COUNTERS), shared, condition]
+    out = [arm, rep, status, *scores, peak, wall,
+           *(number(usage.get(key), key == 'cost_usd') for key in COUNTERS), shared, condition]
+    if arm in TEAMS and finished:
+        teams = [p.get('team', {}) for p in rows]
+        if verify:
+            teams = [inspect_phase(path.parent / Path(p).stem / '0/events.jsonl', arm,
+                                   verify['model'], verify.get('worker_model')) for p in PHASES]
+        summary = team_summary(teams)
+        credits = summary['credits']
+        out += ['verified' if summary['verified'] else 'unverified',
+                *(number(summary.get(key)) for key in TOKENS),
+                '?' if credits is None else f'{credits:.3f}']
+    return out
 
 
-def report(root):
+def report(root, verify=False):
     plan = json.loads((root / 'plan.json').read_text())
     arms, reps = plan['arms'], plan['reps']
     if (not isinstance(arms, list) or not arms or any(a not in WIDTH for a in arms)
             or len(arms) != len(set(arms)) or type(reps) is not int or reps < 1):
         raise ValueError('invalid schedule')
     header = ['arm', 'rep', 'status', *PHASES, 'peak', 'wall_s', *COUNTERS, 'shared_commands', 'width_or_proof']
+    if set(arms).intersection(TEAMS):
+        header += ['staffing', *('team_' + k for k in TOKENS), 'team_est_credits']
     lines = [f"{root} | {plan['host']} | requested {plan['model']} | {plan.get('host_version', '?')}",
              'Status grades artifacts only. Phases show hidden checks, unit tests and rollbacks caught. Peak = host processes.',
-             'Raw host counters. ? = unknown. child_calls counts collaboration calls, including waits.',
+             'Raw top-level counters. Team totals include children. ? = unknown. child_calls includes waits.',
              '\t'.join(header)]
     for rep in range(1, reps + 1):
         for arm in arms:
-            row = trial(root, arm, rep)
+            row = trial(root, arm, rep, plan if verify else None)
             lines.append('\t'.join(map(str, row + ['?'] * (len(header) - len(row)))))
     return '\n'.join(lines)
 
@@ -102,10 +116,13 @@ def report(root):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('roots', nargs='+', type=Path)
+    parser.add_argument('--verify-teams', action='store_true',
+                        help='Recheck actual role assignments and costs using linked local Codex rollouts')
+    args = parser.parse_args()
     failed = False
-    for root in parser.parse_args().roots:
+    for root in args.roots:
         try:
-            print(report(root))
+            print(report(root, args.verify_teams))
         except (OSError, ValueError, TypeError, KeyError) as error:
             print(f'{root} invalid plan ({error})', file=sys.stderr)
             failed = True
