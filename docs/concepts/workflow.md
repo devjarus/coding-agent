@@ -1,684 +1,403 @@
-# Workflow Spec
+# Workflow
 
-The canonical session flow for the redesigned plugin, expressed in terms of the four primitives (`docs/concepts/primitives.md`). This is the authoritative reference for how a feature ships from request to commit.
+The conductor is the primary engineer. One workflow adapts to scope, risk and
+opportunities for parallel work. Delivery requires proof on the integrated tree.
 
-## Overview
+## Intent translation
 
-```
-User typed request
-      │
-      ▼
-  Intake ─── (approval) ───> Intent signed
-      │
-      ▼
-  Spec-writing ── (approval) ───> spec.md signed
-      │
-      ▼
-  Plan-writing ── (approval) ───> plan.md signed
-      │
-      ▼
-  Implementation (serial by default; parallel only where plan declares)
-      │
-      ▼
-  Review ── PASS ───> Close-out ───> Commit local ── (approval) ───> Push
-           │
-           └── FAIL ───> Fix-round ───> Review
-```
+Before choosing a mode, the lead distinguishes a request to explain or draft
+something from a request to act. “Write a prompt to prototype this” returns
+the prompt. “Prototype this” creates the local draft. A request for both
+gets both. No separate classifier, translation agent or planning file is needed.
 
-Four User-facing gates: **Intent, Spec, Plan, Push**. Everything else is automated with deterministic Checks.
+At any of the five entry points, [product thinking](../../skills/general/product-thinking/SKILL.md)
+uses the user's examples and project vocabulary. The lead can explain the
+term, then use the observable behavior in a brief or test. “Don't save
+twice” might mean ignoring double clicks or recognizing the same save after
+a network retry. Ask which case matters if context leaves that choice open.
+Continue unrelated work and apply the answer without asking the user to start over.
 
-## Session Start (T=0)
+Keep the user's words in the agreement. A clearer label alone leaves scope
+and proof intact. A changed requirement follows [steering](#ongoing-goals-and-steering).
+A suggested implementation or a draft never grants approval.
 
-### What loads automatically
+For technical qualities, the lead uses the current task and the part of
+the code being discussed. [Software design](../../skills/general/software-design/SKILL.md)
+connects the problem to a check. When files are hard to find, check the
+local layout and tool discovery. When a small rule change forces edits to
+unrelated callers, isolate the decision behind a narrow contract and check
+that the callers still work. A request to keep new code tidy applies to
+that change. It gives no permission for a wider rewrite.
 
-| Artifact | Scope | Purpose |
-|----------|-------|---------|
-| `~/.coding-agent/profile.md` | Global | User preferences, default stacks per domain |
-| `.coding-agent/session.md` | Project | Where we left off |
-| `.coding-agent/CURRENT` | Project | Active feature slug (empty if none) |
-| Last `features/<recent>/review.md` | Project | Yesterday's outcome |
-| `.coding-agent/learnings.md` | Project | Cumulative project gotchas |
-| `AGENTS.md` (project root) | Project | Stack, conventions, test commands |
+Carry the interpretation forward once. Product work identifies the outcome.
+Design separates constraints from suggestions. Implementation preserves
+caller contracts. Testing distinguishes symptoms from possible causes.
+Delivery distinguishes advice, a local draft and authorized changes.
+Revisit only the affected decisions when the user steers.
 
-### First output
+## Technology choices and official sources
 
-Orchestrator emits a five-line summary:
+The lead owns the choice and can delegate a bounded comparison to the
+read-only researcher. Follow the [dependency guide](../../skills/general/software-design/rules/dependencies.md)
+for both recommendations and adoption, including in Prototype. Explain why
+the choice fits, the strongest trade-off and what remains unverified.
+Link to the relevant publisher documentation and release or registry
+record. A technology recommendation can be useful before any particular
+artifact is cleared for use. Identify that limit explicitly.
 
-```
-Resumed. Last: shipped notifications-v1 (2026-04-19, 3 findings fixed, 0 nits).
-Active: none. Project: deep-research-agent (Next 15, shadcn, TanStack, Postgres).
-Profile: devjarus-default. Open PRs: 0. Ready.
-```
+The same checks apply to indirect downloads from test runners, build tools
+and deployment workflows. Keep the project's private registry boundary.
+For example, [pip documents the risk of mixed indexes](https://pip.pypa.io/en/stable/cli/pip_install/#examples).
+Use the ecosystem's verification facilities such as
+[hash checking](https://pip.pypa.io/en/stable/topics/secure-installs/),
+[npm registry signatures](https://docs.npmjs.com/verifying-registry-signatures/)
+or [immutable action references](https://docs.github.com/en/actions/reference/security/secure-use#using-third-party-actions).
+The existing hook and command recorder reject recognized direct installs.
+Use [dependency enforcement](dependency-enforcement.md) to isolate builds
+and reuse host-approved trees. The host verifies upstream identity and
+controls network access for all other commands.
 
-### Checks at session start
+## Execution modes
 
-- `active-feature-consistent` — `CURRENT` points to an existing feature dir or is empty
-- `profile-loaded` — `~/.coding-agent/profile.md` exists; if missing, Orchestrator prompts User to initialize on first feature
+**Prototype** is a local draft requested explicitly by the user. Build the
+output directly and give its location, how to open or run it, and the label
+“Prototype · unverified”. Prefer sample data and reversible changes. Skip
+the delivery ledger, test work, code review and design approval workflow.
+A request for speed alone keeps the delivery checks.
 
----
+Both commands below are optional. The first prints guidance only. The second
+lists existing nonempty local files without running them. Neither creates the
+artifact, writes state, installs hooks or changes the active feature.
 
-## T=1 — Intake
-
-User types a request. Orchestrator responds with:
-
-1. **Restatement** (one paragraph): "You want X, constrained by Y, in the context of Z (from AGENTS.md)."
-2. **Path proposal**:
-   - Mode: `feature` / `touch-up` / `refactor`
-   - Size: `micro` / `small` / `medium` / `large`
-   - Gates this pass: Intent → Spec → Plan → Push (or reduced for touch-up)
-   - Estimated waves
-3. **`AskUserQuestion`** — approve / redirect / cancel.
-
-### Intent artifact
-
-On approval, Orchestrator writes `intent.md`:
-
-```markdown
----
-artifact: intent
-feature: notifications-v1
-writer: orchestrator
-mutability: immutable
-state: approved
-approved_by: user
-approved_at: 2026-04-20T14:32:00Z
-supersedes: null
-mode: feature
-size: medium
----
-
-# Intent
-
-## Request (verbatim)
-"add notifications to the app"
-
-## Restated
-Add push + in-app notifications for comment replies and mentions. Must persist
-read state per-user. Existing Postgres user schema is the source of truth.
-
-## Path
-Gates: Intent ✓ | Spec | Plan | Push
-Waves: ~3 (schema, API, UI+realtime)
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start demo --mode prototype
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" preview -- demo.html
 ```
 
-### Check
+Keep preview files separate from active work. Editing the same working tree
+can invalidate existing proof. Prototype grants no permission to commit,
+publish, deploy or perform irreversible operations. To deliver a draft, start
+or resume a normal feature, assess its risk, verify the integrated work and
+obtain all applicable approvals. A prototype cannot satisfy a gate.
 
-- `intent-approved` — `intent.md` has `approved_by: user` footer before Architect is dispatched
+**Default**, **Fast** and **Economy** control how the lead allocates delivery
+work. The lane still controls who may implement and when review applies.
+Select a mode through the request. The conductor passes it to `ca start`.
 
-### Touch-up mode
-
-Collapses to: restate → `AskUserQuestion` → direct Implementor dispatch → Evaluator smoke → commit-local → push approval. No spec/plan gates. Still writes `intent.md` (keeps audit trail).
-
----
-
-## T=2–3 — Spec-writing
-
-### Step A — Profile-driven discovery
-
-Architect reads the profile. For any unknown the profile can't answer, bundles all questions into one `AskUserQuestion` with profile defaults bolded:
-
-> *I'll build this with: **Next 15** (profile default), **shadcn** (profile), **TanStack Query** (profile), **json-render** if AI output ✓. Decisions needed:*
-> *(1) Delivery — **push + in-app** / email / push only?*
-> *(2) Read state — **per-user with last-read timestamps** / thread-level?*
-> *(3) Backfill old users — **dual-write 1 week** / hard cutover?*
-> *Confirm or change in one reply.*
-
-### Step B — Test infrastructure research
-
-Architect researches the right test tools for each external dep via MCPs (Context7, Exa). Records:
-
-```markdown
-## Test Infrastructure
-
-| Dep | Tool | Why (tradeoff) | Source |
-|-----|------|----------------|--------|
-| Postgres | testcontainers | Catches migration bugs; ~3s CI overhead | Context7 (drizzle), Exa 2026 |
-| WebSocket realtime | in-process ws + test client | No sandbox needed; avoids fake drift | Context7 (ws) |
-| Push provider (FCM) | recorded fixtures via msw | FCM has no dev sandbox | Exa 2026 |
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start reminders --mode fast --lane deep \
+  --worker-model "<approved-model>" --answer "<user's words>" < frame.md
 ```
 
-### Step C — Write spec.md
+- Default keeps direct work and selective delegation. Existing ledgers
+  without a mode continue in Default.
+- Fast favors up to two concurrent workers for independent deep tasks.
+  Assign distinct implementation and test files, a stable interface and
+  short pseudocode for tricky behavior. Integrate once.
+- Economy uses deterministic tools first. Use at most one optional delegate
+  per work package. A small edit stays with the lead.
 
-```markdown
----
-artifact: spec
-feature: notifications-v1
-writer: architect
-mutability: immutable
-state: approved
-approved_by: user
-approved_at: 2026-04-20T14:45:00Z
-supersedes: null
----
+Only deep Fast or Economy work accepts `--worker-model`. Omit it to keep the
+host default. Use an authorized lower-cost worker only when the user asks.
+The lead passes the chosen name to the host for that worker alone. The CLI
+records a preference. It cannot spawn a model or verify which one ran.
+Check host traces for the actual assignment. If unavailable, disclose the
+fallback and work directly within budget. Respect hard model constraints.
+The lead keeps sensitive decisions, integration and shared files. Independent
+review stays on the selected model. See [worker instructions](../../skills/general/delivery-pipeline/rules/dispatch.md).
 
-# Spec
+## Ongoing goals and steering
 
-## Tech Stack
-| Area | Chosen | Alternatives | Why |
-|------|--------|--------------|-----|
-| Realtime | WebSocket via Fastify | SSE, polling | Bidirectional, lower latency |
-| Push | FCM | APNS-only, OneSignal | Free tier, Android priority |
-| Persist | Postgres (existing users table + new notifications, notification_reads) | Redis-only | Source of truth stays where user schema lives |
+Keep a single feature for one deliverable, even with many acceptance
+examples. Use goals for outcomes spanning several features or competing
+priorities. Only the lead updates the existing product ledger. The examples
+use `ca` for `bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh"`.
 
-## Requirements
-FR-1: System emits a notification when user is mentioned in a comment.
-FR-2: Notifications are delivered via push (if device token) and in-app (always).
-FR-3: Read state persists per (user, notification) pair.
-...
-
-## Technical Risks
-- FCM device tokens expire silently → invalidation path needed
-- WebSocket reconnect storm on deploy → graceful shutdown protocol required
-
-## Non-Goals
-- Email delivery (deferred to v2)
-- Notification grouping / digest (deferred)
+```bash
+ca goals set portable --outcome "Export orders" --success "CSV and JSON round-trip" --priority 1 --next "CSV"
+ca goals set weekly --outcome "Weekly reports" --success "Delivered Monday morning" --depends portable --next "Scheduler"
+ca start csv --goal portable
+ca goals
 ```
 
-### Step D — Print + approve
+IDs are stable. Priority 1 comes first. The list suggests the highest
+priority open goal whose dependencies are done. No work starts from the
+suggestion. Use `ca goals link portable` to associate an existing feature.
+When another feature interrupts it, the original stays linked and resumes
+on close. Parallel workers share one feature and own separate files.
 
-Architect prints the spec in chat, calls `AskUserQuestion`. User approves or requests changes.
+- A question changes nothing. A clarification can update the handoff. Keep
+  the full specification of a deferred request in the backlog.
+- For an agreed change use `ca steer --answer "<user's words>" < frame.md`.
+  Supply the complete revised intent and plan, including unchanged constraints.
+  For unresolved changes use `ledger.sh revise intent "<why>"`, then `ca frame`
+  once the user settles the question. Redirect affected workers. Reassess
+  risk, exercise new acceptance cases and renew proof and required review.
+- Update only the fields that changed, for example
+  `ca goals set portable --progress "CSV verified" --next "JSON"`. Paused,
+  cancelled and blocked goals stop linked delivery. Use `--status open`
+  to resume an authorized goal. Abandon or supersede cancelled work explicitly.
+- Closing a feature records its outcome. After verifying a goal's success
+  criteria, mark it `--status done` with supporting `--progress`. Reopen
+  before changing a completed goal's criteria. A new priority alone preserves
+  feature proof.
 
-### Checks
+The [steering rules](../../skills/general/delivery-pipeline/rules/steering.md)
+cover worker handoff. Goals never confer release or spending authority.
 
-- `stack-justified` — `spec.md` has `## Tech Stack` with ≥1 alternative per row
-- `test-infra-declared` — `spec.md` has `## Test Infrastructure` with ≥1 row per external dep
-- `spec-approved` — footer present
+## 1. Entry
 
----
+The conductor first decides whether the request needs a ledger.
 
-## T=4 — Plan-writing
+- Questions, read-only research and standalone reviews need no ledger. Answer
+  directly unless the investigation warrants a separate context.
+- A delivery change to code, configuration, tests, docs or deployment opens or
+  resumes a feature ledger.
+- Existing user changes are snapshotted and preserved before delegation.
 
-Architect writes `plan.md` with per-task Skill manifests and per-wave Test requirements.
+Pick a lane and open the feature. If the scope and verification commands are
+clear, open and freeze the frame in one call.
 
-```markdown
----
-artifact: plan
-feature: notifications-v1
-writer: architect
-mutability: immutable
-state: approved
-approved_by: user
-approved_at: 2026-04-20T15:10:00Z
-supersedes: null
----
-
-# Plan
-
-## Wave 1 — Schema & Config (serial)
-### T-1 — notifications + notification_reads migration
-domain_tags: [data, postgres]
-skills: [postgres-specialist, migration-safety, tdd]
-acceptance:
-  - Migration applies on empty DB and existing DB (with users)
-  - Rollback migration exists and is idempotent
-evaluation:
-  - Unit: column types, constraints via SQL assertions
-  - Integration: testcontainers postgres, migration + rollback
-  - E2E: N/A (no user-facing surface yet)
-
-### T-2 — env config for FCM keys
-domain_tags: [backend, config]
-skills: [config-management, nodejs-specialist, tdd]
-...
-
-## Wave 2 — API (parallel subsets allowed)
-Serial by default. Parallel subsets:
-  parallel: [T-3 signing-helper, T-4 route-handler-structure]  # disjoint files
-
-### T-3 — FCM client adapter
-domain_tags: [backend, nodejs, http-client]
-skills: [nodejs-specialist, api-design, test-doubles-strategy, tdd, observability]
-acceptance:
-  - Wrapper interface PushGateway; only file importing fcm-admin
-  - Token invalidation path implemented
-evaluation:
-  - Unit: mock PushGateway at boundary
-  - Integration: msw with recorded FCM fixtures
-  - E2E: N/A
-
-### T-4 — notification route handlers
-... (similar structure)
-
-### T-5 — websocket realtime channel
-... (depends on T-3 and T-4 complete; not in parallel set)
-
-## Wave 3 — UI & flow (serial)
-### T-6 — shadcn notification bell + popover
-domain_tags: [frontend, react, shadcn]
-skills: [react-specialist, nextjs-specialist, css-tailwind-specialist, ui-excellence, tdd]
-acceptance:
-  - Bell count updates in realtime
-  - Read state persists across reload
-evaluation:
-  - Unit: component state transitions
-  - Integration: MSW-mocked API
-  - E2E: Playwright flow — comment mention → bell increments → click → read persists
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <feature-slug> --lane quick --answer "<the user's words>" < frame.md
 ```
 
-### Checks
+| Lane | Typical work | Implementation | Review |
+|---|---|---|---|
+| quick | Small, low-risk fix | Conductor | May skip only when `reviewed?` allows |
+| standard (default) | Feature, service or multi-file change | Conductor | Independent reviewer |
+| deep | Consequential change or independent, separately testable units | Conductor with scoped workers where useful | Independent reviewer |
 
-- Test-tier coverage (prose-enforced, not a script) — each wave's tasks have unit + integration rows; e2e if UI touched (or explicit `e2e: N/A` with reason)
-- `plan-approved` — footer present
-- `skills-match-domain` — every task's `skills:` row references real skills for its `domain_tags`
+For a quick change without an existing review, the gate requires a valid
+`base`, at most 150 changed lines since that commit and no UI, consequential
+or deployment tag to skip review. A change that exceeds this scope needs a
+reviewer even if the lane remains `quick`.
 
----
+### When to delegate
 
-## T=5 — Implementation
+- **Researcher** — isolate a large search, external dependency question or
+  difficult diagnosis. Request the conclusion, up to three supporting facts
+  with file locations or URLs and any uncertainty. Aim for 200 words or less.
+  Keep the full exploration out of the main conversation. First narrow with
+  deterministic tools. [Host-enabled caller extraction](research.md) uses one
+  researcher slot, only when a broad classification still warrants it.
+- **Worker** — give a concrete implementation or design task with an agreed
+  interface and exclusive file scope. Serialize changes to shared paths.
+- **Reviewer** — get independent judgment on the integrated result. The
+  reviewer must be separate from every builder.
 
-### Dispatch policy
+By default, for each question or work package, use one round of at most
+two concurrent optional agents. Reopen it only for changed scope or new
+evidence. Only the conductor delegates. This budget leaves required review
+and human approvals intact. If review is required and the host cannot provide
+an independent reviewer, report the block.
 
-- **Default: serial.** Tasks within a wave run in dispatch order.
-- **Parallel: only when plan's `parallel:` block declares it.** Orchestrator fans out those tasks in one message.
+## 2. Ordered gate loop
 
-### Progress tracking
-
-Orchestrator maintains `work.md` in the feature directory. Sections:
-
-```markdown
----
-artifact: work
-feature: notifications-v1
-writer: orchestrator
-mutability: single-writer-mutable
-state: active
-supersedes: null
----
-
-# Work Ledger
-
-## Tasks
-| ID | Title | State | Assignee | Started | Finished |
-|----|-------|-------|----------|---------|----------|
-| T-1 | migration | complete | implementor-1 | 14:20 | 14:35 |
-| T-3 | fcm-adapter | active | implementor-2 | 14:40 | — |
-| T-4 | route-handler | active | implementor-3 | 14:40 | — |
-
-## Decisions Log
-| When | Who | Decision | Why |
-|------|-----|----------|-----|
-
-## Deviations (trivial)
-_None_
-
-## Plan Revisions (material — supersede plan.md sections; plan.md itself stays immutable)
-_None_
-<!--
-Format when populated:
-### R-1 — 2026-04-20 — material, approved by user
-Supersedes: plan.md §Wave 2 T-5
-Change: replace Redis counters with in-memory LRU
-Why: target env has no managed Redis
-Downstream: T-7 evaluation criterion "survives restart" → "degrades gracefully on restart"
--->
-
-
-## Nits (deferred fixes)
-_None_
+```text
+┌─────────┐   ┌─────────────┐   ┌──────────┐   ┌────────┐
+│ framed? │──►│architected? │──►│designed? │──►│proven? │
+└─────────┘   └─────────────┘   └──────────┘   └───┬────┘
+                                                    ▼
+┌───────────┐   ┌──────────┐   ┌────────┐   ┌───────────┐
+│ observed? │◄──│ shipped? │◄──│ clean? │◄──│ reviewed? │
+└───────────┘   └──────────┘   └────────┘   └───────────┘
 ```
 
-One file, five sections. Replaces today's `progress.md` + `handoff.md` + `session-state.md` + `in-flight.md` + `nits.md`.
+Follow the `NEXT` line from each successful intermediate command. Use
+`ca next` for a full gate table on an unchanged resume or when the next step is unclear.
+At the first applicable block, the conductor logs the reason, does or assigns
+the work, and checks the result against its scope. Record skips and
+assumptions. Advance only on `pass` or `n/a`.
 
-### Parallel failure handling
+## 3. Framing
 
-If one of three parallel Implementors fails:
-- The other two continue to completion.
-- Orchestrator updates `work.md`: failed task → `state: failed`, others progress normally.
-- When all parallel tasks have returned, Orchestrator regroups and dispatches Debugger or re-Implementor for the failure.
+The conductor states the goal, scope, non-goals and observable acceptance
+criteria. Identify affected surfaces (`touches:`), consequential decisions,
+deployment requirements, open questions and exact commands for each test
+tier. Write an ordered plan.
 
-### Implementor snag protocol
+Quote the user's request when it already defines the agreed scope. If different
+interpretations would change the result, resolve them with the user and quote
+the answer when freezing the intent. A later revision reopens `framed?`.
 
-If mid-task the Implementor hits a design question the plan doesn't answer, it stops and asks the User directly via `AskUserQuestion`. Not plan-revision, not self-decide. One question, 2–3 options, continue on answer.
+## 4. Architecture dialogue
 
-### Checks
+The conductor resolves decisions that affect the design with the user before
+drafting an architecture decision record (ADR).
 
-- `revisions-resolved` — no `Status: pending` revisions before next wave dispatch
-- `no-raw-print` — Evaluator Output check (but also self-run by Implementor before return)
-- Work-ledger consistency — `work.md` task states reflect the dispatched Actors (orchestrator-maintained as it parses returns; not a separate script)
+### System-level scan
 
-**Plan revision supersession.** Approved `plan.md` is immutable. If wave work reveals the plan needs to change, the revision lives in `work.md` `## Plan Revisions`, with `Supersedes: plan.md §<section>` referencing the original. Readers (Evaluator, next Implementor dispatch) consult both files — `plan.md` for the base contract, `work.md` for approved amendments. Same applies to spec-level changes (rare, but possible): amendment in `work.md`, spec.md untouched.
+Check how the change affects service boundaries, data ownership, persistence,
+public APIs, events and compatibility. Consider authentication, authorization,
+external dependencies and whether a migration or rollout would be reversible.
 
-**Why not edit plan.md in place.** Because approval semantics would dissolve. Once the User signs `approved_by: user`, that signature must remain meaningful. Editing the approved body rewrites history. Supersession preserves the record of what was approved when, and what was amended by whom.
+### Component-level scan
 
----
+For each affected component, identify its responsibility, callers,
+dependencies and the rules it must enforce. Check how failures become
+visible, how to test the rules and whether existing callers keep working
+through rollout and rollback.
 
-## T=6 — Review
+### Dialogue path
 
-### Default mode: Lightweight
+Check the repository first. A researcher can investigate a specific unknown.
+Ask the user about unresolved choices affecting the solution and report any
+reversible assumptions. For `consequential: yes`, add an ADR under
+`product.md` → `## decisions` with options, trade-offs and the decision.
+Use a `### ADR` heading and a plain `feature: <slug>` line. For a one-way
+door, obtain explicit agreement before building and record `door: one-way`
+and `user agreed: "<their words>"`. These fields belong on separate lines
+without list bullets. Each irreversible decision needs its own quoted reply.
+The gate rejects empty replies, example placeholders and approvals borrowed
+from another decision.
 
-Evaluator runs:
-1. `npm test` (or project's test command from AGENTS.md)
-2. `npm run test:integration`
-3. `npm run test:e2e` if UI was touched
-4. `no-raw-print` grep on changed files
-5. Spec-compliance check for FRs in scope
-6. Runtime check **only if UI changed** — Playwright MCP launches, takes named screenshots, writes to `features/<slug>/screenshots/`
-7. Write `review.md`
+## 5. Visual design
 
-### Mode escalation
+When `touches:` includes `ui`, the user approves the proposal directly in
+chat. For a closer look, the conductor can share a screenshot, show the
+running app or give the project's usual launch command.
 
-- Smoke (Micro) — `npm test` + typecheck only, 50-word reply
-- Lightweight (Small, default) — as above
-- Full (Medium/Large, or prior-feature regressions) — add full spec-compliance table + regression check against last `review.md`
+1. Save the text you will show in chat as `design.md` in the feature
+   directory. On resume, use the existing proposal. Keep only one.
+2. Run `ca design` before asking. Keep the returned [version](../../ARCHITECTURE.md#77-design-review-in-chat)
+   and present that proposal in chat. Opening a preview leaves approval pending.
+3. After a clear yes, run `ca approve design --version <shown-version> --answer "<their words>"`.
+   If the user requests changes or the version is stale, show the updated
+   proposal and ask again. Never apply an earlier reply to a new version.
 
-### No ad-hoc scripts
+For example, “Show me the mobile layout” keeps the decision open. After
+seeing it, the user can say “Use this layout” to approve that version.
 
-The Evaluator **invokes committed test suites**. It does not write curl pipelines, openssl signing dances, or `sleep 7` bash. If a test suite doesn't cover a scenario the Evaluator needs to verify, that is itself a finding:
+Only if the user explicitly declines review, record their words with
+`ca waive design --answer "<their words>"`. Both paths still require
+end-to-end tests and independent code review.
 
-```markdown
-| ID | Severity | Finding | Fix direction |
-|----|----------|---------|---------------|
-| F-4 | **FAIL** | webhook signature verification has no integration test | Add `tests/api/webhook.integration.test.ts` with fastify.inject + real signing helper |
+## 6. Build and prove
+
+For project setup, follow the [repository guide](../../skills/general/software-design/rules/repositories.md)
+and [runtime guide](../../skills/general/implementation/rules/project-setup.md).
+Select the build root for the deployable. Reuse local tooling and the
+language's normal package and test discovery rules. For example, a
+project can declare `tiers: verify` and `test-command-verify: npm run verify`
+when that task builds and tests the package. Use the same entry in CI.
+Avoid counting a combined suite twice. Keep any required UI tier explicit.
+
+Read the project instructions, nearby code and how tests are discovered.
+Exercise the requested behavior through the normal entry point. For a defect,
+reproduce the failure before applying the fix.
+
+For parallel work, agree on interfaces and give each worker its paths,
+acceptance examples, baseline and relevant skill or state excerpt. For example,
+one worker can implement a service and another its client once the response
+contract is settled. The conductor owns any shared schema. Wait for the writes
+to finish, compare the returns with the actual changes, and reconcile the
+integration before running `ca prove` once for the combined tree. The command
+records every declared tier through `lib/record.sh`. Each receipt identifies
+the tier, exit code, full tree hash, evidence ID and file. A failure includes
+a bounded excerpt. Keep the initial failure and passing verification, then
+follow the printed next action. Use targeted checks during development.
+An explicit `ca prove` always runs the frozen commands again.
+
+`proven?` requires all declared tiers to be green at the current tree and intent. A UI
+feature must declare an end-to-end tier that exercises the live path.
+
+## 7. Documentation, review, and repair
+
+When the change affects behavior, architecture, component contracts, commands,
+or deployment, the conductor updates the relevant consumer docs before
+review. These can include `docs/architecture.md`, `docs/dataflow.md`, and
+`docs/components/<name>.md`. Each fact has one owning document. If an edit
+changes the tree after proof, rerun all declared verification tiers.
+
+When review is next, `ca prove` and `ca next` print a `REVIEW` line with
+the base, verified tree and intent hashes and feature directory. Send it
+to the read-only reviewer with the tracked diff, new files, requirements and
+evidence IDs. When `design=` is present, include the approved proposal and
+record the reviewer's matching `reviewed-design:` version in `review.md`.
+Check that the returned review covers the current tree. If the reviewer
+lacks context or the change has moved, obtain a
+fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
+and `reviewed-intent:` hashes and all findings into `review.md`. After a
+revision a missing or stale intent hash blocks review.
+An explicit clean verdict still needs a `## findings` heading.
+Each finding must be a flush-left bullet.
+
+```text
+- [blocking] Empty input returns a 500 instead of the required 400 — src/orders.py:42
+- [advisory] Reuse the existing parser to avoid duplicate checks — src/orders.py:77
 ```
 
-### Checks
+Fix blocking findings, prove the updated tree and request a fresh review.
+Record an independent clean result with `ca verdict`.
+When the same gate blocks twice with no new evidence ID, the conductor stops
+and asks the user.
 
-- `tests-actually-committed` — test files the plan promised exist on disk
-- `ui-evidence` — if UI project, `screenshots/` non-empty; named files
-- `review-has-required-sections` — `## Status`, `## Findings`, `## Dispatch Recommendation`
+## 8. Clean and commit
 
-### FAIL branches into fix-round
+Check the index before an authorized commit. The conductor stages only
+attributable paths. `clean?` scans the staged diff for
+staged coordinator state, hardcoded secrets, and debugger statements. When the
+[Git hook is installed](../../ARCHITECTURE.md#76-hooks), it reruns `framed?`
+through `clean?` at commit time and refuses the commit at the first block.
+When the shim cannot be verified, `ca commit` runs `hooks/pre-commit.sh`
+directly before Git. Existing Git hooks still run. If a commit is outside
+scope, report the verified changes and leave the feature open.
 
-See `lifecycle.md` (Fix-round Protocol).
+For a complete, authorized quick fix with no deployment, pending review or
+remaining work, update memory first. Supply the handoff and every changed
+file, including a new ignore rule if initialization added one.
 
----
-
-## T=7 — Close-out & Commit
-
-### Close-out Protocol
-
-On PASS, Orchestrator runs Close-out (see `lifecycle.md` for details):
-
-1. Freeze feature dir (archived state)
-2. Distill to `learnings.md` (project memory)
-3. Update `AGENTS.md` / `ARCHITECTURE.md` if conventions/architecture changed
-4. Clear `CURRENT`
-5. Update `session.md`
-
-### Commit
-
-Orchestrator shows diff + commit message in chat. `AskUserQuestion` — approve push / commit-local-only / redo message.
-
-```
-feat(notifications): push + in-app for mentions
-
-Ships FR-1 through FR-3. Delivery via FCM (fallback to in-app).
-WebSocket reconnect logic handles deploy storms with jittered backoff.
-
-Learnings:
-- FCM device tokens silently expire on Android 14 → rebuild on 'token refreshed' event
-- Testcontainers Postgres startup adds 3s; acceptable; kept in CI
-
-Co-authored-by: Claude <noreply@anthropic.com>
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" commit --close -m "Fix due date boundary" \
+  --summary "Items due today remain current" --learnings "Use a strict date comparison" \
+  -- report.py test_report.py
 ```
 
-Commit is always local-first. Push only after approval (your T=7c answer).
-
-### Checks
-
-- `close-out-complete` — all 5 close-out steps ran
-- `commit-has-learnings` — commit message body contains a `Learnings:` block for Medium/Large features
-
----
-
-## T=8 — Next feature (same session)
-
-User says: *"now add feature B"*.
-
-- Previous feature is already closed out (from T=7).
-- Orchestrator generates new slug, `mkdir features/<new-slug>/`, writes slug into `CURRENT`.
-- Context is carried over (your T=8b answer) — learnings.md and last review.md inform Intent.
-- If B's Intent restatement touches files/modules that A just changed, Orchestrator notes it explicitly in the restatement ("this overlaps with files touched by `notifications-v1`: X, Y").
-- No enforced checkpoint; user chooses whether to `/compact`.
-
-### Checks
-
-- `active-feature-consistent` — `CURRENT` is either empty OR points to a feature directory whose artifacts are in `active` or `draft` state. If `CURRENT` points to a directory whose artifacts are all `archived`, close-out failed to clear `CURRENT` — Orchestrator self-repairs by clearing `CURRENT`. (We never have two active features by construction: close-out runs and clears `CURRENT` before any next-feature dispatch.)
-
----
-
-## T=9 — Context hygiene (automatic)
-
-Orchestrator silently maintains:
-- `session.md` rewritten every 3 dispatches
-- Preflights cached in `.coding-agent/cache.json` (MCP availability, UI detection, test commands) — refreshed once per session
-
-Suggests `/compact` only at deep thresholds (12+ dispatches). Does not nag.
-
----
-
-## T=10 — Next morning
-
-User `cd`s back, runs `claude`.
-
-```
-Resumed. Last: shipped notifications-v1 on 2026-04-20.
-         Then: shipped search-improvements on 2026-04-20 (same session).
-Active: none. Project: deep-research-agent.
-Pending: commit 7b5f5e0 is unpushed (you declined push last night).
-Ready.
-```
-
-The "where we left off" is the first five lines, always. Never a cold start.
-
----
-
-## Micro inline flow (orchestrator does the work itself)
-
-Used when: single-file mechanical change, no new logic, ≤30 lines. Orchestrator edits directly without dispatching.
-
-```
-User: "rename `getUserById` to `findUserById` across the repo"
-Orchestrator: [classifies: micro] → restate → AskUserQuestion
-User: approves
-Orchestrator: appends action-log entry | micro-start | rename refactor, ~14 call sites
-              runs grep for all references
-              appends action-log entry | action | grepped references (14 sites)
-              makes edits via Edit tool
-              appends action-log entry | action | edits applied (14 files)
-              dispatches Evaluator smoke-mode
-Evaluator: smoke | build+test+typecheck PASS
-Orchestrator: appends action-log entry | micro | smoke PASS | commit-pending
-              shows diff + commit message in chat
-User: approves push
-Orchestrator: commits, pushes, appends action-log entry | micro | commit <sha> | pushed
-```
-
-**Auditability:** Even though no `features/<slug>/` directory is created for Micro work, every action is appended to `session.md` action log. Later auditing "what did the orchestrator do at 16:50?" is answered by grep on the action log.
-
-**Intent still exists.** For a Micro task, the restated intent is captured as the first action-log entry, not as a separate `intent.md`. The `AskUserQuestion` approval is the gate.
-
-**No spec, no plan, no work.md.** Micro tasks are explicitly exempt from the feature dir protocol — their entire lifecycle fits in the action log.
-
-**Checks that fire on Micro:**
-- `action-logged` — every Orchestrator action has a corresponding log entry
-- `no-raw-print` — plus the evaluator's smoke-mode verification (typecheck + tests must pass)
-- Commit message body references the micro action description (orchestrator self-check, not a script)
-
-**Checks that are skipped:**
-- `intent-approved` footer check — no intent.md file
-- `spec-approved`, `plan-approved` — no spec/plan
-- `close-out-complete` — no feature dir to close out
-
-### Micro state machine
-
-```
-INTAKE → INLINE-EDIT → SMOKE ──pass──> COMMIT-GATE → DONE
-                         │
-                         └──fail──> RETRY-INLINE ──pass──> COMMIT-GATE
-                                       │
-                                       └──fail──> ESCALATE-TO-TOUCH-UP or USER
-```
-
-| From | Event | To | Side effect |
-|------|-------|-----|-------------|
-| `INTAKE` | User approves restate | `INLINE-EDIT` | Append action-log `micro-start` |
-| `INLINE-EDIT` | Edits applied | `SMOKE` | Append action-log `micro-edits-applied` |
-| `SMOKE` | PASS | `COMMIT-GATE` | Append action-log `micro-smoke-pass` |
-| `SMOKE` | FAIL | `RETRY-INLINE` | Append action-log `micro-smoke-fail`. One retry only. |
-| `RETRY-INLINE` | PASS | `COMMIT-GATE` | (one retry max) |
-| `RETRY-INLINE` | FAIL | `ESCALATE-TO-TOUCH-UP` | Under-specified. Operational meaning: revert any uncommitted edits (`git checkout --` on the changed files); generate a feature slug; create `features/<slug>/`; write `CURRENT`; draft a real `intent.md` (mode: `touch-up`) in `state: draft` from the Micro request captured in the action log; enter Touch-up state machine at `INTAKE` where the orchestrator prints and AskUserQuestion-approves the drafted intent. Append action-log `micro-escalated | drafted intent.md as touch-up`. (The original Micro never had an intent.md — nothing to supersede; the new intent.md is the first signed artifact.) |
-| `COMMIT-GATE` | User approves push | `DONE` | Commit + push; append action-log `micro-done`. No close-out (no feature dir). |
-| `COMMIT-GATE` | User declines push | `DONE` (local only) | Commit local; update `session.md § Checkpoint.pending_pushes` |
-| any | User pivots | (cancelled) | Append action-log `micro-cancelled`; revert if uncommitted (orchestrator runs `git checkout --` on the changed files); route through Redirect |
-
-### Micro resume
-
-If session restarts and last action-log event is `micro-edits-applied` or `micro-smoke-fail` with no follow-up:
-1. Orchestrator reads action log tail
-2. Finds last `micro-start` with no terminal event (`micro-done` or `micro-cancelled`)
-3. Reads the description of the in-flight micro
-4. Surfaces: *"Resuming micro: `<description>`. Last event: `<action-log line>`. State of working tree: clean / modified. Continue / abandon (revert) / commit-as-is?"*
-
-### Micro abandonment
-
-If User abandons:
-- Orchestrator runs `git checkout --` on the files mentioned in the latest `micro-edits-applied` action-log entry
-- Appends action-log `micro-cancelled`
-- No artifacts to clean up
-
----
-
-## Touch-up flow — explicit state machine
-
-Touch-up is for small targeted changes (2–5 files, clear scope, no design decisions). Distinct from Micro (orchestrator inlines) and Small (Implementor + lightweight Evaluator with full plan). Touch-up has its own minimal feature dir with `intent.md` only.
-
-### States
-
-```
-INTAKE → IMPLEMENT → VERIFY ──pass──> COMMIT-GATE → DONE
-                       │
-                       └──fail──> FIX-ROUND-1 ──pass──> COMMIT-GATE
-                                       │
-                                       └──fail──> ESCALATE-TO-SMALL or USER
-```
-
-### State transitions
-
-| From | Event | To | Side effect |
-|------|-------|-----|-------------|
-| `INTAKE` | User approves restate | `IMPLEMENT` | Write `intent.md` (immutable, approved); create `features/<slug>/`; set `CURRENT`; append action-log `touch-up-start` |
-| `IMPLEMENT` | Implementor returns `status: complete` | `VERIFY` | Append action-log `touch-up-implemented` |
-| `IMPLEMENT` | Implementor returns `status: needs-input` | (paused) | Orchestrator surfaces question via `AskUserQuestion`; resume on answer |
-| `IMPLEMENT` | Implementor returns `status: blocked` | `ESCALATE-TO-SMALL` or `USER` | If blocker is design-level → escalate. If technical (missing dep) → AskUserQuestion. |
-| `VERIFY` | Smoke Evaluator PASS | `COMMIT-GATE` | Append action-log `touch-up-verified` |
-| `VERIFY` | Smoke Evaluator FAIL | `FIX-ROUND-1` | Update `work.md § Findings` with smoke output; append action-log `touch-up-fix-round-1` |
-| `FIX-ROUND-1` | Implementor returns + Smoke PASS | `COMMIT-GATE` | (one fix round only for touch-up; second failure is escalation) |
-| `FIX-ROUND-1` | Implementor returns + Smoke FAIL | `ESCALATE-TO-SMALL` | Touch-up was under-specified. Operational meaning: **`intent.md` stays immutable** at its original `mode: touch-up` — the signed user approval remains truthful. Orchestrator dispatches Architect for `plan-writing` only (no `spec.md` — the touch-up intent is the contract). A new `plan.md` appears in the feature dir and the pipeline enters the Small flow from there. Effective mode is `small` by virtue of the plan existing; we do NOT rewrite intent.md. Append action-log `touch-up-escalated | added plan.md to feature <slug>`. |
-| `COMMIT-GATE` | User approves push | `DONE` | Commit + push; run minimal close-out (clear `CURRENT`, append to `learnings.md` only if a real lesson was learned, archive feature dir, append action-log `touch-up-done`) |
-| `COMMIT-GATE` | User declines push | `DONE` (local only) | Commit local; mark `pending_pushes` in session.md checkpoint |
-| any | User pivots / new request | (suspended) | Append action-log `touch-up-suspended`; route through Redirect Protocol |
-
-### Required artifacts
-
-- `features/<slug>/intent.md` (immutable, approved) — only artifact required
-- `features/<slug>/work.md` (single-writer-mutable) — created on entry to IMPLEMENT; holds findings if VERIFY fails
-- No `spec.md`, no `plan.md` — touch-up is exempt
-- `screenshots/` only if `IMPLEMENT` touched UI files
-
-### Resume after restart
-
-If session restarts and last session ended mid-touch-up:
-1. Orchestrator reads `session.md § Checkpoint` — if `phase` ∈ {`touch-up-implement`, `touch-up-verify`, `touch-up-fix-round-1`, `touch-up-commit-gate`}, this is a resumable touch-up
-2. Reads `CURRENT` for the slug, reads `intent.md` and `work.md`
-3. Reads action log tail to find the last touch-up event
-4. Resumes at the next state per the table above
-5. Surfaces to User: *"Resuming touch-up `<slug>`: `<intent line>`. Last event: `<action-log line>`. Continue / abandon / restart?"*
-
-### Abandonment
-
-If User chooses to abandon a touch-up:
-- Append action-log `touch-up-abandoned`
-- Mark `intent.md` `state: abandoned` in frontmatter (extends the state vocab for this case)
-- Move `features/<slug>/` to `features/<slug>.abandoned/`
-- Clear `CURRENT`
-- No close-out distillation; the feature dir is retained for forensics but never read again
-
-### Checks specific to touch-up
-
-| Check | Verifies |
-|-------|---------|
-| `touch-up-has-intent` | `features/<slug>/intent.md` exists with `state: approved` before IMPLEMENT |
-| `touch-up-no-spec` | No `spec.md` or `plan.md` in the touch-up feature dir (architectural guard) |
-| `touch-up-fix-rounds` | At most one `touch-up-fix-round-1` event between `touch-up-start` and `touch-up-done` (escalation otherwise) |
-| `touch-up-resumable` | If `session.md § Checkpoint.phase` is a touch-up state, `CURRENT` and `intent.md` exist |
-
----
-
-## Fix-round flow (short)
-
-```
-Evaluator: Status FAIL, findings F-1..F-3, dispatch_recommendation: re-implement
-Orchestrator: updates work.md with findings reference
-              → dispatches Implementor with findings + work.md
-Implementor: fixes F-1..F-3, runs tests, returns
-Evaluator: re-reviews → PASS
-Orchestrator: close-out → commit gate
-```
-
-Second failure → Debugger.
-Third failure → escalate to User with `AskUserQuestion` and a session checkpoint.
-
----
-
-## Diagnose-first flow (bug reports)
-
-When the user reports a symptom without a cause ("throws 500", "doesn't work", "missing"), intake does NOT classify size yet.
-
-```
-User: "delete throws 500"
-Orchestrator: dispatch Debugger (mode: inspection | full)
-Debugger:     writes diagnosis.md (root cause + fix recommendation) → returns
-Orchestrator: NOW classifies size against the diagnosis → micro/touch-up/small…
-              → Implementor fixes against diagnosis.md (not a guess)
-```
-
-Skip only when the user already named file + line + cause.
-
-## Deploy mode (operational, not a code change)
-
-A parallel mini-pipeline reached from intake's Deploy/ops variant. No feature dir, no `intent.md`, no spec/plan/review. Project declares HOW to deploy in `environments.md`; the plugin runs whatever's declared (no platform adapters).
-
-```
-User: "deploy to prod" | "rollback" | "bump env"
-Orchestrator: log `intake | deploy`
-  1. Intake    — deploy / rollback / env-change; target env (default production)
-  2. Preflight — read environments.md; run env-vars-present; pre-smoke if defined
-                 └─ fail → ABORT, surface to user
-  3. Approve   — show target + deploy_command + preflight; AskUserQuestion(proceed/cancel)
-                 └─ never execute a prod deploy without user go-ahead
-  4. Execute   — run deploy_command; capture exit + tail
-  5. Verify    — hit verify_urls
-                 └─ fail → append open-threads.md, surface, do NOT mark deployed
-  6. Record    — append deployments.md; update environments.md commit_running + last_verified
-```
-
-If `environments.md` is missing, ask once for `platform`, `deploy_command`, `env_list_command`, `expected_env_vars`, `verify_urls`, then write it from the template before proceeding.
-
----
-
-## Flow coverage summary
-
-| Flow | Covered? |
-|------|---------|
-| Fresh Tuesday, known project | ✓ (T=0 through T=10) |
-| Greenfield new project | Covered — profile loads; AGENTS.md auto-generated at close-out |
-| Touch-up | ✓ (short flow above) |
-| Multi-feature session | ✓ (T=8) |
-| Conversational debugging drift | Fix-round + `repeat-symptom` check |
-| Plan revision mid-implementation | work.md revisions section + `revisions-resolved` check |
-| Long-running session | T=9 silent hygiene |
-| Parallel + one failure | T=5 parallel failure handling |
-| Bug report without a cause | Diagnose-first flow (debugger → diagnosis.md → classify) |
-| Deploy / rollback / env bump | Deploy mode (env-vars-present → approve → execute → verify → record) |
-
----
-
-## What this spec deliberately omits
-
-- Hook-based enforcement (user preference: prompt edits + checks, not PreToolUse blockers)
-- Self-modifying agents (profile updates require user confirmation)
-- Cross-project breadcrumbs (dropped — project Memory is sufficient)
-- Fan-out evaluator (one evaluator per review, no parallel critics)
-
-These may be revisited later; they are not in this design.
+Both commit modes accept literal repository-relative files and refuse
+unrelated staged files or partially staged changes. List both sides of a
+rename. For a partial change, use a separate commit, verify its actual contents
+and close separately. The combined form checks the full change before staging,
+uses the ordinary commit gate, verifies the committed tree against the index
+and runs all close checks. If interrupted, inspect HEAD, evidence and `ca next`.
+If the commit landed, resolve remaining checks and retry only `ca close`.
+
+## 9. Ship and observe
+
+Set `deploys: yes`, one `deploy-target:`, `deploy-command:`, `health-check:`
+and `rollback-command:` in the agreed intent. The project owns artifact
+identity, promotion, the real destination and its permission checks.
+Bind the deploy stage to the same immutable artifact verification tested.
+Keep the project release entry usable independently of this plugin.
+
+After an authorized commit and separate permission to deploy that artifact,
+the lead runs `ca release --target staging --answer "<user's permission>"`
+for an agreed staging release. It checks a clean checkout, runs missing
+verification or reuses matching proof, and requires independent review.
+Missing review stops rollout. The conductor records the exact deploy and
+health commands separately. For the same tree and intent, a repeat on a
+healthy release skips both. After a successful deploy without passing
+health, it retries health only.
+Confirm live state before retrying an interrupted action.
+
+A leftover `release.lock` means the outcome may be unknown. Reconcile the
+live target, processes and receipts before clearing an interrupted lock.
+Never repeat an uncertain deployment on the strength of local state alone.
+On failure, stop and obtain separate authorization for any rollback. Follow
+the [recovery procedure](../../skills/general/delivery-pipeline/rules/releases.md).
+
+## 10. Close and resume
+
+The conductor closes the feature with a summary, learnings and deployment
+outcome. `history.md` gets the full entry. `product.md` keeps one-line views
+of recent features and learnings. Closing the feature removes it from
+`CURRENT`, restoring any interrupted feature. The goal index shows the
+outcome without silently completing the goal or launching another feature.
+
+Session startup is read-only. Before pausing, log any changed `owners:`,
+`decision:`, `open_questions:`, `handoff:` and `next:` fields with `ledger.sh log`.
+Startup shows the latest fields, goal, agreement, recent evidence references,
+conventions and deferred titles within 16,000 bytes. Consult the ledger for
+full details. Check the worktree and use `ledger.sh prepare` before resumed
+writes to verify ignore protection and refresh the hook. For an agreed scope
+change, `ca steer` checks the revised frame directly. Otherwise use `ca next`.

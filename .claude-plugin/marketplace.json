@@ -1,14 +1,15 @@
 {
-  "name": "coding-agent",
+  "name": "coding-agent-local",
+  "description": "Local Coding Agent releases for software delivery.",
   "owner": {
-    "name": "Suraj",
-    "email": "devjarus91@gmail.com"
+    "name": "Suraj"
   },
   "plugins": [
     {
       "name": "coding-agent",
       "source": "./",
-      "description": "Multi-agent software development system. 6 agents, 58 skills, 12 named protocols, 18 deterministic checks, 22 artifact templates. First-principles redesign around 4 primitives (Actor / Artifact / Skill / Check). Real runtime testing via Playwright / iOS-simulator MCPs."
+      "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
+      "version": "8.0.0-rc.23"
     }
   ]
 }

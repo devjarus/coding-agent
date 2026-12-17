@@ -1,0 +1,20 @@
+{
+  "name": "coding-agent-local",
+  "interface": {
+    "displayName": "Coding Agent Local (4 roles, 5 skills, 8 gates, 0 bundled MCP servers)"
+  },
+  "plugins": [
+    {
+      "name": "coding-agent",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Developer Tools"
+    }
+  ]
+}

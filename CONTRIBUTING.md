@@ -1,123 +1,56 @@
-# Contributing to coding-agent
+# Contributing to Coding Agent
 
-Thanks for your interest in improving the plugin. This project has been shaped by real-world use — every fix comes from a bug we actually hit. Your contributions should follow the same principle: **if you can't point to a real failure, don't add it.**
+Start with a reproducible failure or a decision the plugin could handle
+better. Show what should happen, what happens today and how to tell the
+difference. See the [roadmap](roadmap.md) for open work.
 
-## Ways to Contribute
+## Before editing
 
-- **Bug reports** — open an issue describing what you ran, what happened, what you expected
-- **New skills** — specialist knowledge for a domain/framework not yet covered
-- **Agent prompt improvements** — if you see an agent skipping instructions, propose a shorter/clearer prompt
-- **New MCP integrations** — additional tools for research, testing, or deployment
-- **Retrospectives** — real-world usage reports in `docs/` help shape the next iteration
+Read the [contributor instructions](AGENTS.md) shared by Claude Code and
+Codex. Find the owning role, skill, gate or library in the
+[architecture](ARCHITECTURE.md). Open an issue before changing a core
+primitive, the set of agents or an artifact format.
 
-## Before You Start
+There is no build step. For a single Claude Code session, run
+`claude --plugin-dir "$PWD"` from the checkout root. See
+[installation](README.md#install) for persistent setup on either host.
 
-1. **Read the architecture** — `README.md` + `AGENTS.md` + the actual agent prompts in `agents/*.md`
-2. **Check existing issues** — someone may have proposed the same thing
-3. **For large changes** — open an issue first to discuss the approach
+## Test a change
 
-## Development Setup
+Run commands from the checkout root.
 
-No build step. Clone, edit, test.
+| When | Command | What it checks |
+|---|---|---|
+| While editing | `./test quick` | Fast offline plugin checks |
+| Before a pull request | `./test full` | Offline scenarios, regression checks and benchmark calibration |
+| Assessing a workflow or skill | `./test bench --host codex --model ID` or `./test bench --host claude --model ID` | Preview the benchmark plan with the selected model |
 
-```bash
-git clone https://github.com/devjarus/coding-agent
-cd coding-agent
+Replace `ID` with a supported model identifier. Add `--live` to a
+benchmark plan to spend model quota. See [benchmarks](bench/README.md)
+for scenarios and [evaluations](evals/README.md) for host-specific
+permissions and manual checks.
 
-# Point Claude Code at your local copy
-claude --plugin-dir $(pwd)
-```
+Add a focused regression example. For a gate, demonstrate that stale or
+missing evidence blocks progress. For a skill, show how the new guidance
+changes a decision. For example, a test that needs a clock can inject one,
+while a pure calculation can stay a function. Shell scripts use
+`set -uo pipefail` and must pass `bash -n`.
 
-## Testing Your Changes
+## Submit a change
 
-The real test is running the plugin on a project. There's a test suite at `~/workspace/test-agents/` with canonical scenarios:
+- Complete the [contributor checklist](AGENTS.md#after-making-changes) and
+  follow the [version and commit rules](AGENTS.md#versioning-and-commits).
+- Explain the observed gap, trade-offs, checks run, remaining risks and
+  untested environments. For chat approval changes, show how the gate
+  handles an explicit reply and a stale proposal.
+  Link [measurements](bench/RESULTS.md) when claiming improved results.
+- Credit outside work that inspired a skill in
+  [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).
 
-- **W1** — greenfield backend (Todo API)
-- **W2** — fullstack with parallel dispatch (Blog dashboard)
-- **W3** — brownfield (add features to W2)
-- **W4** — session recovery
+## Report a bug
 
-For a new skill, pick a test project that exercises it. For agent prompt changes, run the full pipeline end-to-end and verify the agent-log shows the correct dispatch sequence.
+Include a minimal reproduction, exact prompt, plugin version, host and CLI
+version, active role, expected behavior and actual behavior. Redact secrets
+and share only the relevant ledger or evidence excerpts.
 
-### Running `validate.sh`
-
-```bash
-./scripts/validate.sh
-```
-
-Checks:
-- All agent frontmatter is valid
-- All skill SKILL.md files have required fields
-- Required model values are one of: `opus`, `sonnet`, `haiku`, `inherit`
-
-## Pull Request Process
-
-1. **Fork** the repo
-2. **Branch** — `feat/skill-name` or `fix/agent-issue` or `docs/topic`
-3. **Commit** — one logical change per commit, clear message
-4. **Test** — run on at least one real project
-5. **PR description** — include:
-   - What failure case this addresses (or what new capability it adds)
-   - What you tested on
-   - Any trade-offs considered
-
-## Contribution Guidelines
-
-### Adding a New Skill
-
-Follow Anthropic's skill pattern:
-
-```
-skills/<category>/<skill-name>/
-├── SKILL.md              # entry point (required)
-├── rules/                # optional: progressive disclosure
-│   └── detail.md
-└── scripts/              # optional: bundled executables
-    └── helper.sh
-```
-
-Rules:
-- `SKILL.md` frontmatter must include `name` and `description`
-- Description is under 250 characters and front-loads the key use case
-- Keep `SKILL.md` under 500 lines — move detail to `rules/`
-- Reference scripts via `${CLAUDE_SKILL_DIR}/scripts/name.sh` inside SKILL.md
-
-### Modifying Agent Prompts
-
-- **Keep it short** — agents skip instructions in long prompts. Aim for under 800 words per agent.
-- **Structure first** — tables for decision trees, numbered steps for processes
-- **Be explicit** — show exact Agent tool call syntax, exact script paths
-- **One change at a time** — don't rewrite the whole prompt in one PR
-
-### Code Style
-
-- Markdown: GitHub-flavored, ATX-style headers (`#`, not underlines)
-- Shell scripts: `set -uo pipefail`, comments for non-obvious logic
-- JSON: 2-space indent
-
-## Skills Inspired by Other Sources
-
-Many skills in this plugin are inspired by or derived from patterns in public skill repositories. When adding a skill that's based on someone else's work:
-
-1. **Credit the source** in `ACKNOWLEDGMENTS.md`
-2. **Don't copy-paste** — rewrite in our plugin's voice and structure
-3. **Add our own angle** — link it to our agents and pipeline
-
-## Reporting Bugs
-
-Good bug reports include:
-
-- **The exact prompt** you gave the plugin
-- **The agent-log** showing what was dispatched
-- **The artifacts** produced (`.coding-agent/` contents)
-- **What you expected** vs what happened
-
-Agent misbehavior bugs should include the relevant agent prompt and which step was skipped.
-
-## Questions
-
-Open a [Discussion](https://github.com/devjarus/coding-agent/discussions).
-
-## License
-
-By contributing, you agree that your contributions will be licensed under the MIT License.
+Contributions use the repository's [MIT license](LICENSE).

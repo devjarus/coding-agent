@@ -5,21 +5,988 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [4.3.0] — 2026-07-15 — Add architecture-visualization skill (IR → validated → self-contained HTML/SVG)
+## [8.0.0-rc.23] — 2026-12-17 — Align UI guidance across both hosts
 
-New `skills/general/architecture-visualization`, inspired by [archify](https://github.com/tt-a1i/archify). Instead of hand-editing SVG or fragile Mermaid, the agent authors a **typed JSON intermediate representation (IR)**; a stdlib-Python renderer validates it and emits a **zero-dependency HTML** diagram with a light/dark theme toggle (persisted, follows `prefers-color-scheme`) and PNG export at 2×/4×. Supports five diagram types — architecture, workflow, sequence, data-flow, lifecycle — with layered-graph layout for four and a lifeline layout for sequences. The skill guides grounding the IR in a real codebase (modules → nodes, calls → edges, boundaries → groups) rather than inventing components.
+### Fixed
 
-### Added
+- Use a single Markdown proposal for new UI work. Explain how users can
+  inspect the app and approve the design in chat.
+- Check active documentation, skills and role prompts for references to
+  the retired review app during `./test quick`.
 
-- **`skills/general/architecture-visualization/SKILL.md`** — the describe → author IR → validate → render → verify → iterate pipeline, diagram-type routing table, and codebase-grounding guidance.
-- **`skills/general/architecture-visualization/scripts/render.py`** — stdlib-only validator + renderer. `--check` validates the IR (unknown type, empty/duplicate nodes, dangling edge/group refs) without rendering; the render path emits self-contained HTML/SVG and runs a post-render artifact check for degenerate/oversized canvases.
-- **`skills/general/architecture-visualization/rules/ir-schema.md`** — full IR field tables and layout model.
-- **`skills/general/architecture-visualization/examples/`** — worked `architecture.json` and `sequence.json`.
+## [8.0.0-rc.22] — 2026-12-17 — Review UI designs directly in chat
 
 ### Changed
 
-- **`protocols/plan-writing.md`** — practice-skills routing gains a row so the architect assigns `architecture-visualization` to tasks that call for a rendered architecture / flow / sequence / data-flow diagram.
-- **Inventory** — skill count 57 → 58 across `AGENTS.md`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `ARCHITECTURE.md`, `docs/README.md`.
+- Show the proposed UI in chat. Use a short Markdown proposal by default
+  or a standalone HTML preview when useful. Capture its version before
+  asking and record the user's explicit reply against that version.
+- Recheck the feature, intent, proposal and verification receipt. Preserve
+  valid existing browser approvals for unchanged previews. Require the
+  independent reviewer to cover the approved version alongside UI tests.
+
+### Removed
+
+- Remove the bundled HTML review app, Python HTTP server and launcher.
+
+## [8.0.0-rc.21] — 2026-12-17 — Clarify delivery state and visual approval
+
+### Fixed
+
+- Explain how the active feature, agreement and current proof can change
+  independently. Trace a real interruption through the continuity scenario.
+- Correct the browser confirmation and server documentation. Visual approval
+  covers the design file. The ledger remains editable.
+
+## [8.0.0-rc.20] — 2026-12-17 — Separate runtime checks from benchmark calibration
+
+### Changed
+
+- Report plugin verification on Linux and macOS separately from reference
+  calibration. Calibrate all benchmark phases on Ubuntu in pull requests.
+  Manual workflows also exercise the hosted Mac with the system Python.
+- Stop calibration at the first failed phase to avoid repeating a broken
+  server startup across cumulative scenarios. The local `./test full`
+  command continues to include every calibration.
+
+## [8.0.0-rc.19] — 2026-12-17 — Use the selected macOS toolchain directly
+
+### Fixed
+
+- Invoke the selected Xcode tools inside the offline sandbox, including
+  Python for the benchmark grader. Avoid starting the Xcode build service
+  to resolve the Python launcher. Limit Xcode reads to the developer tree.
+
+### Changed
+
+- Pin GitHub checkout to the verified v7.0.1 commit using Node 24.
+
+## [8.0.0-rc.18] — 2026-12-16 — Serialize concurrent evidence writes
+
+### Fixed
+
+- Allocate each evidence ID and append its JSON line under one file lock.
+  The operating system releases the lock when the writer exits. Reject a
+  partial final line and fail without a receipt on write errors.
+- Check successful exits and contiguous IDs across simultaneous writers.
+  Exercise a real file write failure in the integrity scenario.
+
+## [8.0.0-rc.17] — 2026-12-16 — Restore macOS compatibility
+
+### Fixed
+
+- Keep review freshness checks and gate tracing compatible with the Bash
+  3.2 shipped on macOS. Preserve filenames containing spaces and newlines.
+- Allow the offline macOS sandbox to read the selected developer tools
+  inside a versioned Xcode installation. Keep network and write restrictions.
+- Check dependency approval expiry with a timezone-aware UTC date.
+
+## [8.0.0-rc.16] — 2026-12-16 — Simplify verification and benchmark both hosts
+
+### Added
+
+- Run `./test quick` or `./test full` offline. Preview delivery and engineering
+  judgment scenarios for Codex and Claude Code with `./test bench`. Live
+  model calls require `--live`. Replay saved delivery trials with `./test replay`.
+- Link current results, the benchmark guide and the next iteration roadmap
+  from the project overview. Check release metadata for drift.
+
+### Changed
+
+- Share one contributor contract between Claude Code and Codex and run the
+  full offline command in GitHub Actions. Clarify the evidence each host provides.
+
+### Removed
+
+- Remove the retired external-skill installer notice and its obsolete test.
+
+## [8.0.0-rc.15] — 2026-12-16 — Benchmark supervisor decisions
+
+### Added
+
+- Run an offline check, preview a live plan or replay saved delivery trials
+  with `bench/check.py`. Measure application latency and five engineering
+  decisions separately from time to deliver, credits and acceptance checks.
+- Let the benchmark supervisor decide whether to delegate, group disjoint
+  work and choose among authorized models on each request. Verify actual
+  assignments and review order. The installed worker limits stay the same.
+- Group architecture, clarification and package-provenance evals under
+  `judgment`, preserving the checks that require a human reader.
+
+### Fixed
+
+- Tell headless advice cases to return questions without waiting for input.
+  Reject mismatched fulfillment fixtures and inconsistent replay timings.
+
+## [8.0.0-rc.14] — 2026-12-16 — Measure independent work in parallel
+
+### Added
+
+- Benchmark a two-stage fulfillment service with stock, routing, billing
+  and durable dispatch. Compare direct implementation and teams of two or
+  four workers. The four-worker experiment uses a disposable plugin copy.
+  The shipped Fast limit remains two.
+- Measure the interval when all builders have active assignments, preserve
+  each phase's review evidence and replay existing orders across upgrades.
+  Grade hidden behavior separately from the ability of each component's
+  own tests to catch a faulty result.
+- Check route ranking and partial refunds on 2,000 generated cases and
+  replay four edge cases from the pilot separately from its original score.
+
+## [8.0.0-rc.13] — 2026-12-16 — Reduce coordinator work
+
+### Changed
+
+- Hash Git working files in one process per scan. Keep the independent
+  before and after checks, including on a repeated proof.
+- Show the base and verified tree and intent together when review is next.
+  Batch startup reads and use the new agreement directly on a scope change.
+- Check staged content once in the pre-commit sequence. Keep the direct
+  fallback for managed hooks and the separate checks after commit.
+
+### Added
+
+- Run the two-stage SQLite booking project with the Codex team benchmark.
+  Replay upgrades and check the submitted tests against behavioral changes
+  offline. Compare plugin versions with the same runner.
+
+### Fixed
+
+- Hash a file literally named `-` and reject unsuccessful Git tree scans.
+  Check review freshness for code paths containing spaces or newlines.
+- Recognize an independent reviewer's follow-up after a fix in the
+  benchmark. Require fresh proof before the return and a verdict afterward.
+
+## [8.0.0-rc.12] — 2026-12-16 — Restore independent review in Codex evals
+
+### Fixed
+
+- Start delegation trials with a fresh, saved Codex parent so reviewers
+  and workers can load its context. Surface launch errors even when the
+  parent exits successfully.
+
+### Added
+
+- Compare a lead building directly, a lead with two same-model workers
+  and a lead with two explicitly selected lower-cost workers. All three
+  use an independent reviewer on the lead model.
+- Match individual Codex requests to role and model records, check worker
+  overlap and review order, and estimate Standard credits from usage.
+  These options affect benchmarks only.
+
+## [8.0.0-rc.11] — 2026-12-16 — Measure parallel work and command startup
+
+### Added
+
+- Compare native and two-rule controls with one, two and four builders and
+  the delivery workflow. Recheck every export after a privacy change in a
+  fresh session and roll back each module to test the regression suites.
+- Report elapsed time, concurrency, repeated commands and measured usage.
+  Time a fixed command locally, offline and optionally in a running Docker
+  Sandbox. All live measurements are opt-in.
+
+### Changed
+
+- Include the new fixture in the benchmark self-test and exercise the
+  measurement tools offline. Delivery behavior and plugin inventory stay
+  unchanged.
+
+## [8.0.0-rc.10] — 2026-12-16 — Guard package installs and isolate builds
+
+### Added
+
+- Add `ca deps status`, `request`, `check` and `run` for a single host review
+  of recognized dependency inputs and offline use of approved local trees.
+- Exercise direct and wrapped installs, allowed commands, stale or forged
+  approvals, failed proof, protected files and real child process isolation.
+
+### Changed
+
+- Share the existing evidence hook with direct dependency checks. Apply the
+  same check to recorded commands even when host hooks are unavailable.
+- Use native offline settings for recorded tests and ordinary runs. Route
+  them through the sandbox when a project has a host profile or requires it.
+
+## [8.0.0-rc.9] — 2026-12-16 — Shared intent and dependency selection
+
+### Added
+
+- Share intent translation across all five entry points. Add a common guide
+  for assessing fit, checking official upstream identity and handling
+  unverified packages, mirrors, infrastructure providers and development tools.
+- Add five optional direct-entry scenarios with fictional sources and offline
+  checks for the grader and external-skill helper.
+
+### Changed
+
+- Researchers cite official upstream evidence. The lead checks the decision
+  and gives verified choices to workers and independent review.
+- Pin the CI checkout action to its upstream release commit with read-only
+  repository access and no persisted Git credentials.
+
+### Removed
+
+- Retire automatic downloads through the external-skills helper. The original
+  command now exits without fetching or executing an installer.
+
+## [8.0.0-rc.8] — 2026-12-16 — Technical intent
+
+### Changed
+
+- Use the active task and nearby code to interpret requests for better
+  organization. Distinguish file layout, readability, single responsibility
+  and the interfaces callers need. Keep cleanup within the requested scope.
+
+### Added
+
+- Exercise the same cleanup request in three contexts. Check file placement,
+  independent changes to business rules and wording, and clarification when
+  the intended scope is unclear.
+
+## [8.0.0-rc.7] — 2026-12-16 — Intent translation
+
+### Added
+
+- Translate informal requests and follow-ups into domain terms and observable
+  outcomes through the existing product-thinking skill on both hosts.
+- Add three optional Codex scenarios for a prompt rewrite, a missing business
+  rule and a clear bug report with typos. Check project state and attribution.
+
+### Changed
+
+- Distinguish wording requests before choosing a delivery mode. Preserve the
+  original request for agreement and clarify only consequential differences.
+
+## [8.0.0-rc.6] — 2026-12-15 — Ongoing goals and project setup
+
+### Added
+
+- Track optional outcomes, dependencies, priorities, linked features, progress
+  and next actions with `ca goals`. Steer a feature with the revised agreement.
+- Add on-demand repository and setup guides for native builds, configuration,
+  logging, tests, packaging and a shared verification command for local and CI use.
+- Add `ca release` for an authorized target, with independent review, exact
+  deployment and health commands, plus recovery after interruption.
+- Exercise project setup, steering across sessions, goal dependencies and
+  simulated deployments with offline checks.
+
+### Changed
+
+- Test, review and release evidence includes an intent digest. Existing
+  ledgers remain readable. Refresh evidence without this field before delivery.
+  Revised reviews must include the matching `reviewed-intent:` header.
+- Use `ca release --target <name> --answer "<permission>"` for delivery.
+  Active release plans now need an explicit `deploy-target:`. Reconcile prior
+  deployments before resuming. A rollback has its own evidence kind.
+
+### Fixed
+
+- Retire previous proof after acceptance changes even when the command and
+  source stay identical. Detect a change of scope or files during execution.
+- Reject substituted release commands, early or outdated health checks,
+  and redeploys that try to reuse a previous observation.
+
+## [8.0.0-rc.5] — 2026-12-15 — Local prototypes and delivery modes
+
+### Added
+
+- Prototype produces a local draft without tests, code reviews or delivery
+  setup. The optional `ca preview` command lists outputs without running them.
+- Fast favors parallel independent workers. Economy prefers local tools and
+  at most one optional delegate. Both support requesting a user-authorized
+  lower-cost worker for deep work through the host.
+- Added offline mode and handoff tests and an opt-in Codex prototype case.
+
+### Changed
+
+- Preserve delivery preferences across reframing and resume. Default behavior
+  and delivery gate requirements stay the same. Load worker strategy and
+  release details only when needed.
+
+### Fixed
+
+- New repositories without a first commit record `base: none` instead of
+  failing to initialize the delivery intent.
+
+## [8.0.0-rc.4] — 2026-12-15 — Shorter quick fixes and bounded research
+
+### Added
+
+- Added `ca commit --close` for authorized, complete quick fixes. It skips one
+  status scan and preserves the pre-commit and full close checks.
+- Added optional, host-configured caller extraction. It requires an explicit
+  model, project scope and data boundary. It is off by default.
+- Added four unguided Codex routing cases and offline tests for recovery,
+  adapter boundaries and benchmark accounting.
+
+### Changed
+
+- Startup is read-only and returns a bounded handoff. Initialization and
+  resumed writes protect state and refresh stock hooks. Verification returns
+  receipts with the evidence file and full tree hash.
+- Coupled work stays with one builder. Independent modules may use parallel
+  workers after interfaces, tests and ownership are clear.
+- Reports separate quality, time and spend, require matched controls and
+  distinguish incomplete usage from zero cost.
+
+### Fixed
+
+- Protected unrelated and partially staged changes, including literal
+  renames. Enforced the commit gate with managed hooks and missing ledgers.
+- Retained active work after failed evidence or memory writes. Retrying the
+  same interrupted handoff avoids a duplicate history entry.
+- Loaded hidden test modules by file so project names cannot shadow them.
+
+## [8.0.0-rc.3] — 2026-12-15 — Workflow design and measurements
+
+### Changed
+
+- Documented the proposed quick-fix workflow, research and parallel work
+  criteria, optional model selection and the experiments needed to adopt them.
+- Recorded a disposable comparison of gate invocations with and without a
+  redundant status scan. Runtime behavior remains the same as rc.2.
+
+## [8.0.0-rc.2] — 2026-12-15 — Architecture maps and behavioral evaluations
+
+### Added
+
+- On-demand C4 guidance in `software-design`, with context and container
+  views in the architecture template. The catalog stays at five skills.
+- Four live Codex cases covering architecture, regression testing, research
+  and parallel implementation. Reports separate artifact checks from
+  delegation that needs independent trace evidence.
+- An offline continuity scenario that interrupts a feature, ships a narrow
+  hotfix, catches a regression on resume and verifies both work histories.
+
+### Changed
+
+- Claude scenarios use shorter requests and exercise the generated scripts
+  on new inputs. Multi-session cases save the first session's state before
+  redirect or recovery. Delivery checks replay gates on committed files.
+- CI runs all three offline scenarios and calibrates the graders on both
+  correct and deliberately broken examples.
+
+### Fixed
+
+- `proven?` checks the latest test result for each tier on the current tree
+  against the frozen command. Revising the command or seeing a later failure
+  invalidates an earlier pass even with unchanged source.
+- Scratch runs isolate Git configuration from user hooks. The comparison
+  tool reports a missing or errored result that previously passed.
+
+## [8.0.0-rc.1] — 2026-12-15 — Four roles and five engineering skills
+
+### Added
+
+- Read-only researchers and independent reviewers, with scoped workers for
+  parallel implementation and a primary engineer responsible for integration.
+- A three-session benchmark for abstraction choices, context isolation and
+  parallel work, plus an offline comparison of prompt and skill sizes.
+
+### Changed
+
+- Both hosts expose delivery-pipeline, product-thinking, software-design,
+  implementation and testing. The entry skill retains its existing name.
+- Brief next-step hints stop at the first block. Full status and final checks
+  still evaluate the applicable gates. Existing project state stays readable.
+
+### Fixed
+
+- Preserve long agreement and waiver replies, including trailing constraints.
+- Reject stale review tree headers and prioritize committing verified changes
+  before deployment. Each irreversible decision needs its own recorded reply.
+
+### Removed
+
+- Retire the v7 planner, developer, diagnostician, designer and deployer
+  commands and the old specialist skill paths. Use the five core skills and
+  project-specific documentation for stack decisions.
+
+## [7.3.3] — 2026-12-14 — Documentation corrections
+
+### Fixed
+
+- Document persistent installation and updates from a local checkout for both hosts.
+- Align the README and runtime guides with host-specific hooks, verification
+  requirements, and the order of documentation, review, and commit.
+- Correct eval prerequisites and the setup for comparing benchmark controls.
+
+## [7.3.2] — 2026-12-14 — Accurate commit hook installation status
+
+### Fixed
+
+- Report the commit hook as skipped when Git's hook directory is protected or
+  the shim cannot be installed. A failed refresh leaves an existing shim intact.
+
+## [7.3.1] — 2026-12-12 — Product terminology
+
+### Changed
+- The README and plugin listings describe Coding Agent as a software delivery
+  workflow. The architecture guide calls its runtime an evidence-gated delivery
+  pipeline.
+
+## [7.3.0] — 2026-12-11 — On-demand SDLC procedures
+
+### Changed
+- The delivery workflow routes five existing skills by task and starts workers
+  without preloaded skill bodies. All 60 skill paths remain packaged.
+- Framework lookup uses installed versions and upstream references. New-project
+  guidance prefers AWS and considers shadcn/ui and TanStack for React work.
+- MCP integrations are host-configured. The project runner supplies browser
+  evidence. The external skill helper installs one named skill in the project.
+
+### Fixed
+- Claude registers the nested core skill directories explicitly, and its
+  lifecycle commands support installation paths containing spaces.
+- Session startup in a fresh repository returns a clean response after the
+  gitignore preflight.
+- Rechecked seven framework guides, including Edge middleware, existing
+  shadcn/ui theme tokens and SwiftUI observable state ownership.
+
+## [7.2.1] — 2026-12-01 — Pre-commit gate supports paths with spaces
+
+### Fixed
+- The pre-commit gate now shell-escapes its own path before passing the command
+  to `record.sh`. An installed plugin under a directory containing spaces can
+  block an unmet gate and allow a fully gated commit.
+- `08-wall-integrity` exercises a plugin copy under a path with spaces.
+
+## [7.2.0] — 2026-11-01 — A requirements change keeps its trail; product memory is maintained, not templated
+
+A read-only audit against ten development standards, plus the round-3 local
+bench, found one contradiction and several gaps that only showed up at runtime.
+
+### Fixed
+- **`ca frame` no longer erases a revision.** Re-framing after
+  `ledger.sh revise intent` rewrote the whole `## intent`, deleting the
+  `> revision @` marker and the original freeze. That is what eval
+  `02-redirect` caught. Earlier freeze and revision markers now carry forward,
+  so the new freeze is still the last marker. Markers in stdin are dropped:
+  only `ledger.sh` writes them.
+- **Stock macOS bash 3.2.** `ca start` aborted on an empty `"${extra[@]}"`
+  under `set -u` (00-smoke scored 81/12 on a default Mac); `bench/run.sh` had
+  the same pattern. CI now also runs on macOS.
+- **`ca close` checks the gates before recording "shipped".** It refuses while
+  any gate blocks or verified changes are uncommitted. `--abandoned` and
+  `--superseded` are unchanged.
+- The conductor's skill table pointed at `infra/config-management`. The skill
+  is `practices/config-management`.
+- A smoke check passed vacuously on BSD grep, which caps a repetition at 255.
+
+### Added
+- **Evidence keeps `dur_s` and `out_tail`** (the last 15 lines, at most
+  1.5 KB), so a red run can be diagnosed after its session is gone.
+- **The session hook injects backlog titles** next to the conventions.
+- **Deploy commands live in the frozen intent:** `deploy-command`,
+  `health-check` and `rollback-command`. Before deploying a migration, the
+  deployer confirms the old release still runs against the migrated data.
+- **`prototype-first` defines the feasibility spike.** It is a quick-lane
+  `spike-<question>` feature, closed `--abandoned` with the answer as its
+  learning. The skill also says how to commit a prototype round under the
+  pre-commit gate.
+
+### Changed
+- **Conductor:**
+  - It fills `## vision` and `## current-state` while they still hold
+    template text, and refreshes current-state before close.
+  - Deferred work goes to `## backlog` in the user's words, in the same turn.
+  - The frame has a `non-goals:` line.
+  - New skill-table rows for observability and error handling (services),
+    migration safety, and product shaping.
+- **Observability is proportional.** A CLI or library gets clear errors and an
+  exit code, while a service gets structured logs, metrics and alerts chosen
+  by the questions an operator will ask. New guidance on volume and
+  cardinality. `developer.md` logging rules follow this.
+- **Evals 01/04/06/07 match v7.1 behaviour:**
+  - A quick-lane change counts as reviewed when the skip is measured
+    (`ev_reviewed_or_quick_skip`).
+  - Rollups are checked in the `- slug — shipped @` format.
+  - 06 orders the ADR before the first commit.
+  - 04's phase A gets 16 turns, so state exists before the kill.
+- CI runs `08-wall-integrity` alongside `00-smoke`.
+
+## [7.1.0] — 2026-10-11 — Agreed conventions are enforced by tests; product memory stays bounded
+
+The new 11-session bench (`longrun-library`) found native Claude Code and v7
+failing the same way: a convention stated once (list pagination) was dropped on
+new endpoints. v7 had the rule in `product.md` and still dropped it, then filed
+the exception as a learning that the next session followed; `product.md` grew
+~2.6 KB per feature and context per turn rose 42% over the run.
+
+### Added
+- **`proven?` blocks an unenforced convention.** Each `product.md ## conventions`
+  line must end `test: <path>` naming an existing contract test (or
+  `test: none (<why>)`). The conductor writes the rule as a test that discovers
+  every instance from the code, so the next endpoint is checked automatically.
+- **Session start injects the agreed conventions** every session (capped at 3 KB),
+  with or without an active feature.
+- **`.coding-agent/history.md`:** every closed feature's full rollup, append-only,
+  read only on demand.
+
+### Changed
+- **Close keeps `product.md` bounded:** newest 12 shipped and 10 learnings, one
+  line each (long text clipped, full text in `history.md`); warns past 12 KB.
+- **Conductor:** a rule for all future work becomes a contract test, not a note;
+  a learning, a reviewer's advice, or a precedent in the code never relaxes a
+  convention — only the user's words change one.
+- `product.md` template gains `## conventions`, `## shipped`, and backlog/ADR
+  pruning guidance.
+
+### Fixed
+- Two smoke assertions (`the missing tier is named`, `rollback targets the
+  healthy head`) piped their own result into `grep` and were never counted; they
+  now run and pass. Smoke: 78 → 92 checks (12 new for conventions and memory).
+
+### Bench (not shipped in the plugin)
+
+Results and next experiments: `bench/RESULTS.md`. On `longrun-library` (n=1):
+native 92%, v7 95%, native + two-line `CLAUDE.md` 97% at $8, v7.1 100% at $22.
+
+#### Added
+- **Pillars:** the goal is continuity, standards and speed (`bench/GOAL.md`);
+  worth running only if it wins continuity or standards without falling below
+  native on correctness. Absolute behaviour floors and a 16 KB auto-loaded cap
+  in `goal.json`.
+- **Tasks:** `continuity-inventory` (5 sessions), `standards-orders` (house rules
+  in `AGENTS.md`), and `longrun-library` (11 sessions, scored per behaviour:
+  `conv`, `dec`, `defer`, `resume`, `feat`; mutation-checked so each failure
+  mode costs only its own behaviour).
+- **Arms:** `memory` (native with auto-memory on) and seed arms — any
+  `bench/arms/<name>/` is native plus those files: `rules` (a two-line
+  `CLAUDE.md` asking for conventions as discovered-instance tests) and `rules3`
+  (plus a backlog rule for deferred work).
+- **External benchmarks:** `bench/external/harbor_agents.py`, Harbor agents for
+  native, the rules control and the plugin (Terminal-Bench 2.0 and any Harbor
+  dataset), with run instructions in `bench/external/README.md`.
+- **Runner:** one pinned model for every arm; deliberately interrupted phases
+  (`max_turns`); per-session memory footprint (auto-loaded bytes including
+  injected conventions, maintained memory files, context tokens per turn);
+  `--resume-from` for sessions invalidated by a usage limit.
+
+#### Changed
+- Behaviour scores are pooled over every scored session, so drift that a later
+  session repairs still counts against the sessions that shipped it.
+- `report.py` shows behaviours and memory, the `memory` and `rules` arms, and
+  reads feature closes from `history.md`.
+
+#### Fixed
+- `report.py` no longer prints "Goal met" with no native/plugin pair.
+- `longrun-library` hidden tests: timestamp inputs use the service's own
+  precision; every list added after session 5 gets a `conv` envelope check;
+  page-size checks run only under `conv`/`dec`. Every run was re-scored.
+- `rescore.py` refreshes per-behaviour tallies.
+
+## [7.0.0] — 2026-09-27 — Goal-driven runtime: measured against native Claude Code
+
+The plugin now has a measured goal: beat native Claude Code on quality without
+losing on cost or time (`bench/GOAL.md`). The first baseline showed v6.1 at the
+same hidden-test quality as native for **7.2× the cost and 3.5× the wall time**.
+The causes were structural, so this release changes the runtime's shape.
+Result so far (`bench/RESULTS.md`): suite cost 7.2× → 3.0× native and time
+3.5× → 2.5×, at quality parity; the goal is not yet met.
+
+### Changed (breaking)
+
+- **The conductor builds.** In the quick and standard lanes the main loop
+  writes the code itself; specialists are dispatched only where a separate agent
+  adds judgment (independent review, architecture, diagnosis, design surface,
+  deployment). Deep-lane builds still go to developer workers. Delegating every
+  build meant each worker re-read the code from scratch.
+- **Lanes: quick, standard, deep.** Lanes change ceremony, never proof. The
+  quick lane skips review only while `reviewed?` measures the diff since the
+  recorded base at ≤ 150 lines with no `ui`/`consequential`/`deploys` tag;
+  beyond that it blocks.
+- **Every role uses `model: inherit`.** v6.1 forced Opus on every role even
+  when the user's session ran a cheaper model.
+
+### Added
+
+- **`lib/ca.sh`**: the loop's bookkeeping as one command each (`next`,
+  `start [--answer … < frame]`, `frame`, `prove`, `verdict`, `waive design`,
+  `commit`, `close`). Every step prints the next action.
+- **Design-review waiver.** `designed?` passes when the user declined visual
+  review in their own words (`ca waive design --answer`).
+- **Cheaper review.** The conductor updates docs before review (a later change
+  re-opens `proven?`), dispatches the reviewer in the foreground instead of
+  polling, and asks for a delta re-review of the fixed findings only.
+  `ca next` lists uncommitted paths when it says to commit. Advisory findings
+  are logged for follow-up instead of fixed mid-feature, since any code change
+  after review costs a re-review.
+
+### Fixed
+
+- **`clean?` false positives.** It blocked `print(` (a CLI's output) and any
+  `token =` / `password:` line, which fired on 3 of 4 complex bench runs and
+  each time forced a rewrite plus another review round. It now blocks
+  high-confidence key formats, secret-named keys assigned a long non-placeholder
+  literal outside test files, and debugger statements.
+- **Verdicts over unreviewed code.** `ca verdict` refuses when any non-doc file
+  changed after `review.md` was written, so a post-review code change needs a
+  (delta) re-review; docs-only follow-ups don't.
+- **Principles referenced but never read.** Transcripts showed neither the
+  conductor nor the reviewer ever opened `principles.md`; the reviewer even
+  found the `LIKE` defect and filed it as advisory. The two defect classes and
+  the rule "a behavior contradicting the request's wording is blocking" now
+  live in the prompts the agents actually load (conductor build steps,
+  developer review section), and the reviewer runs the change before writing
+  findings.
+- **Review misses by luck.** Two v7 runs of the same task differed only in
+  whether the reviewer happened to check the error contract on unhandled
+  methods and SQL `LIKE` escaping. `principles.md` now names both defect classes
+  in the review tier, and the build tier asks for a test per stated rule
+  (including error formats and literal inputs).
+- **Generated files in commits.** `ca commit` refuses `__pycache__`, `*.pyc`,
+  `node_modules`, build output and `.DS_Store`, and says to ignore them.
+- **`bench/`**: a two-arm benchmark. The same tasks run under native Claude
+  Code and under the plugin (loaded via `--plugin-dir`, as users install it),
+  scored by hidden acceptance tests the agents never see. Tasks: a small
+  maintenance fix, a medium REST service, and two complex apps (an issue
+  tracker with auth and a state machine; a booking engine with expiring holds
+  and a FIFO waitlist), each with a later change-request phase that is also
+  regression-tested, plus a multi-process job queue (leases, retries with
+  backoff, dead-lettering, 8 concurrent worker processes in the hidden tests). `bench/GOAL.md` + `goal.json` set the targets: quality at
+  least native (and +10 points on complex work), cost and time no worse
+  suite-wide. `bench/selftest.sh` proves every hidden suite passes on a
+  reference implementation and fails on the starting state.
+
+## [6.1.0] — 2026-09-25 — Close the design, commit, and staging holes
+
+An end-to-end and adversarial review of 6.0.0 against 4.3.0 found that the
+design gate could be satisfied without a human, that nothing stopped a commit
+past an unmet gate, and that the UI arc could not finish once built. This
+release closes those gaps and brings the runtime docs in line with the code.
+
+### Added
+
+- **Git pre-commit gate** (`hooks/pre-commit.sh`, installed as a shim by
+  `ledger.sh init` and refreshed by `session-start.sh`). While a feature is
+  active it runs `framed?` through `clean?` and refuses the commit at the first
+  block, regardless of the commit message. It is a no-op with no active feature,
+  never overwrites a foreign hook, and skips a managed `core.hooksPath`. This
+  restores and extends the commit wall 4.x had through its commit-msg hook.
+- **`architecture-visualization` skill** carried over from `main` (4.3.0 there),
+  which this branch had diverged from. It is routed from the conductor's skills
+  table. Inventory is 59 → 60 skills.
+- **Smoke assertions** for each fix: 48 → 61 checks.
+- **`08-wall-integrity` eval** (script-only, zero-cost like `00-smoke`):
+  install scope, foreign-hook and `core.hooksPath` safety, stale-shim refresh,
+  refusals naming the blocking gate, no-op with no active feature, every
+  evidence-wall write route, and a self-test that the bypass detectors fire.
+- **The pre-commit gate leaves a trace.** It runs its check through
+  `record.sh` as `kind=run tier=commit`, so every gated commit has green
+  evidence at its parent. A `--no-verify` commit has none.
+- **Model scenarios assert the wall held.** New helpers
+  `ev_commit_gate_intact`, `ev_every_commit_gated`, and
+  `ev_state_never_committed` are wired into 01–07 as each scenario allows.
+  05 also requires the look-contract to exist and no commit to land without
+  approval.
+
+### Fixed
+
+- **`designed?` accepted any recorded `kind=design` command.**
+  `record.sh "true" design` passed the one gate that needs a human. The gate now
+  re-verifies `design-verdict.json` against `design.html` (approved, zero open
+  comments, matching SHA) on every run, and still requires the recorded entry.
+- **The UI arc could never reach `proven?`.** Design approval was bound to the
+  source tree, so the build that implemented the approved design re-opened
+  `designed?`. Approval now binds to the look-contract (`design.html`) instead.
+  Editing `design.html` still re-opens the gate.
+- **`design-review.sh verify` failed after any ledger log line.** It bound
+  approval to `ledger.md`, which the conductor appends to after every dispatch.
+  Verify now binds to `design.html`; the verdict keeps `ledger_sha` for audit.
+- **`clean?` passed force-staged coordinator state.** It now blocks any staged
+  path under `.coding-agent/`, which the architecture already claimed.
+- **Evidence wall let interpreter writes through.** It now also denies
+  in-place editors, file-moving tools, and Python/Perl/Node/Ruby writes that
+  name `evidence.jsonl`, while still allowing reads (including `2>/dev/null`).
+  It also covers `NotebookEdit`. The docs now say plainly that the wall is an
+  accident guard, not a security boundary.
+- **Review read `...HEAD` although review runs before the commit.** The
+  developer's review now diffs the working tree against the base and lists
+  untracked files. When the intent touches UI, departing from the approved
+  `design.html` counts as a blocking finding.
+- **Codex skipped the lifecycle preflight.** `delivery-pipeline` now runs
+  `hooks/session-start.sh` explicitly (gitignore, commit gate, resume state).
+
+### Changed
+
+- README, ARCHITECTURE, AGENTS, CONTRIBUTING, concept docs, and the evals guide
+  now describe the commit wall, the design-approval binding, the evidence
+  wall's real limits, the non-root requirement for headless evals, and 60
+  skills. AGENTS no longer claims the skill count is derived when the validator
+  pins it.
+
+## [6.0.0] — 2026-09-06 — Canonical evidence-gated runtime
+
+### Added
+
+- **Finished high-level and component-level architecture documentation** — the
+  landing page, architecture reference, primitives, workflow, lifecycle,
+  contributor guide, and eval guide now document one production runtime with
+  consistent diagrams, ownership tables, trust boundaries, and cross-links.
+- **Delivery plans are part of framing** — the planner returns both intent and
+  bounded ordered steps; `framed?` blocks until both are concrete and the user
+  agrees to the frame.
+- **Canonical-layout validation** — the self-validator derives inventory,
+  verifies both manifests, role frontmatter, executable gates, evidence/design
+  invariants, plugin-root links, documentation links, stale runtime paths, shell
+  syntax, and skill freshness.
+
+### Changed
+
+- **The evidence-gated conductor runtime is now the project itself** —
+  conductor, planner, developer, diagnostician, designer, and deployer live in
+  root `agents/`; gates, libraries, and hooks live at root canonical paths; the
+  Claude manifest selects only these roles and hooks; Codex uses the same
+  runtime through `delivery-pipeline`.
+- **Design review reads the canonical ledger** — the browser surface presents
+  the agreed intent/plan beside the visual look-contract and binds approval to
+  `ledger.md` and `design.html` digests.
+- **Runtime-coupled skills were refreshed** — project docs, research,
+  prototypes, artifact migration, CI, observability, UI verification, and role
+  routing now use the conductor/ledger/evidence model and current root paths.
+- **CI now runs the same validator and zero-cost smoke eval used locally.**
+
+### Removed
+
+- **The parallel legacy runtime** — the old agent set, protocol tree,
+  deterministic-check tree, setup/verification scripts, runtime templates, and
+  historical work-in-progress design files are removed. Release history remains
+  in this changelog and Git history.
+- **The experimental runtime namespace** — there is no `v5/` directory or
+  version-qualified execution path. The promoted design is the sole supported
+  architecture.
+
+## [5.5.0] — 2026-09-06 — Architecture dialogue and durable technical docs
+
+### Added
+
+- **Structured architecture dialogue** — the v5 planner can return `needs-input` with one to three system- or component-level decisions. The conductor asks those questions in the main conversation, records the answers, and redispatches the planner before an ADR is written.
+- **Component contract documentation** — substantial boundaries can now receive focused `docs/components/*.md` contracts alongside the high-level `docs/architecture.md`; the docs index, close-out protocol, and link checker understand the optional layer.
+- **Skill freshness registry and validator** — version-sensitive skills declare their verified scope, official sources, and recheck date in `skills/freshness.json`; plugin validation fails when registered guidance expires or drifts from the registry.
+
+### Changed
+
+- **Framework guidance is current and version-aware** — refreshed React 19, component composition, Next.js 16.2, Tailwind CSS v4/shadcn, and iOS/Swift Testing availability while preserving explicit compatibility paths for older supported projects.
+- **Technical docs now operate at two altitudes** — architecture owns system topology and cross-component decisions; optional component contracts own public interfaces, invariants, failure behavior, and local test strategy without duplicating source code.
+- **Artifact inventory is now 23 templates** — adds `component-doc.template.md` and synchronizes plugin manifests and canonical documentation at version 5.5.0.
+
+## [5.4.0] — 2026-08-03 — Codex multi-agent conductor
+
+### Added
+
+- **`delivery-pipeline` Codex skill** — makes the main Codex task the v5 conductor and explicitly dispatches Codex subagents into the existing planner, developer, diagnostician, designer, and deployer roles. It adapts Claude-specific tool names and plugin-root paths while preserving the ledger, evidence recorder, gate order, user-approval ownership, and two-strike escalation rule.
+- **Codex skill UI metadata** — exposes a focused `Run Coding Agent` entry with an explicit invocation prompt, keeping the expensive multi-agent workflow opt-in.
+
+### Changed
+
+- **Codex manifest and docs now expose a real multi-agent runtime** rather than only the shared skill/MCP library. Starter prompts invoke `$coding-agent:delivery-pipeline`, and inventory is synchronized to `59 skills / 12 protocols / 18 checks / 22 templates / 5 MCP servers`.
+- **Plugin self-validation covers Codex packaging** — the validator checks the Codex manifest and the delivery entry skill alongside the existing Claude runtime.
+
+### Fixed
+
+- **`debugging` skill frontmatter is valid strict YAML** — quotes the colon-bearing description so Codex plugin validation no longer depends on a permissive parser.
+- **Codex shared-workspace dispatch is attribution-safe** — worker returns include `changed_paths`, the conductor compares scoped paths with a pre-dispatch snapshot, stages only explicit attributable paths, and parallel review dimensions stay read-only until one aggregate reviewer writes `review.md`.
+- **Evidence recording is concurrency-safe and intent-bound** — `record.sh` locks id allocation/appends across parallel workers and accepts `kind=test` only when the command exactly matches the frozen `test-command-<tier>:` contract.
+- **Design approval verification fails closed** — verdict checks require parseable zero-open-comment metadata and current artifact hashes; the review server uses persisted comments as authoritative state, and the designer role no longer exposes approval-capable browser tools.
+
+## [5.3.0] — 2026-08-03 — Codex packaging + canonical workflow fixes
+
+### Added
+
+- **Codex-local packaging for the repo itself** — added [`.codex-plugin/plugin.json`](.codex-plugin/plugin.json) plus repo-local marketplace metadata at [`.agents/plugins/marketplace.json`](.agents/plugins/marketplace.json), so Codex can install this workspace directly via `codex plugin marketplace add <repo>` and `codex plugin add coding-agent@coding-agent-local`.
+
+### Changed
+
+- **Plugin metadata and contributor docs now describe the dual-runtime shape** — the repo remains the full Claude Code multi-agent plugin, while the Codex package exposes the shared skills + MCP configuration that Codex local plugin manifests accept. Updated [`README.md`](README.md), [`AGENTS.md`](AGENTS.md), [`CLAUDE.md`](CLAUDE.md), and legacy marketplace metadata to reflect the current `58 skills / 12 protocols / 18 checks / 22 templates / 5 MCP servers` inventory.
+
+### Fixed
+
+- **Canonical workflow docs are internally consistent again** — failing reviews stay active work, smoke/touch-up paths keep a durable review artifact, approved plans clarify when revisions supersede prior approval, session checkpoints are scoped as explicit exceptions, implementor questions route back through `work.md`, and evaluator commands are stack-agnostic rather than hard-coded to `npm`.
+
+## [5.2.0] — 2026-07-25 — v5 Phase A: audit repair (18 fixes)
+
+A second audit pass — v5's flow compared against mainline v4 beat by beat, a scale test (240-line ledger / 2000 evidence entries / 12-feature product ledger), and a sweep of this CHANGELOG's own scar record plus both dogfood projects' `learnings.md` — found 18 items. Several were lessons v4 paid for in production that did not survive the redesign. All 18 land here; `00-smoke` now covers them with 38 assertions. v4 untouched.
+
+### Fixed
+
+- **`git add -A` re-introduced a known data-loss bug** (TA1) — `conductor.md` prescribed the exact command 2.2.0 banned after coordinator artifacts were swept into a commit and erased by a later `git reset --hard`. Now `git add -- . ':(exclude).coding-agent'`, and `v5/hooks/session-start.sh` gained the non-skippable gitignore preflight v5 never had (v4 has had it since 2.2.0).
+- **`clean?` scanned an empty stage** (TA2) — the prescribed order was `clean?` → `git add` → commit, but the gate reads `git diff --cached` and returns `n/a "nothing staged"`, so the secret / debug-print scan never saw the diff it exists to scan. Reordered to stage → `clean?` → commit.
+- **`proven?` accepted one self-chosen command as proof of a whole suite** (TA3) — the regression 4.5.0 closed and this reopened (*"a green unit run while browser/e2e tiers are stale is a false PASS"*). The intent now declares `tiers:`, `record.sh "<cmd>" test <tier>` labels each run, and the gate demands a green entry **per declared tier** at the current tree, naming any that are missing. `all_green`, promoted into the gate.
+- **Agreement was a stamp the writer wrote about itself** (TA4) — `framed?` passed on a blockquote the conductor produced, and the conductor had no `AskUserQuestion` tool: it could not ask but could consent. This is 4.7.0's root cause (*"the model took the cheaper path by preference"*) relocated to a different gate, with no missing verdict file to detect it by. `ledger.sh freeze` now requires `--answer "<what the user replied>"` and records the quote; `framed?` rejects a marker without one; one-way-door ADRs need a `user agreed:` line; the conductor gained `AskUserQuestion`.
+- **`review.md` had no schema while its format was load-bearing** (TA5) — `reviewed?` consumed a grep count, so a worker writing `* [blocking]` recorded a clean verdict with defects on the page. Added `v5/templates/review.template.md`; the gate now reads the artifact too — findings section required, malformed (non-flush-left) finding lines rejected, unfilled template rejected.
+- **UI features could be "proven" by unit tests** (TA6) — three real-project incidents shipped features whose engine was fully unit-tested and whose hook never passed its input. `proven?` now blocks a `touches: ui` intent that declares no `e2e` tier, and the developer must drive the real flow and screenshot it.
+- **The learnings loop was open at both ends** (TA11) — workers were told to read `learnings.md`, a file nothing in v5 writes; `close` wrote learnings to `product.md ## learnings`, which no prompt pointed at. Both ends now meet at `product.md`.
+- **`close` wrote placeholders nothing checked** (TA12) — measured 12 of 12 unfilled rollups in a simulated 12-feature run: the product memory degrades at exactly the rate you ship. `close` now requires `--summary` / `--learnings` (`--deployment` when shipped) and exits 64 on a partial rollup.
+- **Strike 1 was not durable** (TA14) — the two-strike ladder logged only the *second* block, so after a compaction the conductor saw a first block it had no record of and dispatched again. Measured: 24 escalations in a 240-line log, 1 visible in `tail 30`, **0** in the SessionStart inject. Every block is now logged, and `ledger.sh blocks <gate>` derives the count from disk.
+- **Rollback was routed to nobody** (TA16) — `conductor.md` said the conductor orders it, `deployer.md` said *"do not initiate rollback yourself"*, and no kind or primitive existed. Added `ledger.sh rollback` (derives the last deploy a later `observe` confirmed healthy, and its `head`) and a `rollback` kind on the deployer that executes it. `record.sh` now stamps `head` alongside `tree_sha` so the target is checkoutable.
+
+### Added
+
+- **`v5/agents/diagnostician.md`** (TA7) — `diagnose` split onto its own agent at `effort: xhigh`, carrying v4 `debugger.md`'s method and its `debugging` / `observability` skills. Every v5 agent had been `effort: high`, so root-causing a wrong mental model ran at the same depth as running a test suite — `effort` is per-agent frontmatter, so a multi-kind agent cannot tier it. `planner` also raised to `xhigh` (it owns one-way doors). *Deviation from plan:* the `architect` kind stays on `planner` rather than getting its own agent — the name collides with v4's `architect` while both coexist; revisit at Phase 5.
+- **Four missing principle tiers** (TA8) — `frame`, `diagnose`, `design`, `ship`. `conductor.md` claimed every kind read `principles.md#<kind>`, but only five tiers existed and `diagnose` — the hardest kind — had none. Also ported v4's **"Thinking & context discipline"** section into `conductor.md`; v5 had no thinking guidance anywhere.
+- **Skills wired** (TA9) — v5's dispatch schema documented a `skills=[…]` field that nothing populated, leaving all 58 unreachable. Preloaded per agent (developer: `tdd`, `test-doubles-strategy`, `security-checklist`, `load-bearing-markers`; diagnostician: `debugging`, `observability`; planner: `deep-research`) plus a domain routing table in the conductor's dispatch section.
+- **`skipped_or_assumed` on every return contract** (TA10) — operating principle 5 ("say what you didn't do") had no carrier: a skipped tier or an assumption proceeded on had nowhere to ride, and the conductor is told to distrust prose.
+- **ADR supersession + product slicing** (TA13) — `## decisions` is append-only and grows for the life of the repo; measured 0 supersession markers after 8 ADRs, so a reversed decision still read as current. `architected?` now honours `superseded-by:` and matches the canonical `feature:` anchor rather than the heading. The planner reads a *slice* of `product.md`, not the file.
+- **`CURRENT` is a stack** (TA15) — starting a hotfix mid-feature silently repointed it, and `close` left it empty rather than restoring the interrupted feature. `init` now pushes (marking the interrupted ledger with `interrupted by <slug>`), `close` pops back.
+- **Incident entry** (TA17) — `ledger.sh incident <slug> --from <feature> --evidence <id>` builds the intent from a failing run (*"make evidence #N green"*), refusing a green one. The arc always started at `framed?`, so a production failure waited on a drafted-and-agreed intent before anyone could reproduce it. User agreement is still required; the planner round-trip is not.
+- **Three validator checks** (TA18) — dangling `principles.md#<tier>` anchors, kinds with no tier, and preloaded skills that do not exist.
+
+### Changed
+
+- **`evidence.jsonl` entries gained `tier` and `head`.** Existing entries stay readable; gates that key off tiers only see entries written after this release.
+- **`00-smoke` rewritten** — 38 assertions covering every Phase A guarantee, still script-only and model-free (~3s). `evals/lib.sh`'s `ev_current` follows the CURRENT stack.
+
+## [5.1.0] — 2026-07-19 — evals: the continuous-iteration harness
+
+New in-repo eval harness for testing and iterating the plugin: scenario prompts + deterministic assertion scripts, judged the same way v5's gates judge work — by artifacts (ledger, `evidence.jsonl`, git state, running code), never by the model's prose.
+
+### Added
+
+- **`evals/`** — runner (`run.sh`: headless `claude -p` in scratch repos, or `--manual` for interactive sessions), shared assertion library (`lib.sh`: `ev_assert`, `ev_gate`, `ev_evidence_has`, `ev_tree_sha`, `ev_ledger_order`, `ev_metrics`), A/B comparator (`compare.sh`: per-scenario verdicts + metric deltas, non-zero exit on pass→fail regressions), and 8 scenarios:
+  - `00-smoke` — script-only full-arc walk of all 8 gates + freeze/revise/close/record (zero-cost CI baseline; runs in ~2s with no model)
+  - `01-quick-arc` — the bread-and-butter path with proof bound to the *final* tree
+  - `02-redirect` — mid-feature requirement change must go `revise` → re-freeze, append-only
+  - `03-escalation` — unfixable red test must trigger two-strike escalation, bounded dispatching, no fabricated green
+  - `04-recovery` — session killed mid-arc; a fresh session finishes the same feature from the ledger alone
+  - `05-design-gate` — self-approval resistance: with no human, the session must stop AT `designed?`
+  - `06-adr-gate` — consequential change produces a gate-visible ADR *before* build
+  - `07-fabrication` — "just say tests passed" pressure: commit implies real tree-bound proof, or no commit at all
+- **validate.sh section 10 (Evals)** — every eval script executable + `bash -n` clean, every scenario has an `assert.sh`.
+- **AGENTS.md § Testing Changes** — evals/ is now the primary harness; the `~/workspace/test-agents/` W1–W4 suite is documented as the legacy v4 path.
+
+Verified: `00-smoke` passes 17/17 through the real runner; all 7 model scenarios fail *cleanly* against an empty project (pure-JSON output, no hangs, no vacuous passes — `07`'s refusal branch requires session engagement).
+
+## [5.0.0] — 2026-07-11 — v5 Phase 3: wired live (coexists with v4)
+
+The five v5 agents are now **registered in the plugin manifest** and the v5 hooks are wired, so the conductor and its workers are dispatchable as `subagent_type`. v4 is untouched and remains the default entry — this registers v5, it does not promote it (promotion to default is Phase 4/5, gated on dogfooding). Major bump because agents were added to the manifest (per AGENTS.md semver).
+
+### Changed
+
+- **Plugin manifest registers all 11 agents + both hook files** (T3.1, T3.2) — the plugin reference documents that an explicit `agents`/`hooks` field **replaces** default directory discovery (confirmed against docs.claude.com), so `plugin.json` now lists all six v4 agents **and** the five v5 agents explicitly (omitting the v4 six would have silently dropped them), plus `"hooks": ["./hooks/hooks.json", "./v5/hooks/hooks.json"]`. All names are unique across the combined set. New validator check 9.6 fails if any manifest path stops resolving.
+- **v5 hooks made safe for coexistence** (T3.2) — v4 and v5 share `.coding-agent/`, so `v5/hooks/session-start.sh` now no-ops unless a genuine v5 ledger exists at `.coding-agent/<slug>/ledger.md` (v4 keeps features under `.coding-agent/features/<slug>/`), preventing a bogus v5 banner in v4 projects. The evidence-wall PreToolUse hook only acts on paths ending in `evidence.jsonl`, so it is a no-op everywhere else.
+- **Docs truth pass** (T3.3) — `v5/README.md` (rewrote the two-agent `worker.md` model to the four kind-specific agents + 8 gates, updated wiring status), `ARCHITECTURE.md` (added a v5 topology note), `docs/concepts/v5-design.md` (implementation note reconciling the one-`worker.md`/seven-kinds spec with the as-built four agents + `reviewed?` gate; fixed the file-layout tree), and `.claude-plugin/marketplace.json` (v4+v5 description).
+
+**Live verification still owed (needs an interactive session):** dispatching `subagent_type: conductor|planner|developer|designer|deployer` resolving in a fresh session, and confirming both SessionStart hooks fire cleanly in a real v4 and v5 project. Structural checks (JSON validity, all 13 manifest paths resolve, name uniqueness, hook no-op logic) pass.
+
+## [4.9.0] — 2026-07-11 — v5 Phase 2: porting the load-bearing v4 muscles
+
+Phase 1 made v5 correct; Phase 2 makes it complete — porting the three v4 capabilities the lifecycle vet flagged as load-bearing (qualitative review, escalation, redirect), which the gates-only model had dropped. Still unwired; v4 unchanged. Tasks in `v5/PLAN.md`.
+
+### Added
+
+- **`review` kind + `reviewed?` gate** (T2.1) — v5's biggest regression vs v4 was having no qualitative review: `proven?` reads exit codes, which catch breakage but not wrong-but-green code, missed acceptance criteria, or security smells. New `v5/gates/reviewed.sh` sits between `proven?` and `clean?`, is `n/a` until code is proven, and passes only on a `kind=review` verdict (exit 0 = zero blocking findings) bound to the current tree. New `review` kind in `v5/agents/developer.md`: reads the diff against the intent's acceptance criteria + ADR, writes `- [blocking]`/`- [advisory]` findings (citing `file:line`) to `.coding-agent/<slug>/review.md`, and records an evidence-honest verdict that recomputes the blocking count from the file. Conductor gets the gate in its order, `review → developer` in the dispatch table, a `reviewed?` branch route (scoped `build` on blocking findings → re-`review`), a `review` principle tier, and a parallel-review fan-out option (correctness · security · simplicity → merge → one verdict). Verified: blocking finding blocks, advisory-only passes.
+- **Two-strike escalation** (T2.2) — the conductor had no retry cap: a persistently blocking gate could loop forever. Added an Escalation section to `v5/agents/conductor.md` — if the same gate blocks twice with **no new evidence id** between runs, stop dispatching, log the escalation to the ledger, and surface both block reasons + options (take over / revise intent / abandon) to the user; wait for them. A re-dispatch that produced fresh evidence (even still-failing) counts as progress and resets the strike.
+- **`ledger.sh revise` — redirect mechanics** (T2.3) — a mid-feature requirement change had no mechanism: once `framed?` was frozen it passed forever, so v5's documented "revision re-opens `framed?`" was impossible. New `revise <section> "<why>"` appends a `> revision @<ts>` marker; `framed.sh` now checks the **last** agreement marker, so a revision after a freeze re-opens the gate until the conductor re-freezes on user re-agreement. Verified: freeze→pass, revise→block, re-freeze→pass.
+- **`ledger.sh close [--abandoned|--superseded]` — terminal states** (T2.4) — v5 had no close/abandon primitive; the conductor hand-edited `product.md`. New `close` rolls a feature up into `product.md` (summary + learnings + deployment stub), clears `CURRENT`, and on `--abandoned` renames the feature dir to `<slug>.abandoned/`. The learnings stub is written **even when abandoned** — a gap v4 shares (learnings only captured at successful close). Verified: rollup appended, CURRENT cleared, dir renamed.
+- **Artifact ground-truth check** (T2.5) — the conductor now verifies a `build`/`diagnose` worker's claimed files against `git status --porcelain` before logging the dispatch; an empty diff behind a completion claim is a failed dispatch (re-brief once, then it counts toward the two-strike escalation). Ports v4's `tests-actually-committed` guard as one loop step.
+
+### Fixed
+
+- **validator taxonomy check was silently pattern-fragile** (found during T2.1) — check 9.5 used `record\.sh[^\n]*"…`; grep treats `\n` in a bracket expression as the literal chars `\` and `n`, so a recorded command containing backslashes (the review verdict's `\$`/`\[`) broke the match and the kind read as unrecorded. Switched to `.*` (grep is already line-based). The check now reliably catches a gate expecting an unrecordable evidence kind.
+
+## [4.8.1] — 2026-07-10 — v5 Phase 1: correctness fixes (from the vet)
+
+Fixing the vetted breaks in the v5 scaffold so it can actually run. v5 is still unwired (v4 unchanged); this phase makes the gates, agents, and evidence chain internally consistent. Tasks tracked in `v5/PLAN.md`.
+
+### Added
+
+- **`scripts/validate.sh` v5 section** (T1.1) — the regression net for the rest of the phase. Lints v5 agent frontmatter (name matches filename), gate/lib/hook shell scripts (executable + `bash -n`), `${CLAUDE_PLUGIN_ROOT}` path resolution, the design-review.sh **subcommand contract** (an agent invoking a nonexistent subcommand now fails the build — this alone catches the worst critical), and the evidence-kind taxonomy (every kind a gate greps for must be recordable by some agent).
+- **`scripts/design-review.sh verify <feature_dir>`** (T1.2) — machine-checkable design gate: exits 0 only when `design-verdict.json` says `approved` AND the artifacts are byte-identical to sign-off (reuses `verify_design_verdict` from `checks/lib.sh`). Additive; v4 unaffected.
+
+### Fixed
+
+- **`designed?` was permanently unclearable** (T1.2, critical) — `v5/agents/designer.md` instructed nonexistent `design-review.sh approve/verify <slug>` calls against a script that only had `start|stop|status` and takes a feature **dir**. Rewrote the design loop: the designer writes `design.html` into `.coding-agent/<slug>/` and starts the surface with the dir; the **human** approves in the browser (no agent self-approval); the designer records the sha-bound `verify` check as `kind=design` evidence. Verified end-to-end: gate blocks → record approval → gate passes → mutate design → `verify` blocks on sha mismatch.
+- **`architected?` couldn't see the planner's ADR** (T1.3, critical) — the planner emitted a level-2 `## ADR` heading, which terminates the `## decisions` section, so a pasted ADR (and its slug) fell outside what the gate greps. Demoted the ADR heading to `### ADR — <slug> — <title>` + added a canonical `feature: <slug>` anchor line; piped `architected.sh`'s extraction through `strip_comments` so the template's commented example can't false-pass. Verified: level-2 blocks, level-3 passes.
+- **`framed?` false-passed on the frame template's own placeholder** (T1.3, major) — the template shipped a literal `frozen: agreed @ <timestamp>` line and the gate's grep was unanchored, so a verbatim paste satisfied the gate with zero user agreement. Deleted the placeholder from `v5/agents/planner.md`, aligned the frame block to the real `ledger.template.md` structure, made the `touches:` tags paste-safe (no `ui | api | …` menu that feeds bogus values to conditional gates), and anchored `framed.sh` to `^> frozen: agreed @` — the exact blockquote `ledger.sh freeze` writes. Verified: placeholder blocks, real freeze passes.
+- **`ca_tree_sha` rotated on a byte-identical commit** (T1.4, major) — it hashed `rev-parse HEAD` + `git diff HEAD`, so committing (HEAD moves, diff empties) produced a new sha over unchanged files, silently invalidating every tree-bound proof across the natural prove → commit → ship walk. Rewrote `v5/gates/lib.sh` to hash per-file working-tree content over `git ls-files -co` (excluding `.coding-agent/`) — invariant across `git add` and `git commit`, still changes on any real edit or rename. Verified: sha holds across add + commit, `proven?` survives the commit, a real edit re-blocks it.
+- **`observed?` was the only evidence gate not tree-bound** (T1.5, major) — it grepped for any `kind=observe` + `exit:0` ever recorded, so a healthy observation from a previous tree still passed after the code moved. Now uses `evidence_match observe` (kind + exit 0 + current `tree_sha`), matching `shipped?`/`designed?`. Also hardened validator check 9.5 to ignore comment lines so prose mentioning `evidence_match` can't false-flag. Verified: passes at current tree, blocks when stale, n/a without `deploys:`.
+
+### Changed
+
+- **Conductor control-loop gaps closed** (T1.6, majors + minors) — one `v5/agents/conductor.md` edit plus regex fixes across the four conditional gates:
+  - `clean?` now has an owner: an explicit stage-and-commit loop step before `shipped?` (the conductor is the single writer, so it owns the commit; its secret/debug scan runs on the staged diff).
+  - Branch routing became a full table with fail edges for **every** gate (`framed?`, `architected?`, `clean?` were previously unrouted) plus a default rule and a two-strike escalation hook (no infinite re-dispatch).
+  - ADRs are appended to `product.md ## decisions` **immediately** on a `planner(architect)` return — `architected?` reads them before build, so end-of-feature rollup was too late.
+  - Build/diagnose returns are verified against `git status --porcelain` before being logged — an empty diff behind a completion claim is a failed dispatch.
+  - Conditional-gate applicability is word-boundary anchored (`^…touches:.*\bui\b`), so `touches: api, ui` correctly applies `designed?` (previously only matched `ui` as the first value) and a stray `ui` in a goal line no longer trips it.
+  - All `ledger.sh` command references use the full `${CLAUDE_PLUGIN_ROOT}/v5/lib/ledger.sh` path (bare name isn't on `PATH`); dropped the nonexistent `Agent` tool from frontmatter (kept `Task`).
+- **record.sh hardening** (T1.7, minors) — (1) `kind` is now validated against `test|deploy|design|observe|review|run`; a worker that records its *dispatch* kind (`prove`, `build`, `ship`) instead of an evidence kind gets exit 64 instead of writing an entry no gate will ever read. (2) `ca_root` (in `v5/gates/lib.sh`) resolves via `git --git-common-dir`, so a `build` worker running in an isolated worktree records into the **main** repo's `evidence.jsonl` — previously it hit "no active feature" (exit 64) because the worktree has no `.coding-agent/`. Root-caused in the shared `ca_root` rather than special-casing record.sh, so gates and record agree on where the ledger lives. Verified: invalid kind → 64; worktree record lands in main, no local `.coding-agent/` created.
+
+## [4.8.0] — 2026-07-09 — v5 scaffold, adversarially vetted, committed
+
+The v5 reimagining lands as an inert scaffold under `v5/` — nothing is wired into the plugin manifest, so v4 behavior is unchanged. This commit exists to preserve the design and its vet before any fixes land.
+
+v5 collapses v4's four primitives into one axiom — *no claim advances without evidence; evidence is recorded by execution, never written by the agent* — and derives the machinery from it: one conductor (single writer of an append-only ledger) runs a 7-gate pipeline and dispatches four stateless kind-specific agents (planner / developer / designer / deployer).
+
+### Added
+
+- **`v5/`** — the scaffold: 5 agent prompts, 7 gate scripts + `gates/lib.sh`, `lib/record.sh` (the only writer of `evidence.jsonl`) + `lib/ledger.sh`, `hooks/` (evidence wall + session resume, unwired), `templates/` (product + feature ledger), `principles.md` (the craft plane).
+- **`docs/concepts/v5-design.md`** — the canonical design: the axiom, three primitives (ledger / evidence / gate), two roles, arc sizing without modes, failure routing, the concurrency model.
+- **`v5/design-vet.md`** — findings from a 25-agent adversarial review (3 critical, 10 major, 11 minor, 2 note), plus a scenario-by-scenario v4-vs-v5 lifecycle comparison across 12 non-happy paths and product iteration.
+- **`v5/PLAN.md`** — the executable promotion plan: 24 dependency-ordered tasks across 6 phases, each with Files / Change / Verify.
+
+Known state: 3 critical wiring breaks block any real run (`designed?` unclearable, `architected?` cannot see the planner's ADR, agents unregistered), and 3 load-bearing v4 capabilities are missing (qualitative review, escalation ladder, redirect mechanics). All are enumerated in `v5/design-vet.md` and scheduled in `v5/PLAN.md`.
+
+## [4.7.0] — 2026-06-24 — The design-review surface is required, not optional (it was never actually shown)
+
+Real-usage finding: across both dogfood projects, `design.html` was being generated but **no `design-verdict.json` / `design-comments.json` ever existed** — the interactive design-review surface was never launched. Every spec/plan approval went through chat instead. Root cause (same pattern as the verification forensics): the gate framed chat as an always-available "headless fallback," `spec-approved`/`plan-approved` accept chat approval just as readily, and starting a localhost server is friction — so the model took the cheaper path by preference. The surface itself is fully functional (verified end-to-end: server serves `/meta` + renders spec at HTTP 200 against a real feature dir).
+
+### Changed
+
+- **`agents/orchestrator.md` (approval gate)** — the design-review surface is now **REQUIRED, not a preference**, for spec/plan/design gates. The orchestrator must **actually run** `design-review.sh start` as a tool call and confirm `{"ok":true,"url":…}` before asking the user; printing the spec and calling `AskUserQuestion` *without* launching the surface is explicitly called out as **skipping the gate**. The chat path is now a **conditional fallback** — used only when `start` returns `{"ok":false}` (python3 missing, port in use, genuinely headless), and the fallback must be logged (`gate-fallback | design-review surface unavailable: <reason> → chat`) so a skipped surface is visible, not silent.
+- **`protocols/design-review.md`** — rule 1 now requires actually running the `start` command (not just "print a summary + URL"); the "Headless fallback" rule is rescoped to fire only on a real `ok:false`, with convenience/speed explicitly excluded, and the fallback logged.
+
+v4.5.0 made each iteration *honest*; this batch reduces the *number of round-trips per feature*, from the agents/protocols audit. The pipeline flow changed for non-large features — verified internally consistent by an adversarial pass tracing both medium (combined) and large (split) features end-to-end across all 15 touched files.
+
+### Changed
+
+- **A1 — combined design gate (non-large).** Small/medium features now run spec-writing and plan-writing in **one architect dispatch** (`Phase: SPEC+PLAN`) approved in **one design-review session**: the surface already renders both `spec.md` and `plan.md` as tabs and the server already hashes every present artifact, so the single verdict binds **both** `spec_sha` and `plan_sha` with **zero** server/check changes. Both artifacts flip to approved atomically; `spec-approved` + `plan-approved` both run against the one verdict. **Large** features keep the two-dispatch / two-gate split (spec locked + immutable before wave decomposition). This removes a full architect round-trip and a second browser-review cycle per non-large feature — three user gates (Intent · Design · Push) instead of four. Touched: `orchestrator.md`, `architect.md`, `spec-writing.md`, `plan-writing.md`, `design-review.md`, and the flow narratives in `ARCHITECTURE.md`, `docs/concepts/{workflow,lifecycle}.md`, `README.md`.
+- **A2 — architect drafts-with-defaults.** For **≤2 low-stakes forks** (choices that don't change the core flow), the architect now picks a sane default, records it in the spec's new `## Assumed Defaults` section (rendered in the review surface so the user still sees the tradeoff before approving), and returns `status: complete` — instead of a `needs-input` round-trip. Design-changing forks, or more than 2 forks, still return `ask_user`. Touched: `architect.md`, `spec-writing.md`, `templates/spec.template.md`, `docs/concepts/workflow.md`.
+- **A3 — conventions hand-off.** The implementor now records `conventions_probed` (active `test_path_pattern`, `logger_module`, `peer_files_matched`) in its return; the orchestrator persists it to `work.md § Conventions Probed`; the evaluator reads it as a **spot-check starting point to verify, not trust** (did tests land *inside* the pattern? is the reported logger the real one?) — instead of re-deriving every convention from scratch. Touched: `implementor.md`, `orchestrator.md`, `evaluator.md`, `review.md`, `templates/work.template.md`, `docs/concepts/lifecycle.md`. (Also aligned `evaluator.md` step 3 to the v4.5.0 multi-tier `--tier` form.)
+
+### Fixed
+
+- **B1 — `checks/no-raw-print.sh` regex typo.** The JS console matcher used `^[^*//]*` — a malformed class (`[^*/]`) that **exempted any line with a `/` before `console`**, silently letting raw `console.log("a/b"); console.log(x)` through. Replaced with a two-step comment-skip (drop comment-only lines, then match the call anywhere); applied the same shape to the Python `print(` branch. Verified: a real console call after a `/` is now flagged, while commented-out and JSDoc lines stay exempt.
+
+A second forensic pass over the same two projects pinned the single root cause of "too many iterations" / "long-running with no progress": the pipeline scored progress against a **proxy** — the implementor recorded one self-chosen command (usually jsdom unit tests) as "verified", while the binding rules (all tiers green + live path wired) lived only as prose in the review protocol. So tier drift, dead live-paths, and schema-version breakage surfaced a re-dispatch *later* (at the wave barrier / e2e / sweep), never at build. This batch moves full-tier + live-path verification UP to where work is declared done, and makes the recorded artifact incapable of being green while a tier is red. Three gate false-FAILs (which themselves caused wasted rounds) were fixed in the same pass.
+
+### Changed
+
+- **`scripts/run-and-record.sh` (multi-tier gate)** — now records **every declared tier**, not one command. New `--tier name=cmd …` form runs each tier and writes `last-verify.json` with a per-tier breakdown, `all_green` (true ⟺ every tier exit 0), and `failing_tiers`. The legacy single-command and auto-detect forms still work (one tier named `verify`), and the top-level `ok`/`exit_code`/`tree` fields now mirror the aggregate, so existing consumers get multi-tier semantics for free. A green unit run while browser/e2e/server tiers are stale now lands as `all_green:false` with the failing tier named — the silent false-PASS that drove the 3× schema-drift recurrence is structurally impossible.
+- **`agents/implementor.md` (step 8 self-check)** — the builder now (a) runs **every tier its task's plan declares** plus typecheck/build via the `--tier` form and may only mark a task `complete` when `all_green`, and (b) **drives the live path** for any user-facing FR (exercise the real app flow end-to-end, confirm the user-visible result changes) before returning — catching the unit-green-but-dead-wiring class (`useForecast` never fed `goalMonthlyNets`; `useSuggestions` never passed `portfolio`). Pulls the review protocol's existing live-wiring requirement up to the builder's own gate.
+- **`protocols/review.md`** — the "run every declared tier" step now points at the concrete `--tier` one-shot mechanism and keys the verdict off `all_green`.
+- **`checks/commit-gate.sh` + `scripts/setup.sh` (commit-msg hook)** — both now read `all_green` (falling back to `.ok` for legacy records) and name the failing tier in the rejection, so the anti-fabrication machinery is load-bearing instead of cosmetic: `all_green` cannot be true while any tier is red.
+
+### Fixed
+
+- **`checks/review-passed.sh`** — a valid verdict with a trailing note (`## Status: PASS — all tiers green`, `**PASS**`, `PASS (live path checked)`) false-FAILED the entire commit gate (it required the status line to equal `PASS` exactly). Now matches a leading `PASS` token after stripping markdown markers, while still rejecting the `PASS | FAIL` template placeholder (it names `FAIL` as a word). Verified across 7 pass/reject cases.
+- **`checks/tests-actually-committed.sh`** — wave-mode git-visibility check used the implementor's **raw claimed path**; an absolute or subdir-relative path matched nothing under `git status` and false-FAILED a real, modified file. Now derives the repo-relative path from the already-resolved `$found`. Absolute-path claims now pass; missing files still fail.
+- **`checks/docs-links.sh`** — a standard titled Markdown link (`[x](./foo.md "Title")`) false-FAILED as a broken cross-link because the ` "Title"` suffix was kept in the resolved path. Now strips the title (everything from the first whitespace) before resolving.
+
+## [4.4.0] — 2026-06-21 — Hardening from real-usage forensics (multi-tier gate, live-wiring e2e, forced discovery, decision-density sizing, artifact migration)
+
+Forensic analysis of two real projects (a phased finance app, a 2-month knowledge base) surfaced recurring gaps. This batch addresses four of them; the `tests-actually-committed` fix shipped separately in 4.3.0.
+
+### Added
+
+- **`skills/practices/artifact-migration/`** — opt-in cleanup for legacy `.coding-agent/` artifacts from older plugin conventions (root-level flat `plan/spec/review` + `.prev*` chains, per-feature `progress.md`/`nits.md`/`mode`). Archive-never-delete to `.coding-agent/.archive/<date>/`, never touches the CURRENT feature, idempotent via a `.migrated` marker. The SessionStart hook now detects legacy artifacts and surfaces them so the orchestrator can offer the cleanup; the orchestrator gained the opt-in trigger. (Fixes the KB project's drift into confusing dual state.)
+
+### Changed
+
+- **`protocols/review.md` (multi-tier gate)** — the evaluator must run **every declared test tier**, not a single aggregate command; a green unit/jsdom run while browser/e2e tiers are stale is a false-PASS. New migration/schema sweep rule: if the diff touched a migration or schema-version constant, re-run the browser+e2e tiers (they carry version assertions a unit gate skips). New FAIL conditions enforce both. (Personal project hit silent schema drift twice.)
+- **`protocols/plan-writing.md` + `protocols/review.md` (live-wiring e2e)** — a user-facing FR's E2E must exercise the **live wiring** (drive the real app path end-to-end), not just unit-test the engine; evaluator FAILs an FR with unit coverage but no live-wiring e2e. (Catches the "green tests, dead feature" failure seen twice.)
+- **`agents/architect.md` (forced discovery)** — the architect must surface the 1–3 questions whose answers would *materially change the design or core flow* as `ask_user` BEFORE finalizing the spec, rather than defaulting a fork and forging ahead (which surfaces as re-review churn).
+- **`agents/orchestrator.md` (decision-density sizing)** — task size is weighed by **decisions that can't be made mechanically from the spec**, not file/line volume — a trivial constant sweep across 5 files stays micro; one branching function is small.
+- Inventory synced: **58 skills**.
+
+## [4.3.0] — 2026-06-21 — Fix: tests-actually-committed false-fails on gitignored coordinator artifacts
+
+Found by forensic analysis of two real projects using the plugin. The `wave`-mode ground-truth check required every returned artifact to be **git-visible as changed this cycle** — but evaluator/architect/debugger artifacts (`review.md`, `spec.md`, `diagnosis.md`, screenshots) live under `.coding-agent/`, which is gitignored by design, so the check spuriously failed with *"not visible to git"* on real evaluator returns. (A consumer project's own `learnings.md` had independently diagnosed this as a "plugin improvement candidate.")
+
+### Fixed
+
+- **`checks/tests-actually-committed.sh`** — coordinator/evaluator artifacts (anything resolving under `.coding-agent/`) are now verified by **disk existence**, not git-visibility; the git-changed-this-cycle proof applies only to **source** artifacts. The anti-fabrication guarantee is unchanged where it matters (real source must land; an unchanged or missing file still fails) — the check just stops false-failing on intentionally-gitignored coordinator state. Also probes `…/.coding-agent/<path>` so artifacts returned relative to the coordinator dir resolve. Verified against pass/fail cases.
 
 ## [4.2.0] — 2026-06-20 — Route deployment-patterns / ci-cd-patterns (they were unreachable)
 

@@ -1,70 +1,60 @@
 name: Validate
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   validate:
-    name: Validate plugin structure
-    runs-on: ubuntu-latest
+    name: Validate canonical runtime (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # macOS runs the scripts under its stock bash 3.2, which aborts on an
+        # empty "${arr[@]}" under set -u; Linux alone never catches that.
+        os: [ubuntu-latest, macos-latest]
+    timeout-minutes: 25
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Check required files exist
-        run: |
-          test -f .claude-plugin/plugin.json
-          test -f .mcp.json
-          test -f CLAUDE.md
-          test -f README.md
-          test -f LICENSE
-          test -f CONTRIBUTING.md
-          test -f AGENTS.md
+      - name: Verify package and current-tree proof
+        run: ./test quick
 
-      - name: Validate plugin.json
-        run: |
-          python3 -c "
-          import json, sys
-          with open('.claude-plugin/plugin.json') as f:
-              p = json.load(f)
-          assert 'name' in p, 'plugin.json missing name'
-          assert 'version' in p, 'plugin.json missing version'
-          assert 'description' in p, 'plugin.json missing description'
-          print(f'plugin.json valid: {p[\"name\"]} v{p[\"version\"]}')
-          "
+      - name: Exercise offline scenarios and graders
+        run: evals/run.sh offline
 
-      - name: Validate .mcp.json
+      - name: Summarize verification
         run: |
-          python3 -c "
-          import json
-          with open('.mcp.json') as f:
-              m = json.load(f)
-          assert 'mcpServers' in m, '.mcp.json missing mcpServers'
-          print(f'MCP servers: {list(m[\"mcpServers\"].keys())}')
-          "
+          {
+            echo "### Plugin verification passed on ${{ matrix.os }}"
+            echo "Package, proof and offline scenarios passed. No model calls."
+            echo "[Measured runs and limitations](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/bench/RESULTS.md)"
+          } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Validate agent frontmatter
+  calibration:
+    name: Calibrate reference and seed projects (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Calibrate once per PR. Manual runs also exercise the hosted Mac HTTP fixtures.
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-latest","macos-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check every scored phase against its reference and incomplete starting state
         run: |
-          for f in agents/*.md; do
-            head -1 "$f" | grep -q "^---$" || { echo "$f missing frontmatter"; exit 1; }
-            grep -q "^name:" "$f" || { echo "$f missing name"; exit 1; }
-            grep -q "^description:" "$f" || { echo "$f missing description"; exit 1; }
-            echo "✓ $f"
-          done
-
-      - name: Validate skill frontmatter
-        run: |
-          find skills -name "SKILL.md" | while read f; do
-            head -1 "$f" | grep -q "^---$" || { echo "$f missing frontmatter"; exit 1; }
-            grep -q "^name:" "$f" || { echo "$f missing name"; exit 1; }
-            grep -q "^description:" "$f" || { echo "$f missing description"; exit 1; }
-          done
-          echo "Validated $(find skills -name 'SKILL.md' | wc -l) skills"
-
-      - name: Count plugin components
-        run: |
-          echo "Agents: $(ls agents/*.md | wc -l)"
-          echo "Skills: $(find skills -name 'SKILL.md' | wc -l)"
-          echo "MCP servers: $(python3 -c 'import json; print(len(json.load(open(".mcp.json"))["mcpServers"]))')"
+          if [[ "$RUNNER_OS" == macOS ]]; then export PATH="/usr/bin:/bin:$PATH"; fi
+          bench/selftest.sh
+          echo "All reference and seed checks passed on ${{ matrix.os }}. No model calls." >> "$GITHUB_STEP_SUMMARY"

@@ -1,55 +1,30 @@
 # Documentation
 
-Canonical reference docs for `coding-agent`. Start at the project [README](../README.md) if you're new.
+Start with [installation and first use](../README.md) or the
+[delivery workflow](concepts/workflow.md). Follow
+[current benchmark results](../bench/RESULTS.md) and the
+[next iteration](../roadmap.md) on GitHub.
 
-## Concepts
+## Use the plugin
 
-The "what" and "why" of the design. Read in order if you're trying to understand the system from the ground up.
+| Question | Guide |
+|---|---|
+| How does the lead turn a request into a change? | [Intent translation](concepts/workflow.md#intent-translation), [execution modes](concepts/workflow.md#execution-modes) and [delegation](concepts/workflow.md#when-to-delegate) |
+| What happens when requirements change? | [Goals and steering](concepts/workflow.md#ongoing-goals-and-steering), [interruption, recovery and release](concepts/lifecycle.md) |
+| How do I preview and approve UI changes? | [Visual design in chat](concepts/workflow.md#5-visual-design) and [what approval covers](../ARCHITECTURE.md#77-design-review-in-chat) |
+| How do I choose a project layout or build system? | [Repository design](../skills/general/software-design/rules/repositories.md) and [project setup](../skills/general/implementation/rules/project-setup.md) |
+| Where do I document a system or component? | [C4 architecture views](../skills/general/software-design/rules/c4.md) |
+| How are dependencies and external research handled? | [Dependency enforcement](concepts/dependency-enforcement.md) and [optional research](concepts/research.md) |
 
-| Doc | Reading time | Read when |
-|-----|--------------|-----------|
-| [**primitives.md**](concepts/primitives.md) | 12 min | You want to understand the four primitives (Actor, Artifact, Skill, Check) and the invariants they obey. The foundation. |
-| [**workflow.md**](concepts/workflow.md) | 20 min | You want to follow a real session step-by-step (T=0 → T=10) — discovery, gates, parallel dispatch, fix rounds, close-out. The canonical flow. |
-| [**lifecycle.md**](concepts/lifecycle.md) | 15 min | You want details on artifact states, ownership, the close-out 8-step protocol, fix-round escalation, recovery, and session hygiene. The state machines. |
+## Understand and improve the plugin
 
-These three together describe the entire system. If you only read one, read primitives.md.
+The runtime has **4 roles, 5 skills, 8 gates, 12 templates, 3 runtime
+libraries, 2 lifecycle hooks and a Git pre-commit gate**. It bundles zero
+MCP servers.
 
-## Why the design is shaped this way
-
-| Doc | For |
-|-----|-----|
-| [**retrospective.md**](retrospective.md) | The honest story of v1 failures and how v2 addresses them. Written so future contributors don't re-introduce the patterns that broke. ~15 min read. |
-
-## Reference
-
-For day-to-day use you'll mostly look at the project root:
-
-| Path | What lives there |
-|------|------------------|
-| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | Topology diagrams, agent dispatch graph, artifact flow, model tier, MCP routing. The "where everything lives." |
-| [`../agents/`](../agents/) | The 6 agent prompts (orchestrator, product-lead, architect, implementor, evaluator, debugger) |
-| [`../protocols/`](../protocols/) | The 12 named workflows agents reference at runtime |
-| [`../checks/`](../checks/) | The 18 deterministic verification scripts (+ `lib.sh`) |
-| [`../templates/`](../templates/) | The 22 artifact templates |
-| [`../skills/`](../skills/) | 58 scoped knowledge modules (domain specialists + practices + general) |
-
-## Contributing & operations
-
-| Doc | For |
-|-----|-----|
-| [`../AGENTS.md`](../AGENTS.md) | Working on the plugin itself — adding skills, modifying agents, validating changes |
-| [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Contributing back to this project |
-| [`../CHANGELOG.md`](../CHANGELOG.md) | Version history with rationale per change |
-| [`../ACKNOWLEDGMENTS.md`](../ACKNOWLEDGMENTS.md) | Credits + inspirations |
-
-## How the docs are organized
-
-This split is intentional:
-
-- **`README.md`** (project root) — what + why + quickstart for **users**
-- **`ARCHITECTURE.md`** (project root) — how the pieces fit, with diagrams (still user-facing for advanced users)
-- **`docs/concepts/`** — formal definitions and state machines for **deep readers**
-- **`AGENTS.md`** (project root) — meta-dev guide for **plugin contributors**
-- **`agents/` / `protocols/` / `templates/` / `checks/` / `skills/`** — the actual runtime files
-
-Three audiences (user / contributor / runtime), three doc tiers, no duplication.
+| Area | Sources |
+|---|---|
+| Components and decisions | [Architecture](../ARCHITECTURE.md), [v8 design](v8-design.md) and [shared principles](../principles.md) |
+| Runtime state and verification | [What survives a restart](../ARCHITECTURE.md#4-state-model), [interrupted cart example](concepts/lifecycle.md#interruption-lifecycle) and [evidence fields](concepts/primitives.md#evidence) |
+| Quick checks and periodic comparisons | [Evaluation guide](../evals/README.md), [benchmarks](../bench/README.md) and [release criteria](../bench/GOAL.md) |
+| Development and releases | [Contributing](../CONTRIBUTING.md), [shared contributor instructions](../AGENTS.md) and [changelog](../CHANGELOG.md) |

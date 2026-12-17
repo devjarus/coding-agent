@@ -1,234 +1,180 @@
-# coding-agent
+# Coding Agent
 
-**A Claude Code plugin for shipping real software, not just writing code that compiles.**
+Coding Agent helps Claude Code and Codex carry software changes across sessions.
+It keeps the agreed requirements, tests the integrated change, and asks for
+human decisions when the work calls for them.
 
-Drop-in multi-agent pipeline that turns `"build me a notifications system"` into shipped, tested, reviewed code — with human checkpoints at the decisions that matter and real runtime verification before anything ships.
+![Version](https://img.shields.io/badge/version-8.0.0--rc.23-blue)
+![Agents](https://img.shields.io/badge/agents-4-green)
+![Skills](https://img.shields.io/badge/skills-5-green)
+![Gates](https://img.shields.io/badge/gates-8-green)
+![License](https://img.shields.io/badge/license-MIT-blue)
 
-[![Version](https://img.shields.io/badge/version-4.2.0-blue)]() [![Agents](https://img.shields.io/badge/agents-6-green)]() [![Skills](https://img.shields.io/badge/skills-57-green)]() [![License](https://img.shields.io/badge/license-MIT-blue)]()
+[Install](#install) · [Quick checks](#development) · [Benchmark results](bench/RESULTS.md) · [Roadmap](roadmap.md) · [Documentation](docs/README.md)
 
----
+**v8 is a release candidate.** Both hosts expose the same five skills.
+Existing ledgers carry forward. Refresh test and review evidence that predates
+the current intent checks. The comparison with v7.3.3 remains open.
 
-## What you get
+## Current results
 
-- **A real pipeline, not a one-shot.** Intent → Spec → Plan → Implement → Review → Commit. Each stage has an owner, an artifact, and a deterministic check.
-- **Human gates at the right spots.** You approve intent, spec, plan, and push. No agent fakes your signature.
-- **Runtime testing, not just typechecks.** The reviewer launches your app in a real browser (Playwright) or iOS simulator, takes screenshots, runs your committed test suites. "Compiles" isn't evidence.
-- **Memory across sessions.** Decisions, gotchas, and patterns survive. Tomorrow's architect reads yesterday's learnings. No cold starts.
-- **Research from real docs, not stale training data.** Architect queries Context7 / Exa for current library APIs. No more `shadcn v2` flags in a v4 project.
-- **Per-task skill manifest.** Architect picks the right specialist skills for each task. Implementor loads them on dispatch. No one-size-fits-all prompt.
-- **Visual design review.** For UI features the architect ships a look-contract (`design.html`) you review in a browser surface — inline comments + a sha-bound approve, not ASCII mockups in a terminal.
-- **Product direction when you need it (opt-in).** A product-lead agent turns *"I don't know what to build"* into a concrete problem, a clean core flow, and a world-class bar — and evolves a `product.md` north-star across features.
-- **Portable docs any agent can use.** Close-out generates a cross-referenced, no-duplication documentation set (README · AGENTS · PRODUCT · DESIGN · docs/architecture · docs/dataflow · deployment) — vendor-neutral, so it keeps working even if you drop this plugin.
-- **Zero-ceremony touch-ups.** Fix a button color? One intent gate, smoke review, commit. Full pipeline only when the work warrants it.
+One Codex trial per configuration, with GPT-6.3 Astra leading and a separate
+Astra reviewer. Each trial built and then extended a fulfillment service.
 
-## Why this exists
+| Who built the components | Time through review | Est. credits | Final hidden checks | Engineering checks |
+|---|---:|---:|---:|---:|
+| Lead directly | 520.8 s | 52.73 | 107/107 | 5/5 |
+| Two Luna workers | 530.5 s | 68.02 | 107/107 | 5/5 |
+| Four Luna workers | 417.1 s | 57.02 | 107/107 | 5/5 |
+| Four Astra workers | 455.9 s | 97.81 | 107/107 | 5/5 |
+| Supervisor chose four Astra | 402.8 s | 97.20 | 107/107 | 5/5 |
 
-Most AI coding tools happily generate code that compiles and breaks at runtime. They skip the design step, hallucinate library APIs, never actually launch the app, silently swallow errors, and forget everything the moment you close your terminal.
-
-coding-agent is a reaction to those failures — an opinionated pipeline built from real pain:
-
-| Failure mode | How the plugin handles it |
-|---|---|
-| "It compiles but the button is broken" | Evaluator runs Playwright against the live UI and screenshots it before PASS |
-| "The architect hallucinated an API" | Architect must cite MCP queries (Context7/Exa) for stack and test-infra decisions |
-| "Approvals got forged" | Only the orchestrator can call AskUserQuestion; subagents write drafts with blank signatures |
-| "Same bug twice" | After a fix fails, next round routes to the Debugger (not another Implementor) |
-| "Parallel work broke everything" | Plan declares explicit parallelism; orchestrator fans out only when declared |
-| "The evaluator skipped screenshots" | Orchestrator's `ui-evidence.sh` check verifies screenshots exist before commit |
-| "Learnings evaporated" | Close-out distills decisions/gotchas/patterns into `learnings.md`; every new feature reads it first |
-
----
+Four Luna workers saved 103.7 seconds for 4.29 additional estimated credits
+over direct implementation in this pilot. Four workers are experimental.
+The installed Fast limit remains two. See [results and limitations](bench/RESULTS.md)
+for original runs, API latency, replay checks and pending Claude Code trials.
 
 ## Install
 
-```bash
-git clone https://github.com/devjarus/coding-agent ~/.claude/plugins/coding-agent
-# or point to a working tree during development:
-claude --plugin-dir /path/to/coding-agent
-```
+Run from the root of the checkout you want to install. Installing this branch
+replaces the active local version under the same plugin name. For a one-session
+Claude Code trial use `claude --plugin-dir "$PWD"` in a clean configuration.
 
-## Setup (per project, one command)
+### Codex
 
 ```bash
-bash ~/.claude/plugins/coding-agent/scripts/setup.sh
+codex plugin marketplace add "$PWD"
+codex plugin add coding-agent@coding-agent-local
 ```
 
-Writes `.claude/settings.local.json` with recommended permissions (broad allow + narrow ask for dangerous ops), enables all plugin MCPs, auto-detects iOS, updates `.gitignore`. Restart Claude Code to pick it up.
+After a local version bump rerun `codex plugin add coding-agent@coding-agent-local`.
+Start a new chat. Review the updated plugin in [Codex Hooks](https://developers.openai.com/codex/hooks/)
+using `/hooks` or **Settings → Hooks**. Until trusted, the shell hook cannot
+intercept commands. The main Codex task runs the conductor via the entry skill.
 
-## First run
+> Use `$coding-agent:delivery-pipeline` to fix search so a percent sign matches
+> literally. Add a regression test and run the existing suite.
+
+### Claude Code
 
 ```bash
-cd ~/my-project
-claude
+claude plugin install coding-agent --marketplace "$PWD" --scope user
 ```
 
-Then type something concrete:
+After a local version bump run
+`claude plugin update coding-agent@coding-agent-local --scope user` and restart
+Claude Code. The manifest registers four roles and `settings.json` selects the
+conductor. Ask for a change in the project you want to work on.
 
-> *"Build a notes API with Node + SQLite. Endpoints for POST /notes (text + tags) and GET /notes?tag. Integration tests required."*
+## Describe what you want in your own words
 
-What happens next:
+> When someone types in the search box, wait half a second after they stop
+> before searching.
 
-```
-Orchestrator: classifies (medium feature), proposes path → AskUserQuestion
-You: approve
+The lead translates this into a debounce test. Type “ca”, then “t” 200 ms
+later. Only one search for “cat” should run, 500 ms after the last edit.
+[All five skills interpret intent in context](docs/concepts/workflow.md#intent-translation).
+When two readings would change the result, the lead asks about the difference.
 
-Architect:   reads profile + learnings.md
-             bundles stack decisions + discovery questions
-             → returns ask_user to orchestrator
-Orchestrator: surfaces questions in ONE AskUserQuestion
-You: confirm stack
+## Choose a mode
 
-Architect:   researches test infra (Context7/Exa)
-             writes spec.md → orchestrator prints it in chat
-             → AskUserQuestion to approve
-You: approve spec (Gate 2)
+> Use `$coding-agent:delivery-pipeline` in Prototype mode. Build a one-file
+> dashboard with sample orders. Just give me the HTML file and how to open it.
 
-Architect:   writes plan.md with per-task skill manifest + test tiers
-             → orchestrator prints it, AskUserQuestion
-You: approve plan (Gate 3)
+| Mode | What you get |
+|---|---|
+| **Prototype** | A local, unverified draft. Skip formal planning, tests, code review and release steps. |
+| **Default** | Choose a delivery lane by risk and scope. Work directly or delegate as needed. |
+| **Fast** | Split independent modules across up to two workers. The lead integrates and verifies. |
+| **Economy** | Start with local tools. Use at most one optional delegate when it saves work. |
 
-Implementor: loads skills from plan, writes tests first, implementation
-             returns structured update
-Orchestrator: applies to work.md
+Name the mode in your request. Default applies when you omit it. For a
+lower-cost worker, ask explicitly, for example “Fast mode. Use cheaper
+workers for the parser and formatter. Keep integration and review on my
+selected model.” Availability depends on the host. [Mode details](docs/concepts/workflow.md#execution-modes)
+cover fallback behavior and moving from a prototype to delivery.
 
-Evaluator:   npm test + integration tests
-             (no runtime — not a UI project)
-             writes review.md: PASS
+## How delivery works
 
-Orchestrator: close-out — archives feature, distills to learnings.md,
-              updates AGENTS.md if conventions changed
-              shows diff + commit message → AskUserQuestion
-You: approve push (Gate 4)
-
-Done.
-```
-
-Four human gates (intent, spec, plan, push) + one architect discovery prompt per feature. Everything else is automated.
-
----
-
-## How it works
-
-Six agents, seven artifact categories, twelve named protocols, eighteen deterministic checks.
-
-```
-                          You
-                           │
-                           ▼
-                    ┌─────────────┐
-                    │ Orchestrator│ ← state machine, dispatches, never writes code
-                    └──┬──────────┘
-                       │
-     ┌───────────┬─────┴─────┬───────────┬───────────┐
-     ▼           ▼           ▼           ▼           ▼
-┌──────────┐┌─────────┐┌───────────┐┌─────────┐┌─────────┐
-│Product-  ││Architect││Implementor││Evaluator││Debugger │
-│Lead (opt)││ (design)││  (build)  ││ (review)││(diagnose)│
-└────┬─────┘└────┬────┘└─────┬─────┘└────┬────┘└────┬────┘
-     └───────────┴───────────┴───────────┴──────────┘
-                       │
-                       ▼
-        .coding-agent/features/<slug>/
-        intent.md → spec.md (+ design.html for UI) → plan.md → work.md → review.md
-        close-out distills the runtime north-star + code into the committed
-        docs set (README · AGENTS · PRODUCT · DESIGN · docs/ · deployment)
+```text
+Agree on intent → [architecture] → [visual design] → build → prove → review
+                 → authorized commit → [deploy → observe] → close
 ```
 
-**Full architecture with ASCII diagrams:** [ARCHITECTURE.md](ARCHITECTURE.md)
+The **conductor** owns the plan, integration and verification. It can use a
+read-only **researcher** to trace unfamiliar code, a **worker** for an
+independent implementation and a separate **reviewer** for the integrated
+result. Roles inherit the selected model. Optional [local caller research](docs/concepts/research.md)
+is off by default.
 
-**Design principles** (four primitives, immutability, supersession): [docs/concepts/primitives.md](docs/concepts/primitives.md)
+The [eight gates](docs/concepts/workflow.md) bind tests and reviews to the
+current source and agreed scope. Only a measured low-risk change qualifies
+for a review skip. Human approval is required for irreversible decisions,
+design sign-off or waiver, destructive actions, deployment and push.
 
-**Canonical flow walkthrough:** [docs/concepts/workflow.md](docs/concepts/workflow.md)
+For UI delivery, [review the design in chat](docs/concepts/workflow.md#5-visual-design).
+Ask to see the running app or a screenshot, then reply with feedback or
+approval in the same conversation. If the proposal or agreed scope changes,
+the agent asks again.
 
-**Artifact lifecycle + protocols catalog:** [docs/concepts/lifecycle.md](docs/concepts/lifecycle.md)
+The [state model](ARCHITECTURE.md#4-state-model) explains how `.coding-agent/`
+remembers the active feature and how the plugin checks what still holds
+after an interruption. [Steering](docs/concepts/workflow.md#ongoing-goals-and-steering)
+keeps a follow-up attached to the right feature. [Hook integration](ARCHITECTURE.md#76-hooks)
+explains how the pre-commit check protects active work.
 
----
+## Five skills
 
-## Daily use — three common workflows
+| Skill | Use it for |
+|---|---|
+| [delivery-pipeline](skills/general/delivery-pipeline/SKILL.md) | Local prototypes, delivery modes, ongoing goals, authorized releases and recovery |
+| [product-thinking](skills/general/product-thinking/SKILL.md) | Intent translation, outcomes, scope and acceptance examples |
+| [software-design](skills/general/software-design/SKILL.md) | Repository layout, tool choice, C4, ownership, SOLID and inversion of control |
+| [implementation](skills/general/implementation/SKILL.md) | Configuration, logging, packaging, compatible edits and user interfaces |
+| [testing](skills/general/testing/SKILL.md) | Regression tests, diagnosis, failure modes and integration risks |
 
-### 1. Greenfield feature
+The [engineering principles](principles.md) apply across languages. Framework
+decisions start with the project's code and versions. The v7 specialist
+commands are retired. Migrate any direct references to the skills above or
+configure an optional specialist in the host. No MCP servers are bundled.
 
+## Common requests
+
+| Ask for | What the plugin checks |
+|---|---|
+| “Set this project up neatly.” | [Repository layout](skills/general/software-design/rules/repositories.md), language conventions, test boundaries and [one command for local verification and CI](skills/general/implementation/rules/project-setup.md). |
+| “Map checkout and zoom into payments.” | [C4 views](skills/general/software-design/rules/c4.md) with source citations. Distinguish deployed behavior from proposed changes. |
+| “Choose an S3 library and define the bucket in code.” | [Official sources and package identity](skills/general/software-design/rules/dependencies.md), runtime SDK, infrastructure tools and fit with the existing stack. Advice alone never authorizes installation. |
+| “Pause weekly reports and fix quoted CSV fields first.” | [Goals, steering and recovery](docs/concepts/lifecycle.md) preserve the deferred request and reopen proof for changed requirements. |
+
+For a build that may fetch dependencies, use `ca deps run -- make test`.
+Use `ca deps request` when dependency inputs change. [Dependency enforcement](docs/concepts/dependency-enforcement.md)
+explains approval, host isolation and the limits of shell interception.
+
+## Development
+
+There is no build step. Run from the checkout on macOS or Linux with Bash,
+Python 3.9+, Git, jq and shasum.
+
+```bash
+./test                              # quick offline package and proof checks
+./test full                         # offline scenarios and grader calibration
+./test bench --host codex --model ID
+./test bench --host claude --model ID --scenario decisions
 ```
-You:    "Build a rate-limiter middleware with Redis"
-Gates:  Intent → Discovery → Spec → Plan → Push (4 approvals)
-Output: Committed feature + learnings entry + updated AGENTS.md
-```
 
-### 2. Touch-up (fix, tweak, small addition)
+Replace `ID` with an available model. Both hosts accept `delivery` (default)
+and `decisions`. Benchmarks preview by default. Add `--live` to use model
+quota. See [benchmarks](bench/README.md) for replay, optional worker models
+and performance measurements.
 
-```
-You:    "The login button should be brand blue (#1A73E8)"
-Gates:  Intent → Push (2 approvals)
-Output: One-file change, smoke review, commit
-```
+| Directory | What lives there |
+|---|---|
+| `agents/`, `skills/general/`, `principles.md` | Four roles, five skills and shared engineering principles |
+| `lib/`, `gates/`, `hooks/` | Three runtime libraries, eight gates, two lifecycle hooks and the Git pre-commit gate |
+| `templates/`, `scripts/` | Twelve templates, runtime helpers and validation |
+| `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Plugin manifests and local marketplaces |
+| [evals/](evals/README.md), [bench/](bench/README.md) | Behavioral checks, occasional comparisons and [results](bench/RESULTS.md) |
+| [docs/](docs/README.md) | Workflow and implementation guides |
 
-### 3. Multi-feature session
-
-```
-You:    "Build A. Now add B. Now fix C."
-        Each restates → approves → ships → next.
-        Learnings carry forward; no contamination.
-        Close-out between features is automatic.
-```
-
----
-
-## Configuration
-
-### MCP servers (`.mcp.json` — enabled in settings)
-
-| Server | Used by | Purpose |
-|--------|---------|---------|
-| `context7` | architect, implementor, debugger, evaluator | Current library docs (memory is stale) |
-| `exa` | architect, implementor, evaluator | Web search for release notes, migration guides |
-| `playwright` | evaluator | Browser UI testing (required for UI PASS) |
-| `xcodebuild` | evaluator (iOS) | Build/test |
-| `ios-simulator` | evaluator (iOS) | Simulator control |
-
-### Permissions
-
-`scripts/setup.sh` writes `.claude/settings.local.json` with:
-
-- **`defaultMode: acceptEdits`** — no prompts for Read/Edit/Write/Bash/MCP
-- **`allow`**: blanket access to all normal tools
-- **`ask`**: `git push`, `rm -rf`, `sudo`, `npm publish` still prompt
-- **`deny`**: `rm -rf /` and `rm -rf ~` outright blocked
-
-**For parallel-implementor scenarios**: Bash patterns may not inherit reliably from `settings.local.json` to parallel subagent batches. If you see permission prompts during parallel work, move the permissions block to `settings.json` (project-shared).
-
-### Profile
-
-Edit `~/.coding-agent/profile.md` to set your stack defaults — architect reads it on every session and skips questions you've already answered (Next 15? shadcn? TanStack Query? All pre-filled.)
-
----
-
-## Documentation
-
-| Doc | For |
-|-----|-----|
-| [ARCHITECTURE.md](ARCHITECTURE.md) | How the pipeline works internally, with ASCII diagrams |
-| [docs/concepts/primitives.md](docs/concepts/primitives.md) | The four primitives (Actor / Artifact / Skill / Check), invariants, supersession rule |
-| [docs/concepts/workflow.md](docs/concepts/workflow.md) | Canonical happy-path walkthrough (T=0 → T=10), Micro/Touch-up state machines |
-| [docs/concepts/lifecycle.md](docs/concepts/lifecycle.md) | Artifact states, close-out protocol, fix-round escalation, recovery |
-| [AGENTS.md](AGENTS.md) | Working on the plugin itself (meta-dev guide) |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Contributing back |
-| [CHANGELOG.md](CHANGELOG.md) | Version history |
-| [docs/retrospective.md](docs/retrospective.md) | Why the design looks this way — v1 failure modes and how v2 addresses them |
-
----
-
-## Status
-
-v4.2.0. Used daily on real projects (blog platforms, research agents, iOS apps). Each iteration shaped by actual failures — see [CHANGELOG.md](CHANGELOG.md) for the full trail and [docs/concepts/](docs/concepts/) for the design rationale.
-
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Design conversations start with opening an issue.
-
-## Acknowledgments
-
-See [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md). Inspired by [skills.sh](https://skills.sh), Anthropic's [official skills](https://github.com/anthropics/skills), and harness-design principles from Anthropic's research team.
-
-## License
-
-MIT — [LICENSE](LICENSE).
+[Architecture](ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Contributor instructions](AGENTS.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

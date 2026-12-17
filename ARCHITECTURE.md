@@ -1,368 +1,445 @@
 # Architecture
 
-The coding-agent plugin is a multi-agent software-development pipeline (6 agents) built from four primitives. This document maps the primitive relationships, dispatch topology, artifact flow, and gate/check placement. For formal primitive definitions see `docs/concepts/primitives.md`; for the canonical happy-path flow see `docs/concepts/workflow.md`.
+Coding Agent implements an evidence-gated delivery pipeline for Claude Code
+and Codex. Role prompts coordinate the work, the ledger preserves decisions,
+and executable gates check the evidence before a change advances. The plugin
+runs from the checkout without a build step or persistent service.
+[UI design review](#77-design-review-in-chat) happens in the host chat.
 
-## High-level topology
+For a session handoff, start with the [state model](#4-state-model) and
+the [interrupted cart example](docs/concepts/lifecycle.md#interruption-lifecycle).
 
-```
-                              ┌─────────┐
-                              │  USER   │ ← owns Intent, approves gates
-                              └────┬────┘
-                                   │  types request, answers AskUserQuestion
-                                   ▼
-  ┌────────────────────────────────────────────────────────────────┐
-  │                       ORCHESTRATOR                             │
-  │                   (main-thread, state machine)                 │
-  │                                                                │
-  │   ┌──────────────┐   ┌────────────┐   ┌───────────────┐        │
-  │   │ reads state  │→→ │ classifies │→→ │ runs Checks   │        │
-  │   └──────────────┘   └────────────┘   └───────┬───────┘        │
-  │                                               │ ok             │
-  │                                               ▼                │
-  │                                        ┌──────────────┐        │
-  │                                        │  dispatches  │        │
-  │                                        └──────┬───────┘        │
-  └───────────────────────────────────────────────┼────────────────┘
-                                                  │
-                ┌───────────────┬─────────────────┼──────────────┐
-                ▼               ▼                 ▼              ▼
-          ┌──────────┐   ┌──────────────┐   ┌──────────┐   ┌──────────┐
-          │ARCHITECT │   │ IMPLEMENTOR  │   │EVALUATOR │   │ DEBUGGER │
-          │  opus    │   │   sonnet     │   │  opus    │   │   opus   │
-          └────┬─────┘   └──────┬───────┘   └────┬─────┘   └────┬─────┘
-               │                │                │              │
-               │ writes         │ writes         │ writes       │ writes
-               │ spec.md        │ source + tests │ review.md    │ diagnosis.md
-               │ plan.md        │                │ screenshots/ │
-               │ (as draft)     │                │              │
-               ▼                ▼                ▼              ▼
-  ┌──────────────────────────────────────────────────────────────────┐
-  │            .coding-agent/features/<slug>/   (user project)       │
-  │                                                                  │
-  │  intent.md  spec.md  plan.md  work.md  review.md  diagnosis.md   │
-  │  screenshots/                                                    │
-  └──────────────────────────────────────────────────────────────────┘
+The v8 candidate reads existing ledgers and adds an intent digest to new
+evidence. It packages **4 roles, 5 skills, 8 gates, 12 templates, 3 runtime
+libraries, 2 lifecycle hooks and a Git pre-commit gate**, with zero bundled
+MCP servers.
+
+Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
+[Lifecycle](docs/concepts/lifecycle.md), and [Primitives](docs/concepts/primitives.md).
+
+## 1. System topology
+
+```text
+User in Claude Code or Codex
+      │
+      ▼
+Conductor (primary engineer) ◄── skills on demand
+      ├── Prototype → local output only
+      │
+      └── Delivery
+           ├── UI only    → proposal and user decision in chat
+           ├── Researcher → findings and sources
+           ├── Worker     → scoped changes
+           └── Reviewer   → independent findings
+           ▼
+Integrated project tree + .coding-agent/ state
+      │
+      ├── lib/    → ledger and recorded evidence
+      ├── gates/  → current verdicts
+      └── hooks/  → resume, tool and commit checks
 ```
 
-**Single dispatch tool** — only the Orchestrator may dispatch via the `Agent` tool (subagents inherit it but are forbidden by prompt-level discipline to use it). Subagents return artifacts + structured YAML payloads; they never call each other. Subagent AskUserQuestion does NOT reach the real user (stays in subagent context), which is why only the Orchestrator gates user approvals.
+The consumer repository owns product code, tests, commands, conventions and
+committed technical documentation.
 
-## The four primitives
+## 2. Control plane
 
-```
-┌─────────────────────────────────────────────────────────────────────┐
-│                           PRIMITIVES                                │
-├─────────────────────────────────────────────────────────────────────┤
-│                                                                     │
-│  ACTOR       produces work       User + 6 agents                    │
-│  ARTIFACT    durable typed state intent/spec/plan/work/review/...   │
-│  SKILL       scoped knowledge    domain / practice / protocol-help  │
-│  CHECK       deterministic verify bash scripts, JSON output         │
-│                                                                     │
-│  Composites (not primitives, just compositions):                    │
-│  PROTOCOL    named {Actor→Artifact}+Checks workflow                 │
-│  SESSION     live Protocol instance                                 │
-│  PIPELINE    default Protocol for shipping features                 │
-│                                                                     │
-└─────────────────────────────────────────────────────────────────────┘
+Questions and [prototypes](docs/concepts/workflow.md#execution-modes) leave
+delivery state alone. For delivery, `ca` means the [coordinator script](lib/ca.sh).
+The conductor addresses the first block in this order. Two blocks at the
+same gate without new evidence call for a user decision.
+
+```text
+framed → architected → designed → proven → reviewed → clean → shipped → observed
 ```
 
-## Pipeline (the default Protocol)
+Each gate reports `pass`, `block` or `n/a`. The lane (`quick`, `standard`,
+`deep`) guides delegation and review. All lanes require the same evidence
+for each declared test tier. The intent activates extra checks independently.
 
-```
-                  intake
-                    │
-                    │ AskUserQuestion (Gate 1: Intent)
-                    ▼
-  intent.md (state: approved, approved_by: user)
-                    │
-                    │ dispatch Architect (phase=SPEC)
-                    ▼
-               spec-writing
-                    │
-                    │ architect writes spec.md (+ design.html for UI)
-                    │ orchestrator serves design-review surface
-                    │ user comments in browser; sha-bound verdict (Gate 2: Spec)
-                    ▼
-   spec.md (state: approved, approved_by: user, IMMUTABLE forever)
-                    │
-                    │ dispatch Architect (phase=PLAN)
-                    ▼
-               plan-writing
-                    │
-                    │ architect writes plan.md (state: draft)
-                    │ orchestrator serves design-review surface
-                    │ user comments in browser; sha-bound verdict (Gate 3: Plan)
-                    ▼
-   plan.md (state: approved, approved_by: user, IMMUTABLE forever)
-                    │
-                    │ orchestrator creates work.md (active)
-                    │ dispatch Implementor(s) (serial or parallel per plan)
-                    ▼
-              implementation
-                    │
-                    │ implementor returns structured updates
-                    │ orchestrator applies to work.md
-                    │
-                    │ revisions (status: pending)? ───→ revision classify
-                    │                                        │
-                    │ ◄───────────── approve / architect / user ┘
-                    ▼
-                  review
-                    │
-                    │ evaluator runs npm test / integration / e2e
-                    │ evaluator drives Playwright for UI (required)
-                    │ writes review.md (PASS | FAIL)
-                    ▼
-              ┌─────┴─────┐
-              ▼           ▼
-           PASS         FAIL ────→ fix-round (Round 1 → 2 → 3)
-              │
-              │ close-out (8 steps)
-              │  1. freeze feature dir → archived
-              │  2. distill to learnings.md
-              │  3. update AGENTS.md (if conventions changed)
-              │  4. update ARCHITECTURE.md (if architecture changed)
-              │  5. clear CURRENT
-              │  6. update session.md Checkpoint
-              │  7. append close-out entry to Action Log
-              │  8. run all close-out checks
-              ▼
-          commit gate (Gate 4: Push)
-              │
-              │ orchestrator shows diff + commit message
-              │ AskUserQuestion (approve push / local-only / redo)
-              ▼
-            DONE
+| Intent | Required decision or evidence |
+|---|---|
+| `consequential: yes` | `architected?` checks a live architecture decision in product memory. Each irreversible decision needs the user's agreement. |
+| `touches:` includes `ui` | `designed?` checks visual approval or the user's waiver. UI work still needs end-to-end tests and independent code review. |
+| `deploys: yes` | `shipped?` checks the latest deployment and `observed?` checks its subsequent health. Deployment needs separate permission. |
+
+Commit and close are actions. After `clean?`, the coordinator asks for a
+commit when changes remain, even if nothing is staged and `clean?` reports
+`n/a`. After all applicable gates clear and the checkout is clean, it
+suggests closing. Only the conductor acts on those suggestions within the
+user's authority.
+
+## 3. Role architecture
+
+The four prompts in `agents/` define responsibilities. Each dispatch creates
+a fresh instance that inherits the host model by default. Fast and Economy
+can request a user-authorized lower-cost model for an independent coding
+worker through the host. Model selection and concurrency are host capabilities.
+No project value authorizes a provider change. The conductor stays in the
+main conversation and can complete a small change alone.
+
+| Role | Responsibility | Write scope |
+|---|---|---|
+| **Conductor** | Plan, ask the user, implement, integrate, verify and handle authorized releases | Project files, ledger, product memory, returned review, explicit staging |
+| **Researcher** | Resolve a bounded repository, dependency or diagnostic question with sources | Read-only |
+| **Worker** | Implement an assigned change, test or UI design | Assigned paths only |
+| **Reviewer** | Check the integrated change against intent and evidence independently of its builders | Read-only |
+
+The conductor gives each instance only the context needed for its assignment.
+Parallel implementations require agreed interfaces, independent tests and
+disjoint file ownership. Coupled changes keep a single builder.
+The conductor reconciles the results, verifies the integrated tree and records
+the independent reviewer's findings in `review.md`. The prompts define these
+responsibilities. The review gate checks the artifact and recorded verdict,
+but cannot authenticate who wrote the findings.
+
+## 4. State model
+
+**The plugin saves what was agreed and what ran. It computes what can
+happen next.** A feature can be active while its intent is still a draft,
+or agreed while its tests are stale. There is no saved pipeline stage to
+advance or reset.
+
+```text
+CURRENT ── selects one feature ──► ledger.md + evidence.jsonl + review files
+                                                │
+product.md ── goals, rules and decisions ───────┤
+                                                ▼
+Git ── working files, index and HEAD ──► gates evaluated by ca next
+                                                │
+                                                ▼
+                              first block, commit or close
 ```
 
-**Four user gates** total per medium feature: Intent, Spec, Plan, Push. Plus Architect's discovery-Q&A bundle (one `AskUserQuestion` at start of spec-writing). Touch-up skips Gate 2 and Gate 3. Micro skips all but intent + push.
+### What survives a restart
 
-## Artifact lifecycle and mutability
+[Root resolution](gates/lib.sh) puts `.coding-agent/` in the main Git
+worktree. Linked worktrees share that directory. Integrate worker changes
+in the main worktree before final proof. Git ignores the directory, so a
+fresh clone gets the committed project docs and code but no local handoff.
 
-```
-    ┌──────────┐  author signs   ┌────────────┐  work begins  ┌──────────┐  close-out  ┌──────────┐
-    │  draft   │ ─────────────► │  approved  │ ─────────────►│  active  │ ───────────►│ archived │
-    └──────────┘                 └────────────┘                └──────────┘              └──────────┘
-       mutable                    IMMUTABLE                   mutable per                IMMUTABLE
-                                                              mutability class           forever
-```
+| Scope and path under `.coding-agent/` | What it answers | Writer |
+|---|---|---|
+| Project · [`product.md`](templates/product.template.md) | Which goals, conventions, architecture decisions and deferred work still matter? | Conductor |
+| Project · `CURRENT` | Which feature has control? The last non-empty line is active. Earlier entries are interrupted. An empty stack means idle. | Conductor via [ledger.sh](lib/ledger.sh) |
+| Feature · [`<slug>/ledger.md`](templates/ledger.template.md) | What did the user agree to? The intent holds scope and commands. The plan and log hold steps, owners and handoff notes. | Conductor |
+| Feature · `<slug>/evidence.jsonl` | Which commands ran, against which files and intent, and with what result? | [record.sh](lib/record.sh) alone appends numbered results |
+| Feature · [`<slug>/review.md`](templates/review.template.md) | What did the independent reviewer find on the integrated change? | Conductor transcribes the review |
+| UI only · `<slug>/design.md` or `<slug>/design.html` | What proposal did the user see? | Conductor or worker prepares one proposal. The conductor records [chat approval](#77-design-review-in-chat) in the feature log. |
+| Project · `history.md` | How did each feature end and what did we learn? | Conductor via `ledger.sh` appends the full summary at close |
 
-Mutability class is declared in each artifact's frontmatter:
+### How the next action is decided
 
-| Class | Rule | Examples |
-|-------|------|----------|
-| `immutable` | Never written after state transition | spec.md, plan.md, intent.md (approved); review.md, diagnosis.md (active); any archived artifact |
-| `append-only` | Writes only add content; never modify existing | learnings.md, session.md Action Log |
-| `single-writer-mutable` | One declared writer can edit any part | work.md, session.md Checkpoint, cache.json, CURRENT |
-| `composite` | Multiple sections, each with own class | session.md |
+1. **Select the feature.** For delivery, `ca start` pushes a feature
+   immediately. Interrupting active work requires `--interrupting` and a
+   reason. A goal may span several features, each linked to at most one
+   goal. Setting a priority or adding a goal never switches features.
+   Parallel workers share one feature and own separate paths.
+2. **Check agreement.** [`framed?`](gates/framed.sh) needs a plan and a
+   quoted user agreement after the last intent revision. A linked goal must
+   be open with its dependencies done. Pausing it blocks delivery while
+   preserving the feature's proof.
+3. **Recompute readiness.** For an active feature, `ca next` runs all eight
+   gates and prints the next action. A saved `next:` note gives context.
+   The current files, intent and evidence determine whether that step is
+   still valid. See [what invalidates proof](#5-evidence-binding).
+4. **Close or resume.** `ca close` records the outcome in history and
+   product memory, updates any goal link, then pops the feature. Recheck
+   any resumed feature against the integrated code. Marking the broader
+   [goal complete](scripts/goals.py) is a separate decision.
 
-### Supersession (how to change an immutable artifact)
+To inspect an existing checkout without changing state, run these commands
+from the consumer project with `CLAUDE_PLUGIN_ROOT` set to the plugin directory.
 
-Approved `spec.md` / `plan.md` are immutable **forever**. If wave work reveals the plan needs to change, we do NOT edit `plan.md` — the change goes into `work.md § Plan Revisions` with `Supersedes: plan.md §<section>` as a pointer. Readers (next Implementor, Evaluator) consult both: `plan.md` for the base contract, `work.md` for approved amendments. Original signatures stay meaningful.
-
-```
-  plan.md (approved_by: user, IMMUTABLE)
-     ▲
-     │ supersedes
-     │
-  work.md § Plan Revisions
-     R-1: Supersedes: plan.md §Wave 2 T-5
-          Change: use in-memory LRU instead of Redis
-          Why: target env has no managed Redis
-          Status: approved by user   ← orchestrator signs after AskUserQuestion
-```
-
-## Where Checks fire
-
-```
-         ┌──────────── Input (before an actor runs) ─────────────┐
-         │                                                       │
-         │   intent-approved ─────────────┐                      │
-         │                                │ before architect dispatch
-         │   spec-approved ───────────────┤                      │
-         │                                │ before implementor dispatch
-         │   plan-approved ───────────────┤                      │
-         │                                │                      │
-         │   revisions-resolved ──────────┘ before next wave     │
-         │                                                       │
-         └───────────────────────────────────────────────────────┘
-
-         ┌──────────── Output (after an actor returns) ──────────┐
-         │                                                       │
-         │   review-has-required-sections                        │
-         │   tests-actually-committed                            │
-         │   no-raw-print (on changed files)                     │
-         │                                                       │
-         └───────────────────────────────────────────────────────┘
-
-         ┌──────────── Invariant (continuous) ───────────────────┐
-         │                                                       │
-         │   active-feature-consistent                           │
-         │   action-logged                                       │
-         │                                                       │
-         └───────────────────────────────────────────────────────┘
-
-         ┌──────────── Evidence (guards a transition) ───────────┐
-         │                                                       │
-         │   ui-evidence   ─── required before review PASS       │
-         │                       on UI projects                  │
-         │   close-out-complete ─ required before commit gate    │
-         │                                                       │
-         └───────────────────────────────────────────────────────┘
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" goals    # Priorities and feature links
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" next     # Gate results and next action
 ```
 
-All checks exit 0 (ok) or 1 (fail) with a JSON line to stdout. Failed checks block transitions.
+## 5. Evidence binding
 
-## Fix-round escalation
+The [evidence record](docs/concepts/primitives.md#evidence) stays in its
+feature's log even when it stops proving the current change.
 
-```
-  review FAIL  ─────────────────► Round 1: re-implement with findings
-                                     │
-                                     │ FAIL again (same symptom)
-                                     ▼
-                                  Round 2: debugger
-                                     │
-                                     ├── inspection mode ──→ 10-line note, orchestrator applies
-                                     └── full mode      ──→ diagnosis.md, implementor re-dispatched
-                                     │
-                                     │ FAIL again
-                                     ▼
-                                  Round 3: escalate
-                                     │
-                                     │ orchestrator writes session.md checkpoint
-                                     │ AskUserQuestion: take over / new direction /
-                                     │                  abandon / /clear and resume
-                                     ▼
-                                  USER decides
-```
+| Change after a successful check | What still holds |
+|---|---|
+| Log a handoff or change a goal's priority | The same proof applies. A priority change affects which goal is suggested. |
+| Edit a tracked file, including docs, or add an unignored file | The working tree changes. Rerun the declared tests and renew required code review. |
+| Agree on revised acceptance criteria with `ca steer` | The intent changes even with identical files and commands. Renew applicable chat approval, tests and review. |
+| Edit the saved proposal or switch between Markdown and HTML | The design version changes. Show it again for approval. The project tree stays the same. |
+| Stage or commit identical file contents at the same paths | Existing tests and review still apply. The staged diff has its own hygiene check. |
 
-## Memory scopes
+[`tree_sha` and `intent_sha`](gates/lib.sh) identify the files and scope.
+The first hashes paths and content of tracked and non-ignored untracked
+files outside `.coding-agent/`. The second hashes the ledger's `## intent`
+body, including agreement, revision and waiver markers. The goal link,
+plan and log sit outside that section. Each check reads current inputs.
 
-```
-┌────────────────────────────────┐          ┌────────────────────────────────┐
-│   PROJECT memory               │          │   GLOBAL memory                │
-│   .coding-agent/   (gitignored)│          │   ~/.coding-agent/             │
-├────────────────────────────────┤          ├────────────────────────────────┤
-│                                │          │                                │
-│  CURRENT                       │          │  profile.md                    │
-│  session.md (checkpoint + log) │          │    - default stack preferences │
-│  learnings.md                  │          │    - speed dial                │
-│  decisions.md (optional)       │          │    - per-domain defaults       │
-│  cache.json                    │          │                                │
-│                                │          │                                │
-│  features/                     │          │                                │
-│    <slug>/                     │          │                                │
-│      intent.md   spec.md       │          │                                │
-│      plan.md    work.md        │          │                                │
-│      review.md  diagnosis.md?  │          │                                │
-│      screenshots/              │          │                                │
-│                                │          │                                │
-└────────────────────────────────┘          └────────────────────────────────┘
-          read on every                              read on every
-          session start                              session across repos
-```
+For `kind=test`, `record.sh` accepts only the exact command declared as
+`test-command-<tier>` in the frozen intent. For each declared tier, `proven?`
+checks the latest result for this tree and intent. It must be green and
+match the current command. For each agreed convention, the gate checks
+for an existing test file or an exception recorded as
+`test: none (<why>)`. Write contract tests to discover the affected instances
+from the code.
 
-**Cross-project breadcrumbs** — was considered, dropped. Project learnings per repo + global profile is sufficient. May reintroduce later if real usage shows demand.
+## 6. Architecture decisions
 
-## Plugin file layout (after v2)
+Consequential work sets `consequential: yes`, enabling `architected?`.
+The conductor investigates the trade-offs, optionally using a researcher,
+and resolves design-changing questions with the user before drafting an
+architecture decision record (ADR). Irreversible choices require explicit
+agreement. See [Architecture dialogue](docs/concepts/workflow.md#4-architecture-dialogue).
 
-```
+ADRs live under `product.md ## decisions` and carry a stable `feature: <slug>`
+anchor. Superseded ADRs remain readable but stop satisfying the gate.
+
+## 7. Component contracts
+
+### 7.1 `agents/conductor.md`
+
+- **Input:** user request, gate results, worker returns, durable state.
+- **Output:** user questions, bounded dispatches, ledger and product updates,
+  integrated changes, verification, and authorized Git and release actions.
+- **Invariant:** the conductor owns ledger and product state and advances when
+  the applicable gates pass.
+- **Failure behavior:** log every block. After two same-gate blocks with no
+  new evidence, stop and ask the user.
+
+### 7.2 Delegate prompts in `agents/`
+
+- **Input:** scoped question or deliverable, relevant state and sources,
+  path boundaries, baseline and applicable skill paths.
+- **Output:** `did`, `changed_paths`, `evidence_ids`, `gate_status`,
+  `open_questions`, and `skipped_or_assumed`.
+- **Invariant:** no nested delegation or ledger and product-memory writes.
+  Any information needed after a dispatch must survive in its return, the
+  integrated files or a conductor-recorded decision.
+
+A host may opt into [caller extraction](docs/concepts/research.md) in place
+of one research dispatch. `scripts/research.py` limits candidate syntax to an
+allowlist, calls one configured adapter and maps returned IDs to source
+locations. The host owns the data boundary. The conductor verifies meaning.
+
+### 7.3 `lib/ca.sh`
+
+- `goals` delegates to `scripts/goals.py` for the optional section of
+  `product.md`. A linked feature has one stable goal ID. `framed?` checks
+  that the link is valid and the goal is ready. `steer` revises the active
+  feature and records the new agreement. [Workflow](docs/concepts/workflow.md#ongoing-goals-and-steering)
+  describes how work stays scoped during interruptions.
+- `release` checks the target, clean committed source, current proof and
+  independent review. It binds dispatch to the active feature, HEAD, tree
+  and intent. `scripts/release.py` validates the frozen contract and orders
+  deployment attempts, health observations and recovery.
+- `start --mode prototype` prints draft guidance without opening a feature.
+  `preview -- <files>` lists existing local artifacts without executing them.
+  Neither command records evidence or advances any gate.
+- `start` saves the lane, base commit, mode and optional requested worker
+  model. It can also apply `frame` to record the agreed scope and plan.
+  The lead applies the policy through host-native delegation.
+- `design`, `approve design` and `waive design` handle [UI decisions](#77-design-review-in-chat).
+  `prove` runs every declared tier. `verdict` records independent code review.
+- `scripts/commit-paths.py` validates literal changed files before staging,
+  preserving unrelated index entries and partial file edits. For complete,
+  authorized quick changes, `commit --close` requires a summary and learning.
+  It compares the staged and committed Git trees, then invokes the normal
+  close checks directly. If close fails, inspect HEAD and retry only the
+  remaining work.
+- Calls `ledger.sh`, `record.sh` and the gates. Brief next-action hints stop
+  at the first block. If review is next, the lead receives the verified
+  hashes from the proof gate and the feature's base. `verdict` also reports
+  the review gate. `next` checks all
+  eight gates, and `close` verifies the applicable gates before reporting a
+  shipped outcome.
+
+### 7.3a `lib/ledger.sh`
+
+- Initializes product and feature records from templates.
+- Implements feature interruption as a stack in `CURRENT`.
+- Freezes intent only when given the user’s recorded answer.
+- Supports revision markers, incident framing, rollback lookup, block history,
+  and feature rollup/close. Close appends the full rollup to `history.md`,
+  retains the newest 12 closure summaries and 10 learnings in `product.md`, and
+  warns if the file exceeds 12,000 bytes.
+- `product-init`, `init` and `prepare` verify Git ignores the state directory
+  before writing and attempt to install or refresh the Git hook. Tracked
+  state blocks writes. Use `prepare` before manual edits on resume.
+- The full history stays append-only. An interrupted close can reuse the same
+  handoff on retry. Update product memory by atomic replacement before
+  popping the active feature.
+
+### 7.4 `lib/record.sh`
+
+- Runs a command and reports its exit status. During test, review or release,
+  a change of active scope or source produces exit 75 and prevents a stale pass.
+- Restricts evidence kinds and tier syntax.
+- Binds tests and rollout stages to their exact declared commands. A
+  release lock spans execution and recording. An uncertain outcome requires
+  reconciliation. The handoff prevents accidental direct dispatch. User
+  permission and independent reviewer identity remain the lead's responsibility.
+- Locks the evidence file while allocating an ID and appending its row.
+  The operating system releases the lock on process exit. A receipt names
+  the evidence ID, tier, exit code, full tree hash and evidence file. Append
+  failures block the command and produce no receipt.
+
+### 7.5 `gates/`
+
+- Shell predicates source `gates/lib.sh` and emit one JSON verdict.
+- `pass` and `n/a` exit zero. `block` exits non-zero.
+- Gate scripts only observe state.
+- `gates/lib.sh` owns root resolution, ledger parsing, hashing, evidence lookup,
+  declared tiers, intent tags and the pre-commit gate installer.
+- Test, review, deploy and observe evidence must match the current tree
+  and intent. [Visual approval](#77-design-review-in-chat) has its own scope.
+- `reviewed?` lets the quick lane skip review only while the diff since the
+  recorded `base` is ≤ 150 lines, there is no existing `review.md` and the
+  intent requires no UI, consequential decision or deployment. The gate
+  compares any `reviewed-tree:` header with the current tree hash. A revised
+  or repeatedly frozen intent requires the reviewer's
+  matching `reviewed-intent:` as well. Legacy receipts without the intent
+  digest need fresh proof and review.
+
+### 7.6 `hooks/`
+
+- `session-start.sh` only inspects existing state. It reports missing ignore
+  protection or an unavailable hook. It returns a bounded handoff with goal,
+  agreement, owners, decisions, open questions, next step, evidence references,
+  conventions and backlog titles. The response fits within 16,000 bytes.
+- With trusted plugin hooks enabled, `evidence-wall.sh` (PreToolUse) checks
+  direct evidence writes and recognized package installs in one Python
+  process. It returns a denial or leaves the decision to the host. An
+  indirect path or command can escape text inspection.
+- When installed or called by an existing Git hook, `pre-commit.sh` runs
+  `framed?` through `clean?` for the active feature and refuses the commit at the
+  first block. It records `kind=run tier=commit` with the commit's parent as
+  `head`. That receipt proves the check ran. Inspect Git to confirm the
+  commit landed. Proof covers the working tree. A partially staged snapshot
+  receives staged hygiene checks only.
+- The installer reports a skipped install for a foreign hook, a managed
+  `core.hooksPath`, or a directory it cannot write. A failed refresh preserves
+  an existing shim. When the exact installed shim cannot be verified,
+  `ca commit` invokes `hooks/pre-commit.sh` directly before Git. Git still
+  executes managed hooks. To cover commits made outside `ca commit`, call
+  the plugin hook from the managed hook using an absolute plugin path.
+- The Codex adapter runs `session-start.sh` explicitly. The installed Git hook
+  runs on either host.
+- Gates expose the workflow transitions independently of host hooks.
+
+### 7.7 Design review in chat
+
+For UI delivery, `ca design` calls [`scripts/design.py`](scripts/design.py)
+to compute a version from the active feature, agreed intent, filename
+and file contents. The conductor captures that version **before**
+[asking the user in chat](docs/concepts/workflow.md#5-visual-design).
+The user can inspect the actual UI. Approval covers the saved proposal.
+
+On explicit approval, `ca approve design` checks the version, logs the
+user's reply in `ledger.md` and records the design check via `record.sh`.
+[`designed?`](gates/designed.sh) rechecks the approval and evidence against
+the current proposal. A successful command alone cannot grant approval.
+An explicit waiver lives in the intent and expires on reframing. Reframe
+before switching from a waiver to an approval.
+
+The review brief includes the approved version. The independent reviewer
+checks the implementation against that proposal. A new chat approval for a
+different version makes an older `reviewed-design:` stale even if the code
+is unchanged.
+
+**Resuming an older feature.** Until the first chat decision, the gate
+accepts a prior `design-verdict.json` approval only with zero open comments,
+an unchanged `design.html` and its successful verification record. New
+proposals use `design.md`.
+
+### 7.8 Skills and templates
+
+The five skills under `skills/general/` cover product thinking, software
+design, implementation, testing and delivery. `delivery-pipeline` doubles as
+the Codex entry point and release guide. The conductor selects a skill for
+the decision at hand. For version-specific details, consult the project's
+installed code and matching upstream documentation. The 12 templates define
+runtime artifacts and portable consumer documentation.
+
+[Intent translation](docs/concepts/workflow.md#intent-translation) applies
+at every entry point. Each skill uses the same product-thinking guidance
+when meaning is unclear. The lead carries the interpretation across roles.
+The [dependency guide](skills/general/software-design/rules/dependencies.md)
+belongs to software design. The researcher supplies official evidence, the
+lead selects and verifies the dependency, workers stay within that choice
+and the reviewer checks what actually changed.
+
+[Dependency enforcement](docs/concepts/dependency-enforcement.md) reuses the
+hook and recorder. `ca deps` inventories project inputs and verifies a
+host-approved dependency tree per ecosystem. The offline runner protects
+the inputs and prepared trees while a build runs. Recorded tests and
+ordinary runs use it when enrolled or explicitly required. Only the host
+can restrict every command, verify upstream releases and grant approval.
+
+For architecture questions, `software-design` loads its
+[C4 guide](skills/general/software-design/rules/c4.md). The system context
+sets the boundary. Containers show the applications and data stores inside
+it. Components explain one container, with optional code detail for a specific
+component. A read-only map needs no ledger or design approval.
+
+### 7.9 Platform adapters
+
+- **Claude Code:** `.claude-plugin/plugin.json` registers four roles, hooks and five skill directories.
+  `settings.json` selects the conductor.
+- **Codex:** `.codex-plugin/plugin.json` exposes the same five skills.
+  `skills/general/delivery-pipeline/SKILL.md` maps role instructions onto Codex
+  collaboration tools while keeping the main task as conductor.
+
+Both adapters consume the same prompts, scripts, gates, templates, and state
+model.
+
+## 8. Trust boundaries
+
+| Boundary | Threat | Control |
+|---|---|---|
+| Agent prose → gate | fabricated or stale success | evidence lookup bound to current tree and frozen test command |
+| Agent → `evidence.jsonl` | hand-written green lines | `record.sh` sole writer plus the evidence wall against accidental edits |
+| Worker → shared workspace | claiming another change | scoped paths + pre-dispatch snapshot |
+| Agent → human authority | mistaken or stale approval | The conductor must obtain the user's explicit decision. The gate checks the recorded version and reply. A digest cannot establish who replied. |
+| Concurrent recorders → evidence | interleaved JSON or duplicate ids | serialized append lock |
+| Source → commit | commit past an unmet gate | git pre-commit gate runs `framed?` … `clean?` |
+| Source → commit | hardcoded secrets, debugger statements, tracked coordinator state | staged-diff `clean?` gate (prints are left to review: a regex can't tell CLI output from debugging) |
+| Review → verdict | a verdict re-recorded over code the reviewer never saw | `reviewed?` checks the recorded tree header when present. `ca verdict` also checks modified code files newer than `review.md` |
+| Deploy attempt → production health | treating “deployed” as “healthy” | separate `deploy` and `observe` evidence |
+
+## 9. Repository layout
+
+```text
 coding-agent/
-├── .claude-plugin/plugin.json           ← manifest, v2.1.0
-├── .mcp.json                            ← 5 MCP servers
-├── agents/                              ← 6 rewritten prompts (each ~150 lines)
-│   ├── orchestrator.md  product-lead.md  architect.md  implementor.md  evaluator.md  debugger.md
-├── skills/                              ← 58 scoped-knowledge modules
-│   ├── frontend/  backend/  data/  mobile/  infra/  general/  practices/
-├── protocols/                           ← 12 named workflows (one source of truth each)
-│   ├── intake.md   product-direction.md   research.md   spec-writing.md   plan-writing.md   design-review.md
-│   ├── implementation.md   review.md   fix-round.md   close-out.md   redirect.md   recovery.md
-│   └── README.md
-├── checks/                              ← 18 deterministic verification scripts (+ lib.sh helper)
-│   ├── lib.sh
-│   ├── intent-approved.sh   spec-approved.sh   plan-approved.sh
-│   ├── ui-evidence.sh   no-raw-print.sh   close-out-complete.sh
-│   ├── action-logged.sh   active-feature-consistent.sh   revisions-resolved.sh
-│   ├── env-vars-present.sh   no-secrets-staged.sh   review-passed.sh
-│   ├── stack-justified.sh   test-infra-declared.sh   tests-actually-committed.sh
-│   ├── docs-current.sh   docs-links.sh   commit-gate.sh
-├── templates/                           ← 22 artifact templates (21 .md stubs + design.template.html)
-│   ├── intent.template.md   product.template.md   spec.template.md   plan.template.md
-│   ├── work.template.md   review.template.md   diagnosis.template.md
-│   ├── research.template.md   session.template.md   learnings.template.md
-│   ├── deployments.template.md   environments.template.md   open-threads.template.md
-│   ├── design.template.html
-├── hooks/hooks.json                     ← SessionStart context-inject + PreCompact breadcrumb + SubagentStart logging + PostToolUse validate
-├── scripts/
-│   ├── setup.sh                         ← one-command per-project installer
-│   ├── validate.sh                      ← plugin self-validator
-│   └── post-edit-validate.sh
-├── docs/
-│   └── redesign/                        ← v2 formal design docs
-│       ├── primitives.md  workflow-spec.md  lifecycle.md
-├── CHANGELOG.md
-├── CLAUDE.md
-├── README.md
-├── ARCHITECTURE.md                      ← this file
-└── AGENTS.md
+├── .agents/plugins/        Codex marketplace
+├── .claude-plugin/         Claude Code manifest and marketplace
+├── .codex-plugin/          Codex manifest
+├── .mcp.json               empty map (zero bundled MCP servers)
+├── settings.json           default Claude Code conductor
+├── principles.md           shared engineering guidance
+├── agents/                 conductor, researcher, worker and reviewer
+├── gates/                  eight executable predicates + shared library
+├── lib/                    ca (the loop), ledger, evidence recorder
+├── hooks/                  evidence wall, resume preflight, git pre-commit gate
+├── skills/general/         five engineering skills
+├── templates/              runtime + portable project-doc templates
+├── scripts/                runtime helpers, dependency checks, validation
+├── test                    quick checks, full checks and benchmark entry point
+├── evals/                  behavioral scenarios, fixtures and graders
+├── bench/                  comparative benchmarks, scoring and published results
+├── docs/                   workflow, lifecycle, primitives and design rationale
+└── roadmap.md              next iteration
 ```
 
-## Path resolution
+Use the [evaluation guide](evals/README.md) to exercise a change and the
+[benchmark guide](bench/README.md) to compare approaches. See the
+[results](bench/RESULTS.md) for measurements and the [roadmap](roadmap.md)
+for open decisions.
 
-| Reference | Path pattern | When |
-|-----------|--------------|------|
-| Plugin internal (protocols, checks, templates, design docs) | `${CLAUDE_PLUGIN_ROOT}/...` | Always — survives marketplace caching |
-| User project artifacts | `.coding-agent/...` (relative to project root) | During pipeline runs |
-| Global memory | `~/.coding-agent/profile.md` | Session start, across repos |
+## 10. Intentional constraints
 
-**Never use `../` relative paths** — they break after marketplace caching copies the plugin into `~/.claude/plugins/cache/`.
-
-## Subagent tool & MCP access (why `tools:` is unset on subagents)
-
-Claude Code plugin subagents have two constraints that shape their frontmatter:
-
-1. **`mcpServers:` frontmatter is IGNORED in plugin subagents.** Per [subagents docs](https://code.claude.com/docs/en/subagents.md): plugin agents drop the `mcpServers:`, `hooks:`, and `permissionMode:` fields at load time. This field only works for project-level (`.claude/agents/`) or user-level (`~/.claude/agents/`) subagents.
-2. **`tools:` is an allowlist that FILTERS OUT MCPs.** If a subagent frontmatter sets `tools: Read, Write, Bash, ...`, MCP tools are NOT included unless the field is omitted. There's no way to pattern-match MCP names inside `tools:`.
-
-The combination means: **a plugin subagent that needs MCP access must omit the `tools:` field entirely.** It then inherits the full parent-session tool set — MCPs included.
-
-### Applied in this plugin
-
-| Agent | `tools:` frontmatter | MCP access | Reason |
-|-------|---------------------|-----------|--------|
-| orchestrator | Explicit: `Read, Write, Edit, Bash, Glob, Grep, Agent, AskUserQuestion` | None (doesn't need them) | Only orchestrator dispatches (needs `Agent`) and asks user (needs `AskUserQuestion`); both are exclusive to the main thread. |
-| product-lead | Omitted | Context7, Exa inherit | Opt-in product direction; may research market/anchors. Writes only `product.md`. |
-| architect | Omitted | Context7, Exa inherit | Stack research, test-infra research |
-| implementor | Omitted | Context7, Exa inherit | Library API verification |
-| evaluator | Omitted | Playwright, Xcodebuild, iOS Simulator, Context7, Exa inherit | UI runtime testing (REQUIRED for `ui-evidence` check) |
-| debugger | Omitted | Context7 inherits | Real library docs when diagnosing |
-
-### Tradeoff
-
-Omitting `tools:` means subagents inherit all parent tools including `Agent` and `AskUserQuestion`. The "only orchestrator dispatches" and "only orchestrator asks user" invariants are now enforced by **prompt-level discipline** (each subagent's Hard Rules section), not by tool-level filtering. Subagents explicitly told:
-
-- *"Do not dispatch other subagents via Agent tool even if inherited."*
-- *"Do not call AskUserQuestion even if inherited. Return ask_user.questions in your structured payload."*
-
-This is the cost of needing MCPs at all. If a future version of Claude Code lifts one of the two constraints (supports `mcpServers:` in plugin subagents, OR allows MCP patterns in `tools:`), the tool-level restrictions should come back.
-
-## Model tier
-
-| Agent | Model |
-|-------|-------|
-| Orchestrator | `claude-opus-4-8` (pinned) |
-| Product-Lead | `opus` (effort `xhigh`; opt-in) |
-| Architect | `opus` (effort `xhigh`) |
-| Evaluator | `opus` |
-| Debugger | `opus` |
-| Implementor | `sonnet` |
-
-Model tuning (haiku-orchestrator, sonnet-evaluator-lightweight) is an open optimization — measured after real-run data.
-
-## See also
-
-- `docs/concepts/primitives.md` — formal primitive definitions and invariants
-- `docs/concepts/workflow.md` — canonical happy path + edge flows
-- `docs/concepts/lifecycle.md` — artifact states, close-out protocol, named protocols table
-- `/Users/suraj-devloper/workspace/test-agents/V2-ACCEPTANCE-TESTS.md` — acceptance suite
-- `CHANGELOG.md` — version history
+- Markdown prompts, Bash scripts and Python standard-library helpers.
+- No database or build step.
+- Three runtime primitives only: ledger, evidence, gate.
+- Prompts guide judgment. Gates enforce mechanically verifiable claims.
+- Coordinator state stays local. Product code and portable docs remain ordinary
+  repository content.

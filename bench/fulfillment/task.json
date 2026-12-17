@@ -1,0 +1,8 @@
+{
+  "phases": ["phase1.md", "phase2.md"],
+  "hidden": {
+    "phase1.md": ["test_stock1.py", "test_routes1.py", "test_billing1.py", "test_outbox1.py", "test_fulfill1.py"],
+    "phase2.md": ["test_stock1.py", "test_routes1.py", "test_billing1.py", "test_outbox1.py", "test_fulfill1.py",
+                  "test_stock2.py", "test_routes2.py", "test_billing2.py", "test_outbox2.py", "test_fulfill2.py"]
+  }
+}

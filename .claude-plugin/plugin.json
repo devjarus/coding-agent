@@ -1,7 +1,16 @@
 {
   "name": "coding-agent",
-  "version": "4.3.0",
-  "description": "Multi-agent software development system. 6 agents, 58 skills, 12 named protocols, 18 deterministic checks, 22 artifact templates. First-principles redesign around 4 primitives (Actor / Artifact / Skill / Check). Real runtime testing via Playwright / iOS-simulator MCPs.",
+  "version": "8.0.0-rc.23",
+  "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
+  "agents": [
+    "./agents/conductor.md",
+    "./agents/researcher.md",
+    "./agents/worker.md",
+    "./agents/reviewer.md"
+  ],
+  "hooks": [
+    "./hooks/hooks.json"
+  ],
   "author": {
     "name": "Suraj",
     "email": "devjarus91@gmail.com"
@@ -13,10 +22,18 @@
     "multi-agent",
     "software-development",
     "claude-code",
+    "codex",
     "coding-agent",
     "pipeline",
     "tdd",
     "code-generation",
     "agent-orchestration"
+  ],
+  "skills": [
+    "./skills/general/delivery-pipeline",
+    "./skills/general/product-thinking",
+    "./skills/general/software-design",
+    "./skills/general/implementation",
+    "./skills/general/testing"
   ]
 }

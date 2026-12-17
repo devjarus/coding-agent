@@ -2,7 +2,7 @@
 
 # Deployment
 
-> How this project ships. Local build/test: [AGENTS.md](AGENTS.md). System topology: [docs/architecture.md](docs/architecture.md).
+See [local verification](README.md#verification) and [system topology](docs/architecture.md).
 
 ## Deploy Targets / Platform
 
@@ -10,16 +10,14 @@
 
 ## Release Flow / CI-CD
 
-<the steps from merge to live. The pipeline definition lives in `.github/workflows/` (or equivalent) — point to it, don't restate the YAML.>
+<one release command or pipeline trigger with an explicit target and, for workspaces, the deployable unit>
 
-```
-<ASCII: commit → CI (lint/test/build) → artifact → deploy → verify>
-```
+<link to CI, the tested artifact ID, required approval and the check that confirms this version is healthy after rollout>
 
 ## Rollback
 
-<how to revert a bad deploy, and how to tell it worked.>
+<how to identify a compatible healthy artifact, obtain permission, restore it and verify recovery>
 
 ## Runtime configuration
 
-Environment-variable **names** and per-environment runtime state are managed by your deployment platform / secret store, **not committed here**. This doc describes the *procedure*; it never holds secrets or values.
+<how the platform supplies and validates settings and secrets, with no live values>
