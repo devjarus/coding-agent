@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# The local and CI entry point. No model calls without an explicit bench --live.
+set -euo pipefail
+root="$(cd "$(dirname "$0")" && pwd)"
+usage() {
+  cat <<'HELP'
+./test [quick]       Validate the package and exercise failing, passing and stale test proof
+./test full          Run quick, all offline scenarios and benchmark calibration
+./test bench --host codex|claude --model ID [--scenario delivery|decisions] [--live]
+./test replay DIR... Regrade saved delivery runs without model calls
+
+Benchmarks preview the plan by default. Only --live spends quota.
+See ./test bench --help and bench/README.md for options.
+HELP
+}
+
+case ${1-quick} in
+  quick|full)
+    if [ "$#" -gt 1 ]; then usage >&2; exit 2; fi
+    cd "$root"
+    ./scripts/validate.sh
+    python3 -IB bench/check.py --proof-only
+    if [ "${1-}" = full ]; then
+      evals/run.sh offline
+      bench/selftest.sh
+    fi
+    ;;
+  bench)
+    shift
+    if [ "$#" -eq 0 ]; then usage; exit 0; fi
+    exec python3 -IB "$root/bench/check.py" "$@"
+    ;;
+  replay)
+    shift
+    exec python3 -IB "$root/bench/check.py" --replay "$@"
+    ;;
+  -h|--help|help) usage ;;
+  *) usage >&2; exit 2 ;;
+esac

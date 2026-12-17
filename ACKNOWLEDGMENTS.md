@@ -26,32 +26,18 @@ These credits cover the historical skills preserved in Git.
 
 ### [Anthropic Official Skills](https://github.com/anthropics/skills)
 
-The structural patterns from Anthropic's official skills repository shaped how we organize our own:
-
-- The `SKILL.md` + `scripts/` + `rules/` folder pattern
-- Progressive disclosure via `rules/` subdirectories for long content
-- Using relative paths for script references inside `SKILL.md`
-- YAML frontmatter conventions (`name`, `description`, `allowed-tools`)
-
-Specific skills studied: `docx`, `xlsx`, `skill-creator`, `pdf`.
+We studied `docx`, `xlsx`, `skill-creator` and `pdf` for examples of skill
+frontmatter, bundled scripts and guidance loaded on demand. In this plugin
+we keep detailed decision rules in `rules/` beside each skill's `SKILL.md`.
 
 ## Design Principles
 
 ### Anthropic Harness Design
 
-The pipeline architecture is directly inspired by Anthropic's research on building effective agents:
-
-- **Generator-reviewer separation** — implementation and review use separate,
-  scoped worker dispatches so a builder does not approve its own change
-- **Executable delivery contracts** — verification tiers and exact commands are
-  frozen before implementation, then checked against recorded evidence
-- **File-based handoffs** — durable ledger, evidence, review, and design artifacts
-  let a fresh session reconstruct delivery state
-- **Prompt expansion** — the primary engineer turns a short request into explicit intent,
-  architecture choices, acceptance criteria, and a bounded plan
-- **Tool use and MCP integration patterns**
-
-Reference: [Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+Anthropic's [Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+informed how we separate implementation from review and use tools. The
+[v8 design notes](docs/v8-design.md#what-informed-the-design) trace how the
+plugin applies these ideas to planning, handoffs and executable checks.
 
 ### CRISPR Framework Insights
 
@@ -60,13 +46,11 @@ Reference: [Building Effective Agents](https://www.anthropic.com/research/buildi
 
 ## Reference Open Source Projects
 
-The `publish-ready` skill learned from how top OSS projects structure themselves:
-
-- **[Next.js](https://github.com/vercel/next.js)** — monorepo with pnpm workspaces + Lerna, custom release scripts, taskr build tool
-- **[Vite](https://github.com/vitejs/vite)** — conditional subpath `exports` field, rolldown bundling, npm provenance
-- **[shadcn/ui](https://github.com/shadcn-ui/ui)** — changesets + release workflow, tsup bundling, clean `exports` structure
-- **[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)** — logstash-logback-encoder style structured logging, multi-platform release matrix
-- **[tRPC](https://github.com/tRPC/trpc)** — dual ESM/CJS exports with full type resolution, tsdown bundling
+The former `publish-ready` skill drew on packaging, repository layout and
+release practices from [Next.js](https://github.com/vercel/next.js),
+[Vite](https://github.com/vitejs/vite), [shadcn/ui](https://github.com/shadcn-ui/ui),
+[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) and
+[tRPC](https://github.com/tRPC/trpc).
 
 ## MCP Servers
 

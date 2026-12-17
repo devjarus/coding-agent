@@ -42,21 +42,6 @@ class Modes(unittest.TestCase):
     def ca(self, *args, **kwargs):
         return self.command("bash", CA, *args, **kwargs)
 
-    def test_external_skill_helper_never_runs_a_downloader(self):
-        # Give the old invocation only inert stand-ins, even on regression.
-        for name in ('npx', 'npm', 'curl', 'wget', 'git'):
-            stub = self.project / name
-            stub.write_text('#!/bin/sh\necho "$0" >> "$HOME/calls"\nexit 64\n')
-            stub.chmod(0o755)
-        helper = ROOT / 'scripts/setup-external-skills.sh'
-        for args, code in [(('--help',), 0), (('owner/repo', 'demo', 'codex'), 64),
-                           (('owner/repo', 'demo', 'claude-code'), 64)]:
-            result = subprocess.run(['/bin/bash', helper, *args], cwd=self.project,
-                                    env=dict(self.env, PATH=str(self.project)),
-                                    capture_output=True, text=True, timeout=5)
-            self.assertEqual(result.returncode, code, result.stderr)
-            self.assertFalse(self.calls.exists())
-
     def repo(self):
         self.command("git", "init", "-q", "--template=")
         self.command("git", "-c", "user.name=fixture", "-c", "user.email=test@local",

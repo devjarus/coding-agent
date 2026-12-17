@@ -368,24 +368,36 @@ model.
 
 ```text
 coding-agent/
+├── .agents/plugins/        Codex marketplace
+├── .claude-plugin/         Claude Code manifest and marketplace
+├── .codex-plugin/          Codex manifest
+├── .mcp.json               empty map (zero bundled MCP servers)
+├── settings.json           default Claude Code conductor
+├── principles.md           shared engineering guidance
 ├── agents/                 conductor, researcher, worker and reviewer
 ├── gates/                  eight executable predicates + shared library
 ├── lib/                    ca (the loop), ledger, evidence recorder
 ├── hooks/                  evidence wall, resume preflight, git pre-commit gate
 ├── skills/general/         five engineering skills
 ├── templates/              runtime + portable project-doc templates
-├── scripts/                validation, skill freshness, design-review surface
-├── evals/                  artifact-based scenario harness
-├── docs/concepts/          canonical design documentation
-├── .claude-plugin/         Claude Code manifest
-├── .codex-plugin/          Codex manifest
-└── .mcp.json               empty map (zero bundled MCP servers)
+├── scripts/                runtime helpers, dependency checks, design review, validation
+├── test                    quick checks, full checks and benchmark entry point
+├── evals/                  behavioral scenarios, fixtures and graders
+├── bench/                  comparative benchmarks, scoring and published results
+├── docs/                   workflow, lifecycle, primitives and design rationale
+└── roadmap.md              next iteration
 ```
+
+Use the [evaluation guide](evals/README.md) to exercise a change and the
+[benchmark guide](bench/README.md) to compare approaches. See the
+[results](bench/RESULTS.md) for measurements and the [roadmap](roadmap.md)
+for open decisions.
 
 ## 10. Intentional constraints
 
-- Markdown + Bash, with a Python-standard-library localhost review server.
-- No database, service process, or build system inside the plugin.
+- Markdown prompts, Bash scripts and Python standard-library helpers.
+- No database, persistent service or build step. Browser design review starts
+  a temporary server on localhost.
 - Three runtime primitives only: ledger, evidence, gate.
 - Prompts guide judgment. Gates enforce mechanically verifiable claims.
 - Coordinator state stays local. Product code and portable docs remain ordinary

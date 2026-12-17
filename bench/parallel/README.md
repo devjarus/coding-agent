@@ -6,47 +6,10 @@ plugin defaults, roles, model routing or permissions.
 
 ## One-command benchmarks
 
-Run from the checkout on macOS or Linux with the existing offline sandbox
-available. The first command needs no login. For a live run use a Codex
-CLI with per-response model and token records, and replace `LEAD` and
-`LIGHT` with authorized model IDs.
-
-```bash
-./bench/check.py
-./bench/check.py --model LEAD
-./bench/check.py --model LEAD --live
-./bench/check.py --model LEAD --worker-model LIGHT --workers 4 --arms auto solo mixed --live
-./bench/check.py --replay /path/from/Results
-```
-
-| Choice | What runs |
-|---|---|
-| No arguments | Time plugin startup and proof, check red, green and stale evidence, then calibrate design and API timing on trusted reference code. |
-| Model without `--live` | Show the maximum session count. No model runs. |
-| `--live` | Build and extend the [fulfillment service](#fulfillment-service). Grade both phases and run the additional probes. Uses quota. |
-| `--replay` | Regrade one or more saved results directories and recheck the linked CLI records, unit proof and independent review. Use your own trusted runs. No new model calls. |
-
-The default `auto` arm lets the supervisor choose zero to two coding
-workers for each request. It can group independent components and keep
-others. The supervisor owns integration, shared decisions, proof and repairs.
-Review is separate. `--workers 4` raises the ceiling in the private benchmark
-copy. `--worker-model LIGHT` lets the supervisor choose either LIGHT or
-the lead model in `auto`. It does not cap spending. In `mixed`, every
-coding worker must use LIGHT. The `solo`, `team` and `mixed` arms use
-fixed staffing. Add `--reps 3` to repeat a comparison in rotating order.
-
-For example, the three-arm four-worker command above can start up to
-28 sessions across two stages. The supervisor's ability to choose a
-split is evaluated within a given set of components and an agreed API.
-The checks verify declared disjoint component names, actual model usage,
-overlap for two or more workers, and a separate reviewer after proof.
-They cannot establish which person or process authored every line.
-
-The quick runner checks for Codex CLI 0.163.0 before a live run because
-that build lacks the required usage records. On macOS it tries the Codex
-CLI bundled in ChatGPT if available. The selected executable is printed.
-Only this run's PATH changes. Keep the results directory and local Codex
-records private. Missing records prevent verification.
+Use the [benchmark guide](../README.md) for the common Claude Code and
+Codex commands, the live opt-in and replay. For a reference-only calibration
+of startup, proof and both API measurements run `./bench/check.py` with
+a working OS sandbox. The experiments below cover additional comparisons.
 
 ### Reading the measurements
 

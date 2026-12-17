@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Updated in 8.0.0-rc.15.** Keep one engineer in charge.
+Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.
@@ -161,35 +161,28 @@ silently switch providers or increase the user's model budget.
 
 ## Evidence and rollout
 
-The [quick-fix trace](../bench/RESULTS.md#quick-fix-gate-trace) found one
-removable eight-gate scan. The earlier long-run trial found that the short
-rules control lost deferred requirements. Both findings favor trimming
-bookkeeping while retaining precise handoffs. Neither establishes v8 savings.
+The [quick-fix trace](../bench/RESULTS.md#quick-fix-gate-trace) shows why we
+measure each layer separately. Combining commit and close cut gate calls
+from 33 to 25 while producing the same Git tree. That trace alone tells us
+nothing about model turns, elapsed time or spend.
 
-| Order | Experiment | What must hold |
-|---|---|---|
-| 1 | Correct benchmark accounting and add unguided routing cases. | Missing cost, child identity or required runs yield an incomplete result for the affected claim. Group by host, pinned model, snapshot, policy, task and repetition. |
-| 2 | Compare rc.2 and rc.4 startup, proof output and quick finish. | Read-only Git status and hooks stay unchanged. Never write unignored state. Preserve rejection, interruption and resume behavior. Measure gate calls, duplicate commands, model turns and elapsed time separately. |
-| 3 | Compare direct and adaptive work on matched prompts without explicit delegation instructions. | Small fixes stay direct. Broad research returns correct sources. Shared-file work stays serial. Independent work shows overlapping lifetimes, disjoint writes and a separate reviewer. |
-| 4 | Compare inherited, smaller and local research on the same permitted inputs. | Score source accuracy, bad citations and timeouts. Use synthetic markers to detect forbidden data transfer. Include verification, retries, child usage and local compute. Enable only where total cost per correct completion falls without quality loss. |
+1. Run `./test quick` while editing and `./test full` for the complete
+   [offline checks](../evals/README.md). Preserve proof, user authority and
+   recovery after interruption.
+2. Use the [benchmark guide](../bench/README.md) to preview scenarios on
+   Codex or Claude Code. The default `delivery` scenario exercises a fulfillment
+   service across two sessions. The `decisions` scenario supplies identical
+   guidance and project context to test architecture and dependency choices.
+   It leaves plugin loading and delegation untested. Live runs consume quota.
+3. Compare the [recorded results](../bench/RESULTS.md) with the
+   [release criteria](../bench/GOAL.md) and [targets](../bench/goal.json).
+   Hold task, host and model constant across matched repetitions. Separate
+   mixed-model experiments from the release comparison. Report correctness,
+   generated code performance, elapsed time and spend separately. Count each
+   participant once and mark missing usage unknown.
 
-Run [offline checks](../evals/README.md) first. For the primary comparison
-use identical tasks, hosts and pinned models across native, `rules`, `rules3`,
-v7.3.3, rc.2 and the candidate. Compare one change at a time. Keep mixed-model
-results separate. Require at least three matched repetitions per arm, report
-each task's regressions and count each participant's spend once. An anonymous
-wait cannot prove delegation. Missing usage is unknown.
-
-Use the [benchmark targets](../bench/goal.json). Preserve correctness, zero
-unproven commits and the 16,000-byte startup memory limit. Require the
-continuity or standards gain of five percentage points over native and a win
-over `rules` on the claimed benefit. Report `rules3` separately to isolate
-backlog retention. Report pooled and final-session long-run scores and hold
-the claim if they disagree on a floor. Report suite time and spend separately
-from quality. The targets are at most native wall time and 1.5 times native
-cost. Meeting the ceiling alone cannot establish savings. Keep an optimization
-experimental if evidence is incomplete. Revert any change that loses proof,
-authority or recovery.
+Keep changes to worker limits or model selection experimental until the
+evidence supports them. The [roadmap](../roadmap.md) tracks open decisions.
 
 ## What informed the design
 

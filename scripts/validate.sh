@@ -4,13 +4,9 @@ set -uo pipefail
 
 PLUGIN_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 errors=0
-warnings=0
 
 pass() { printf '  ✓ %s\n' "$1"; }
-warn() { printf '  ! %s\n' "$1"; warnings=$((warnings + 1)); }
 error() { printf '  ✗ %s\n' "$1"; errors=$((errors + 1)); }
-
-frontmatter() { sed -n '1,/^---$/p' "$1" | sed '1d;$d'; }
 
 echo "coding-agent validator"
 
@@ -35,14 +31,17 @@ ARCHITECTURE.md
 AGENTS.md
 CONTRIBUTING.md
 CHANGELOG.md
+roadmap.md
+bench/README.md
 "
 for rel in $required_files; do
   [ -f "$PLUGIN_ROOT/$rel" ] || error "missing $rel"
 done
+[ -f "$PLUGIN_ROOT/test" ] && [ -x "$PLUGIN_ROOT/test" ] || error "./test missing or not executable"
 for rel in agents gates hooks lib skills templates scripts evals docs/concepts; do
   [ -d "$PLUGIN_ROOT/$rel" ] || error "missing directory: $rel/"
 done
-for retired in v5 protocols checks; do
+for retired in v5 protocols checks scripts/setup-external-skills.sh; do
   [ ! -e "$PLUGIN_ROOT/$retired" ] || error "retired runtime path still exists: $retired/"
 done
 [ "$errors" -eq 0 ] && pass "canonical root layout present; retired runtime absent"
@@ -55,11 +54,39 @@ for rel in .claude-plugin/plugin.json .codex-plugin/plugin.json .agents/plugins/
 done
 [ "$json_ok" -eq 1 ] && pass "JSON files parse"
 
-claude_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$PLUGIN_ROOT/.claude-plugin/plugin.json" 2>/dev/null || true)"
-codex_version="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"].split("+")[0])' "$PLUGIN_ROOT/.codex-plugin/plugin.json" 2>/dev/null || true)"
-[ -n "$claude_version" ] && [ "$claude_version" = "$codex_version" ] \
-  && pass "Claude/Codex semantic versions agree ($claude_version)" \
-  || error "manifest version mismatch: Claude=$claude_version Codex=$codex_version"
+if python3 - "$PLUGIN_ROOT" <<'PY'
+import json, re, sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+version = json.loads((root / ".claude-plugin/plugin.json").read_text()).get("version")
+codex = json.loads((root / ".codex-plugin/plugin.json").read_text()).get("version")
+listing = json.loads((root / ".claude-plugin/marketplace.json").read_text())["plugins"][0]
+
+# SemVer forbids leading zeros in purely numeric prerelease identifiers.
+number = r"(?:0|[1-9][0-9]*)"
+identifier = rf"(?:{number}|[0-9]*[a-zA-Z-][a-zA-Z0-9-]*)"
+release = rf"{number}\.{number}\.{number}(?:-{identifier}(?:\.{identifier})*)?"
+if not isinstance(version, str) or not re.fullmatch(release, version):
+    raise SystemExit(f"Invalid Claude release version {version!r}")
+if not isinstance(codex, str) or not re.fullmatch(re.escape(version) + r"(?:\+codex\.[0-9]{14})?", codex):
+    raise SystemExit(f"Expected Codex version {version} with optional +codex.YYYYMMDDHHMMSS, got {codex!r}")
+if listing.get("version") != version:
+    raise SystemExit(f"Expected Claude marketplace version {version}")
+
+badge = re.search(r"!\[Version\]\(https://img\.shields\.io/badge/version-([^\s)]+)-[^)]+\)",
+                  (root / "README.md").read_text())
+if not badge or badge[1] != version.replace("-", "--"):
+    raise SystemExit(f"Expected README version badge for {version}")
+latest = re.search(r"^## (.+)$", (root / "CHANGELOG.md").read_text(), re.MULTILINE)
+if not latest or not latest[1].startswith(f"[{version}]"):
+    raise SystemExit(f"Expected latest CHANGELOG heading to start with ## [{version}]")
+PY
+then
+  pass "release versions agree across manifests, Claude marketplace, README and changelog"
+else
+  error "release metadata is invalid or inconsistent"
+fi
 
 manifest_ok=1
 for role in conductor researcher worker reviewer; do
@@ -141,6 +168,7 @@ rm "$names_file"
 
 echo "▸ shell + runtime paths"
 shell_ok=1
+bash -n "$PLUGIN_ROOT/test" || { error "./test has a Bash syntax error"; shell_ok=0; }
 while IFS= read -r file; do
   rel="${file#$PLUGIN_ROOT/}"
   [ -x "$file" ] || { error "$rel is not executable"; shell_ok=0; }
@@ -201,7 +229,6 @@ claude = json.loads((root / ".claude-plugin/plugin.json").read_text())
 codex = json.loads((root / ".codex-plugin/plugin.json").read_text())
 marketplace = json.loads((root / ".claude-plugin/marketplace.json").read_text())
 listing = marketplace["plugins"][0]
-assert listing["version"] == claude["version"]
 assert listing["description"] == claude["description"] == codex["description"]
 routes = {"./skills/general/" + name for name in
           ("delivery-pipeline", "product-thinking", "software-design", "implementation", "testing")}
@@ -263,47 +290,44 @@ PYTHON
 echo "▸ documentation + retired terminology"
 docs_ok=1
 python3 - "$PLUGIN_ROOT" <<'PY' || docs_ok=0
-import pathlib, re, sys
+import os, pathlib, re, sys
 root = pathlib.Path(sys.argv[1])
-files = [root / n for n in ("README.md", "ARCHITECTURE.md", "AGENTS.md", "CONTRIBUTING.md")]
+files = [root / n for n in ("README.md", "ARCHITECTURE.md", "AGENTS.md", "CONTRIBUTING.md",
+                            "roadmap.md", "bench/README.md", "evals/README.md", "bench/RESULTS.md")]
 files += sorted((root / "docs").rglob("*.md"))
 bad = []
 for path in files:
+    if not path.is_file():
+        bad.append(f"Missing {path.relative_to(root)}")
+        continue
     text = path.read_text(encoding="utf-8")
+    if re.search(r"coding-agent v[45]|\bv[45] runtime\b|/v5/|`v5/|protocols/|checks/", text):
+        bad.append(f"{path.relative_to(root)} references a retired runtime")
     for target in re.findall(r"\[[^\]]+\]\(([^)]+)\)", text):
         if target.startswith(("http://", "https://", "#")) or "<" in target:
             continue
         dest = target.split("#", 1)[0]
         if dest and not (path.parent / dest).resolve().exists():
             bad.append(f"{path.relative_to(root)} -> {target}")
+# Use the same Python runtime on both CI platforms, including hosts without ripgrep.
+retired = re.compile(r"\$\{CLAUDE_PLUGIN_ROOT\}/(?:v5|protocols|checks)/|\$EV_PLUGIN_ROOT/v5/|\{\{PLUGIN_ROOT\}\}/v5/")
+for folder in ("agents", "gates", "hooks", "lib", "skills", "evals", "scripts"):
+    for directory, children, names in os.walk(root / folder):
+        children[:] = [d for d in children if d not in ("results", "__pycache__")]
+        for name in names:
+            path = pathlib.Path(directory) / name
+            if not path.is_symlink() and path.is_file() and name != "validate.sh":
+                if retired.search(path.read_text(errors="replace")):
+                    bad.append(f"{path.relative_to(root)} references a retired path")
 if bad:
-    print("broken relative Markdown links:", file=sys.stderr)
-    for item in bad:
-        print("  " + item, file=sys.stderr)
+    print("\n".join(bad), file=sys.stderr)
     raise SystemExit(1)
 PY
-[ "$docs_ok" -eq 1 ] || error "canonical docs contain broken relative links"
-
-if rg -n 'coding-agent v[45]|\bv[45] runtime\b|/v5/|`v5/|protocols/|checks/' \
-  "$PLUGIN_ROOT/README.md" "$PLUGIN_ROOT/ARCHITECTURE.md" "$PLUGIN_ROOT/AGENTS.md" \
-  "$PLUGIN_ROOT/CONTRIBUTING.md" "$PLUGIN_ROOT/docs" >/dev/null 2>&1; then
-  error "canonical docs still reference a retired runtime or path"; docs_ok=0
+if [ "$docs_ok" -eq 1 ]; then
+  pass "canonical docs link cleanly and sources use current runtime paths"
+else
+  error "documentation or runtime references need attention"
 fi
-[ "$docs_ok" -eq 1 ] && pass "canonical docs link cleanly and present only the current runtime"
-
-echo "▸ source hygiene"
-stale_ok=1
-if rg -n '\$\{CLAUDE_PLUGIN_ROOT\}/v5/|\$EV_PLUGIN_ROOT/v5/|\{\{PLUGIN_ROOT\}\}/v5/' \
-  "$PLUGIN_ROOT/agents" "$PLUGIN_ROOT/gates" "$PLUGIN_ROOT/hooks" "$PLUGIN_ROOT/lib" \
-  "$PLUGIN_ROOT/skills" "$PLUGIN_ROOT/evals" "$PLUGIN_ROOT/scripts" -g '!validate.sh' >/dev/null 2>&1; then
-  error "source contains a retired /v5/ runtime path"; stale_ok=0
-fi
-if rg -n '\$\{CLAUDE_PLUGIN_ROOT\}/(protocols|checks)/' \
-  "$PLUGIN_ROOT/agents" "$PLUGIN_ROOT/gates" "$PLUGIN_ROOT/hooks" "$PLUGIN_ROOT/lib" \
-  "$PLUGIN_ROOT/skills" "$PLUGIN_ROOT/evals" "$PLUGIN_ROOT/scripts" -g '!validate.sh' >/dev/null 2>&1; then
-  error "source references retired protocols/ or checks/ paths"; stale_ok=0
-fi
-[ "$stale_ok" -eq 1 ] && pass "no retired runtime path remains in executable sources"
 
 echo "▸ design surface + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
@@ -320,8 +344,8 @@ fi
 
 echo
 if [ "$errors" -eq 0 ]; then
-  printf 'PASSED (%s warning%s)\n' "$warnings" "$([ "$warnings" -eq 1 ] && echo '' || echo 's')"
+  echo "PASSED"
   exit 0
 fi
-printf 'FAILED (%s error%s, %s warning%s)\n' "$errors" "$([ "$errors" -eq 1 ] && echo '' || echo 's')" "$warnings" "$([ "$warnings" -eq 1 ] && echo '' || echo 's')"
+printf 'FAILED (%s error%s)\n' "$errors" "$([ "$errors" -eq 1 ] && echo '' || echo 's')"
 exit 1

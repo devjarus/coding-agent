@@ -13,6 +13,49 @@ import check
 
 
 class Benchmark(unittest.TestCase):
+    def test_checkout_launcher_plans_on_both_hosts(self):
+        cli = [str(HERE.parent / 'test')]
+        for host in ('claude', 'codex'):
+            for scenario in ('delivery', 'decisions'):
+                argv = cli + ['bench', '--host', host, '--model', 'fixture', '--scenario', scenario]
+                preview = subprocess.check_output(argv, text=True, cwd=HERE)
+                self.assertIn(host + ' fixture', preview)
+                self.assertIn('Plan only', preview)
+                self.assertIn('2 host sessions' if scenario == 'delivery' else '2 read-only prompts', preview)
+        for bad in (['quick', '--live'], ['replay'], ['bench', '--host', 'claude'],
+                    ['bench', '--model', 'fixture', '--host', 'claude', '--workers', '4'],
+                    ['bench', '--model', 'fixture', '--scenario', 'decisions', '--reps', '3'],
+                    ['bench', '--model', 'fixture', '--li']):
+            self.assertEqual(subprocess.run(cli + bad, capture_output=True).returncode, 2)
+
+    def test_claude_delivery_uses_plugin_and_requires_a_successful_reviewer_call(self):
+        runner = check.runner
+        argv = runner.command('claude', 'fixture', 'pipeline', '/plugin', '/tmp/job',
+                              check.TASK, '/inputs')
+        self.assertIn('Read(//inputs/**)', argv)
+        self.assertEqual(argv[argv.index('--plugin-dir') + 1], '/plugin')
+        self.assertIn('dontAsk', argv)
+        self.assertNotIn('--dangerously-skip-permissions', argv)
+        prompt = runner.prompt('pipeline', (), 'phase1.md', '/plugin', task=check.TASK, contracts='/inputs')
+        self.assertIn('coding-agent:reviewer', prompt)
+        self.assertNotIn('spawn_agent', prompt)
+        def dispatch(role):
+            tool = dict(type='tool_use', name='Agent', id='r', input=dict(subagent_type=role))
+            return dict(type='assistant', message=dict(content=[tool]))
+        def returned(key, failed):
+            result = dict(type='tool_result', tool_use_id=key, is_error=failed)
+            return dict(type='user', message=dict(content=[result]))
+        ask = dispatch('coding-agent:reviewer')
+        done = returned('r', False)
+        end = dict(type='result', subtype='success', is_error=False, total_cost_usd=0.07)
+        for trace in ([ask, done], [ask, end], [dispatch('worker'), done, end],
+                      [ask, returned('z', False), end], [ask, returned('r', True), end],
+                      [dict(ask, parent_tool_use_id='nested'), done, end]):
+            self.assertFalse(runner.summarize('claude', trace, require_reviewer=True)['complete'])
+        verified = runner.summarize('claude', [ask, done, end], require_reviewer=True)
+        self.assertTrue(verified['complete'])
+        self.assertEqual(verified['cost_usd'], 0.07)
+
     def test_old_cli_without_linked_usage_is_caught_before_spending(self):
         with patch.object(check.sys, 'platform', 'linux'), \
                 patch.object(check.subprocess, 'check_output', return_value='codex-cli 0.163.0\n'):
@@ -47,6 +90,14 @@ class Benchmark(unittest.TestCase):
             with patch.object(check, 'assess', return_value=True) as assess:
                 self.assertTrue(check.replay(root))
                 assess.assert_called_once_with(root / 'auto-1', 'auto', 1, plan, False)
+                claude = dict(plan, host='claude', arms=['pipeline'])
+                (root / 'plan.json').write_text(json.dumps(claude))
+                self.assertTrue(check.replay(root))
+                assess.assert_called_with(root / 'pipeline-1', 'pipeline', 1, claude, False)
+                for bad in (dict(claude, workers=4), dict(claude, arms=['auto']), dict(plan, host='other')):
+                    (root / 'plan.json').write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        check.replay(root)
                 (root / 'plan.json').write_text(json.dumps(dict(plan, fixture='old')))
                 with self.assertRaises(ValueError):
                     check.replay(root)

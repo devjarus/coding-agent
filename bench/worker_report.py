@@ -130,7 +130,7 @@ def report(root, verify=False):
              'Raw top-level counters. Team totals include children. ? = unknown. child_calls includes waits.',
              '\t'.join(header)]
     if task == 'fulfillment':
-        label = 'worker ceiling' if 'auto' in arms else 'workers per team'
+        label = 'worker ceiling' if 'auto' in arms or 'pipeline' in arms else 'workers per team'
         lines[0] += f" | {label} {plan['workers']}"
         if 'auto' in arms and plan.get('worker_model'):
             lines[0] += f" | optional workers {plan['worker_model']}"

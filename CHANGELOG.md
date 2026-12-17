@@ -5,6 +5,25 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.16] — 2026-12-16 — Simplify verification and benchmark both hosts
+
+### Added
+
+- Run `./test quick` or `./test full` offline. Preview delivery and engineering
+  judgment scenarios for Codex and Claude Code with `./test bench`. Live
+  model calls require `--live`. Replay saved delivery trials with `./test replay`.
+- Link current results, the benchmark guide and the next iteration roadmap
+  from the project overview. Check release metadata for drift.
+
+### Changed
+
+- Share one contributor contract between Claude Code and Codex and run the
+  full offline command in GitHub Actions. Clarify the evidence each host provides.
+
+### Removed
+
+- Remove the retired external-skill installer notice and its obsolete test.
+
 ## [8.0.0-rc.15] — 2026-12-16 — Benchmark supervisor decisions
 
 ### Added

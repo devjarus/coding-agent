@@ -19,7 +19,7 @@ def _text(value):
     return value if isinstance(value, str) and value.strip() else None
 
 
-def summarize(host, events, *, with_commands=False):
+def summarize(host, events, *, with_commands=False, require_reviewer=False):
     """Return observed counts. A successful session also needs a zero process exit.
 
     child_calls counts visible collaboration calls (including Codex waits), not
@@ -32,6 +32,7 @@ def summarize(host, events, *, with_commands=False):
     rows = events if isinstance(events, (list, tuple)) else []
     terminals, models = [], set()
     commands, results, children, pending = {}, {}, set(), set()
+    reviewers = set()
     valid, visible = True, False
     for index, row in enumerate(rows):
         event = _object(row)
@@ -91,6 +92,10 @@ def summarize(host, events, *, with_commands=False):
                     commands[key] = _text(_object(block.get('input')).get('command'))
                 elif block.get('name') in ('Agent', 'Task'):
                     children.add(key)
+                    spec = _object(block.get('input'))
+                    if (spec.get('subagent_type') == 'coding-agent:reviewer'
+                            and not spec.get('run_in_background') and not event.get('parent_tool_use_id')):
+                        reviewers.add(key)
             elif kind == 'user' and block['type'] == 'tool_result':
                 failed = block.get('is_error', False)
                 key = _text(block.get('tool_use_id'))
@@ -108,6 +113,9 @@ def summarize(host, events, *, with_commands=False):
         complete &= end.get('subtype') == 'success' and end.get('is_error') is False
         models.update(_text(name) for name in _object(end.get('modelUsage')))
         complete &= commands.keys() <= results.keys()
+        if require_reviewer:
+            # The stream proves a completed role invocation, not role-level model usage or timing.
+            complete &= any(results.get(key) is False for key in reviewers)
     cost = end.get('total_cost_usd')
     if not (_count(cost) is not None or type(cost) is float and math.isfinite(cost) and cost >= 0):
         cost = None

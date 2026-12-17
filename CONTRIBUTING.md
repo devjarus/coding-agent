@@ -1,101 +1,55 @@
-# Contributing to coding-agent
+# Contributing to Coding Agent
 
-Changes should address an observed failure, make an invariant executable or
-improve an engineering decision. Include a case that demonstrates the benefit.
+Start with a reproducible failure or a decision the plugin could handle
+better. Show what should happen, what happens today and how to tell the
+difference. See the [roadmap](roadmap.md) for open work.
 
-## Before you start
+## Before editing
 
-1. Read [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md), and
-   [AGENTS.md](AGENTS.md).
-2. Inspect the relevant role, gate, library, hook, or skill rather than assuming
-   its contract from a release note.
-3. Open an issue before a major primitive, agent-set, or artifact-format change.
+Read the [contributor instructions](AGENTS.md) shared by Claude Code and
+Codex. Find the owning role, skill, gate or library in the
+[architecture](ARCHITECTURE.md). Open an issue before changing a core
+primitive, the set of agents or an artifact format.
 
-## Development setup
+There is no build step. For a single Claude Code session, run
+`claude --plugin-dir "$PWD"` from the checkout root. See
+[installation](README.md#install) for persistent setup on either host.
 
-Run `claude --plugin-dir "$PWD"` from the checkout root to test the working tree
-in a single session. For a persistent install on either host, see
-[Install](README.md#install). There is no build step.
+## Test a change
 
-## What to contribute
+Run commands from the checkout root.
 
-- Reproducible agent or gate defects
-- Clearer, shorter role instructions
-- Deterministic assertions for previously prose-only claims
-- Engineering skills with a defined trigger and bounded scope
-- Guidance for using optional host integrations for research, testing, design
-  review, or deployment
-- Scenario evals derived from real failures
-- Documentation corrections grounded in the current runtime
+| When | Command | What it checks |
+|---|---|---|
+| While editing | `./test quick` | Fast offline plugin checks |
+| Before a pull request | `./test full` | Offline scenarios, regression checks and benchmark calibration |
+| Assessing a workflow or skill | `./test bench --host codex --model ID` or `./test bench --host claude --model ID` | Preview the benchmark plan with the selected model |
 
-## Validation
+Replace `ID` with a supported model identifier. Add `--live` to a
+benchmark plan to spend model quota. See [benchmarks](bench/README.md)
+for scenarios and [evaluations](evals/README.md) for host-specific
+permissions and manual checks.
 
-Run the local checks before opening a pull request.
+Add a focused regression example. For a gate, demonstrate that stale or
+missing evidence blocks progress. For a skill, show how the new guidance
+changes a decision. For example, a test that needs a clock can inject one,
+while a pure calculation can stay a function. Shell scripts use
+`set -uo pipefail` and must pass `bash -n`.
 
-```bash
-./scripts/validate.sh
-evals/run.sh offline
-```
+## Submit a change
 
-The [eval guide](evals/README.md) describes live scenarios for both hosts,
-their permissions and model costs. For version-sensitive skills, update and validate
-`skills/freshness.json`.
+- Complete the [contributor checklist](AGENTS.md#after-making-changes) and
+  follow the [version and commit rules](AGENTS.md#versioning-and-commits).
+- Explain the observed gap, trade-offs, checks run, remaining risks and
+  untested environments. Include screenshots for design-surface changes.
+  Link [measurements](bench/RESULTS.md) when claiming improved results.
+- Credit outside work that inspired a skill in
+  [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).
 
-## Agent changes
+## Report a bug
 
-- Keep the conductor responsible for integration and final verification.
-- Keep researchers and reviewers read-only. Use a reviewer independent of
-  everyone who built the change.
-- Give parallel workers disjoint paths and a shared interface to implement.
-- Preserve the structured return contract.
-- Only the conductor can dispatch agents and write ledger or product state.
-- Keep user questions and approvals in the conductor’s conversation.
-- Add a smoke assertion when the instruction protects a load-bearing behavior.
+Include a minimal reproduction, exact prompt, plugin version, host and CLI
+version, active role, expected behavior and actual behavior. Redact secrets
+and share only the relevant ledger or evidence excerpts.
 
-## Gate and library changes
-
-- Gates observe state and return one JSON verdict without repairing anything.
-- Execution claims must remain bound to current evidence.
-- `record.sh` remains the only evidence writer.
-- Test evidence remains pinned to the frozen intent’s exact tier command.
-- A gate added before `clean?` belongs in `hooks/pre-commit.sh` too.
-- `designed?` verifies the human's verdict directly. A recorded command alone
-  cannot satisfy it.
-- Shell scripts use `set -uo pipefail` and pass `bash -n`.
-
-## Skill changes
-
-```text
-skills/general/<skill-name>/
-├── SKILL.md
-├── rules/       optional
-└── scripts/     optional
-```
-
-Start with the five existing skills. Add a reusable decision rule only where
-it changes the outcome. For example, show when injecting a dependency makes
-a test deterministic and when a plain function is enough. Use installed code
-and primary sources for version-specific details.
-
-Describe each trigger in fewer than 250 characters. Keep the entry file below
-500 lines and move detail to rules. Pass skill paths on demand so routine
-changes can skip unrelated guidance.
-
-## Pull requests
-
-Explain the observed gap, design trade-offs, checks run and any remaining
-risks or untested environments. Include screenshots for design-surface changes.
-
-Use one logical commit per change and follow the version/changelog rules in
-[AGENTS.md](AGENTS.md). If outside work inspired a skill, update
-[ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).
-
-## Bug reports
-
-Provide the exact prompt, plugin version, active role/kind, relevant ledger and
-evidence excerpts with secrets removed, expected behavior, actual behavior, and
-the smallest reproduction you can share.
-
-## License
-
-Contributions are licensed under the repository’s [MIT License](LICENSE).
+Contributions use the repository's [MIT license](LICENSE).

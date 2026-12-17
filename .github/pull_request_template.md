@@ -1,27 +1,18 @@
-## What
+## Change and rationale
 
-<!-- Brief description of the change -->
+<!-- What problem does this solve? Mention affected hosts, behavior and compatibility. -->
 
-## Why
+## Verification
 
-<!-- What real-world failure or gap does this address? -->
+<!-- Report commands, outcomes and any checks skipped. Keep private prompts, logs and credentials out of the PR. -->
 
-## How
+- [ ] Ran `./test quick` offline
+- [ ] Ran `./test full` before submitting the PR
 
-<!-- Approach and key decisions -->
+<!-- For benchmark claims, link the result and identify the scenario, host (Claude Code or Codex), model and comparison. Live runs consume quota and are optional for routine changes. -->
 
-## Tested On
+## Release checklist
 
-<!-- Which real project(s) did you run this against? -->
-
-- [ ] Ran the full pipeline on at least one project
-- [ ] Verified the ledger/evidence artifacts show the expected dispatch sequence
-- [ ] Ran `./scripts/validate.sh`
-
-## Checklist
-
-- [ ] Agent prompts kept within the limits in `AGENTS.md`
-- [ ] New skills follow the `SKILL.md` + `scripts/` + `rules/` pattern
-- [ ] Inventory counts and both manifests updated if structure changed
-- [ ] ACKNOWLEDGMENTS.md updated if inspired by external sources
-- [ ] No breaking changes to artifact format (or `MAJOR` version bump)
+- [ ] Updated affected documentation, tests and inventory counts
+- [ ] Applied the versioning rules in `AGENTS.md` and aligned both manifests, the Claude marketplace, README badge and changelog
+- [ ] Checked the scoped diff for generated state and unrelated changes

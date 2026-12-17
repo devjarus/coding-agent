@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quick local benchmark, replay of a fulfillment run, or a supervised Codex build."""
+"""Check proof locally, plan a Claude Code or Codex benchmark, or replay a delivery run."""
 import argparse
 import json
 import math
@@ -52,7 +52,7 @@ def show_probes(trial):
     return not failures
 
 
-def quick():
+def quick(proof_only=False):
     """Time actual plugin commands on a disposable known red/green fixture."""
     with tempfile.TemporaryDirectory(prefix='ca-quick-') as tmp:
         root = Path(tmp).resolve()
@@ -85,6 +85,8 @@ def quick():
         if json.loads(run(gate).stdout)['status'] != 'block':
             raise ValueError('stale proof accepted')
         print(f'Plugin  start {startup:.2f}s  prove {proof:.2f}s  failing, passing and stale proof checks passed')
+        if proof_only:
+            return True
         print('Calibration on reference code only. No model calls.')
         shutil.copytree(TASK / 'reference', root / 'phase2/snapshot')
         return show_probes(root)
@@ -100,7 +102,7 @@ def assess(trial, arm, rep, plan, live):
     if (total is None or runner.measured_sum([record['wall_s']]) is None
             or not math.isclose(total, record['wall_s'], abs_tol=1e-6)):
         raise ValueError('invalid or inconsistent wall time')
-    roles, intents = [], set()
+    roles, intents, costs = [], set(), []
     ok = runner.successful(record)
     print(f"{trial.name}  {record['wall_s']:.1f}s through review", flush=True)
     with tempfile.TemporaryDirectory() as tmp:
@@ -108,14 +110,27 @@ def assess(trial, arm, rep, plan, live):
         runner.git(Path(tmp), 'init', '-q', '--template=')
         for p in phases:
             folder = trial / Path(p['phase']).stem
-            team = runner.inspect_phase(folder / '0/events.jsonl', arm, plan['model'], plan.get('worker_model'),
-                                        builders=runner.fulfillment_builders(plan['workers']))
-            roles.append(team)
-            if not team['verified']:
-                raise ValueError('unverified team: ' + ', '.join(team['issues']))
-            reviewer = next(r for r in team['roles'] if r['name'] == 'reviewer')
-            workers = [r for r in team['roles'] if r['name'] not in ('lead', 'reviewer')]
-            names = ', '.join(r['name'] + '=' + r['model'] for r in workers) or 'direct'
+            events = folder / '0/events.jsonl'
+            overlap = ''
+            if arm == 'pipeline':
+                rows = [json.loads(line) for line in events.read_text().splitlines() if line.strip()]
+                stats = runner.summarize('claude', rows, require_reviewer=True)
+                if (not stats['complete'] or len(p['sessions']) != 1 or p['sessions'][0]['exit'] != 0
+                        or p['sessions'][0].get('violation')):
+                    raise ValueError('missing Claude session or completed coding-agent:reviewer call')
+                costs.append(stats['cost_usd'])
+                reviewer, names = None, 'reviewer called, per-role models and timing unverified'
+            else:
+                team = runner.inspect_phase(events, arm, plan['model'], plan.get('worker_model'),
+                                            builders=runner.fulfillment_builders(plan['workers']))
+                roles.append(team)
+                if not team['verified']:
+                    raise ValueError('unverified team: ' + ', '.join(team['issues']))
+                reviewer = next(r for r in team['roles'] if r['name'] == 'reviewer')
+                workers = [r for r in team['roles'] if r['name'] not in ('lead', 'reviewer')]
+                names = ', '.join(r['name'] + '=' + r['model'] for r in workers) or 'direct'
+                if len(workers) > 1:
+                    overlap = f"  overlap {team['overlap_s']:.1f}s"
             files = runner.snapshot(folder / 'snapshot', task=TASK)
             intent, gate = pipeline_receipts(folder / 'proof', files, Path(tmp) / '.git', reviewer, task=TASK)
             if not intent or intent != p['unit_receipt'] or gate != 'pass':
@@ -124,31 +139,39 @@ def assess(trial, arm, rep, plan, live):
             score = p['score'] if live else grade_fulfillment(files, p['phase'], None)
             missed = set(runner.COMPONENTS) - set(score['detected_regressions'])
             ok &= score['passed'] == score['total'] and score['unit_green'] and not missed
-            overlap = f"  overlap {team['overlap_s']:.1f}s" if len(workers) > 1 else ''
             print(f"  {folder.name}  {p['wall_s']:.1f}s  {score['passed']}/{score['total']} hidden"
                   f"  unit {'pass' if score['unit_green'] else 'fail'}  {4-len(missed)}/4 faults{overlap}  {names}",
                   flush=True)
-    summary = runner.team_summary(roles)
-    credits = summary.get('credits')
-    print('  Estimated credits', 'unknown' if credits is None else f'{credits:.2f}',
-          '  Lead requests', summary.get('lead_requests', '?'))
+    if roles:
+        summary = runner.team_summary(roles)
+        ok &= summary['verified']
+        credits = summary.get('credits')
+        print('  Estimated credits', 'unknown' if credits is None else f'{credits:.2f}',
+              '  Lead requests', summary.get('lead_requests', '?'))
+    else:
+        usd = runner.measured_sum(costs)
+        print('  Claude session cost (USD)', 'unknown' if usd is None else f'{usd:.4f}')
     for stress, label in [(False, 'Upgrade'), (True, 'Stress')]:
         result = upgrade.probe(trial, stress)
         print(' ', label, 'pass' if result['ok'] else result)
         ok &= result['ok']
     decisions = show_probes(trial)
-    return ok and decisions and summary['verified'] and len(intents) == 2
+    return ok and decisions and len(intents) == 2
 
 
 def replay(root, live=False):
     plan = json.loads((root / 'plan.json').read_text())
+    host = plan.get('host', 'codex')
+    arms = plan.get('arms')
     if (plan.get('task') != 'fulfillment' or plan.get('suite') != runner.suite_id(TASK)
             or plan.get('fixture') != runner.fixture_digest(TASK)
-            or not plan.get('arms') or set(plan['arms']) - set(runner.TEAMS)
+            or not isinstance(arms, list) or not arms or host not in ('codex', 'claude')
+            or (host == 'codex' and set(arms) - set(runner.TEAMS))
+            or (host == 'claude' and (arms != ['pipeline'] or plan.get('workers') != 2 or plan.get('worker_model')))
             or len(set(plan['arms'])) != len(plan['arms']) or plan.get('workers') not in (2, 4)
             or type(plan.get('reps')) is not int or plan['reps'] < 1):
         raise ValueError('expected a matching fulfillment results directory')
-    print(f"{root}  lead {plan['model']}  worker ceiling {plan['workers']}", flush=True)
+    print(f"{root}  {host} requested lead {plan['model']}  worker ceiling {plan['workers']}", flush=True)
     ok = True
     for rep in range(1, plan['reps'] + 1):
         for arm in plan['arms']:
@@ -177,37 +200,55 @@ def preflight():
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__ + ' No arguments runs the offline quick check.')
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    parser.add_argument('--proof-only', action='store_true', help=argparse.SUPPRESS)
+    parser.add_argument('--host', choices=['codex', 'claude'], help='Host for model plans (default codex)')
+    parser.add_argument('--scenario', choices=['delivery', 'decisions'], help='Default delivery')
     parser.add_argument('--replay', nargs='+', type=Path, help='Recheck saved fulfillment results without using quota')
-    parser.add_argument('--model', help='Pin a Codex lead and reviewer. Prints a plan unless --live is set.')
+    parser.add_argument('--model', help='Request a specific model. Prints a plan unless --live is set.')
     parser.add_argument('--worker-model', help='Authorize this optional cheaper worker model')
     parser.add_argument('--workers', type=int, choices=[2, 4], help='Supervisor ceiling, default 2. Four is experimental.')
     parser.add_argument('--arms', nargs='+', choices=runner.TEAMS, help='Defaults to auto')
     parser.add_argument('--reps', type=int)
-    parser.add_argument('--live', action='store_true', help='Use Codex quota')
+    parser.add_argument('--live', action='store_true', help='Run the plan using host quota')
     args = parser.parse_args()
     for key in list(os.environ):
         if key.startswith('GIT_') or key in ('CA_RESEARCH_CONFIG', 'BASH_ENV', 'PYTHONPATH', 'OLDPWD'):
             del os.environ[key]
     os.environ.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull, PYTHONDONTWRITEBYTECODE='1')
+    staffing = any(v is not None for v in (args.arms, args.workers, args.worker_model))
+    if args.proof_only and len(sys.argv) != 2:
+        parser.error('--proof-only takes no other options')
     if args.model:
         if args.replay:
             parser.error('choose either a replay or a model plan')
-        cmd = ['--task', 'fulfillment', '--model', args.model, '--workers', str(args.workers or 2),
-               '--timeout', '1500', '--arms', *(args.arms or ['auto'])]
+        host = args.host or 'codex'
+        if args.scenario == 'decisions':
+            if staffing or args.reps is not None:
+                parser.error('decisions takes only --host, --model and --live')
+            import decisions
+            return decisions.run(host, args.model, args.live)
+        cmd = ['--task', 'fulfillment', '--host', host, '--model', args.model, '--timeout', '1500']
+        if host == 'claude':
+            if staffing:
+                parser.error('Claude delivery uses the shipped pipeline. Staffing experiments require Codex.')
+            cmd += ['--arms', 'pipeline']
+        else:
+            cmd += ['--workers', str(args.workers or 2), '--arms', *(args.arms or ['auto'])]
         if args.worker_model is not None:
             cmd += ['--worker-model', args.worker_model]
         if args.reps is not None:
             cmd += ['--reps', str(args.reps)]
         if args.live:
-            preflight()
+            if host == 'codex':
+                preflight()
             cmd.append('--live')
         else:
-            print('Plan only. Add --live to use Codex quota.')
+            print('Plan only. Add --live to use host quota.')
         return runner.main(cmd, on_complete=lambda root: replay(root, live=True))
-    if args.live or args.arms or any(v is not None for v in (args.workers, args.reps, args.worker_model)):
+    if args.live or args.host or args.scenario or staffing or args.reps is not None:
         parser.error('a live run or plan requires --model')
-    passed = all([replay(root.resolve()) for root in args.replay]) if args.replay else quick()
+    passed = all([replay(root.resolve()) for root in args.replay]) if args.replay else quick(args.proof_only)
     print('PASS' if passed else 'FAIL')
     return int(not passed)
 

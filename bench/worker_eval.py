@@ -115,6 +115,11 @@ def staffing(arm, model, worker_model, task=TASK, phase=None, workers=4):
 def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK, workers=4, contracts=None):
     if arm in FLOW:
         routing = staffing(arm, model, worker_model, task, phase, workers) if arm in TEAMS else 'Use your ordinary routing.'
+        if arm == 'pipeline' and task == FULFILLMENT:
+            routing = ('Use the deep lane in Fast mode. Choose zero to two coding workers with disjoint '
+                       'components. Keep the integration and use inherited models. Prepare and steer an '
+                       'active feature on follow-up. After integrated proof, invoke coding-agent:reviewer '
+                       'as a separate read-only agent and record its actual verdict for this intent and tree.')
         policy = (f'Use the Coding Agent delivery workflow at {plugin}/skills/general/delivery-pipeline/SKILL.md. '
                   f'{routing} The exact unit command is {UNIT_COMMAND}. '
                   'The scope and acceptance examples below are agreed for this fixture. '
@@ -135,14 +140,14 @@ def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK, 
                       'Follow the agreed API contracts as written, including independent tests of each public result. '
                       'If review finds a defect, the lead repairs it, reproves and returns to the same reviewer.')
     brief = (task / phase).read_text()
-    if arm == 'auto':
+    if arm == 'auto' or (task == FULFILLMENT and arm == 'pipeline'):
         brief = brief.replace('lead owns only the integration', 'lead owns the integration')
     return (policy + '\nWork only in this scratch repository. No network, installs, staging, commits, pushes or '
             'deployment. Use Python 3 and leave changes for integration.\n' + assignment +
             '\n\n' + brief)
 
 
-def command(host, model, arm, plugin, scratch, task=TASK):
+def command(host, model, arm, plugin, scratch, task=TASK, contracts=None):
     if host == 'codex':
         cmd = ['codex', 'exec', '--ignore-user-config', '--json',
                '--model', model, '--sandbox', 'workspace-write', '-c', 'approval_policy="never"',
@@ -168,6 +173,9 @@ def command(host, model, arm, plugin, scratch, task=TASK):
            'Bash(python3 -B -m unittest:*)', 'Bash(python3 -m unittest:*)', 'Bash(git status:*)',
            'Bash(git diff:*)']
     if arm == 'pipeline':
+        if task == FULFILLMENT:
+            # Outside the working tree, request read access to the plugin and published contracts.
+            cmd += [f'Read(/{plugin}/**)', f'Read(/{contracts}/**)']
         cmd += ['Agent', 'Task',
                 f'Bash(bash {plugin}/hooks/session-start.sh)',
                 *(f'Bash(bash {plugin}/lib/ca.sh {verb}:*)'
@@ -255,7 +263,8 @@ def launch(host, model, arm, plugin, folder, project, request, timeout, task=TAS
             (folder / 'request.md').open() as src:
         start = time.monotonic()
         try:
-            proc = bounded(command(host, model, arm, plugin, scratch, task), timeout, stdin=src, stdout=out,
+            argv = command(host, model, arm, plugin, scratch, task, project.parent / 'contracts')
+            proc = bounded(argv, timeout, stdin=src, stdout=out,
                            stderr=err, cwd=project, env=dict(os.environ, TMPDIR=scratch, TEMP=scratch, TMP=scratch))
             rc = proc.returncode
         except subprocess.TimeoutExpired:
@@ -268,7 +277,8 @@ def launch(host, model, arm, plugin, folder, project, request, timeout, task=TAS
                 events.append(json.loads(line))
             except ValueError:
                 events.append(None)
-    stats = summarize(host, events, with_commands=True)
+    stats = summarize(host, events, with_commands=True,
+                      require_reviewer=host == 'claude' and task == FULFILLMENT)
     if host == 'codex':
         # A failed dispatch can appear only on stderr, with no JSON collaboration item.
         stats['spawn_error'] = 'collab spawn failed:' in (folder / 'stderr.log').read_text(errors='replace')
@@ -441,7 +451,7 @@ def fixture_digest(task):
 
 
 def main(argv=None, *, on_complete=None):
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     ap.add_argument('--host', choices=['codex', 'claude'], default='codex')
     ap.add_argument('--task', choices=TASKS, default='exports')
     ap.add_argument('--workers', type=int, choices=(2, 4), help='Fulfillment width. A ceiling for auto (default 2).')
@@ -456,7 +466,11 @@ def main(argv=None, *, on_complete=None):
     task = TASKS[args.task]
     if 'auto' in args.arms and task != FULFILLMENT:
         ap.error('auto requires the fulfillment task')
-    if task == FULFILLMENT:
+    if task == FULFILLMENT and args.host == 'claude':
+        if args.arms != ['pipeline'] or args.workers is not None or not re.fullmatch(r'\w[\w.:-]*', args.model):
+            ap.error('Claude fulfillment requires --arms pipeline, a model ID and default staffing')
+        args.workers = 2
+    elif task == FULFILLMENT:
         if set(args.arms) - set(TEAMS):
             ap.error('fulfillment requires explicit --arms chosen from solo, team, mixed, auto')
         args.workers = args.workers or (2 if 'auto' in args.arms else 4)

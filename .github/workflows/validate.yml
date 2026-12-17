@@ -1,6 +1,7 @@
 name: Validate
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -18,15 +19,20 @@ jobs:
         # macOS runs the scripts under its stock bash 3.2, which aborts on an
         # empty "${arr[@]}" under set -u; Linux alone never catches that.
         os: [ubuntu-latest, macos-latest]
+    timeout-minutes: 25
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
 
-      - name: Validate plugin
-        if: matrix.os == 'ubuntu-latest'
-        run: ./scripts/validate.sh
+      - name: Validate plugin, exercise offline scenarios and calibrate benchmarks
+        run: ./test full
 
-      - name: Run offline scenarios and calibrate the model graders
-        run: evals/run.sh offline
+      - name: Summarize verification
+        run: |
+          {
+            echo "### Offline verification passed on ${{ matrix.os }}"
+            echo "Package and proof checks, offline scenarios and benchmark calibration passed."
+            echo "No model calls. [Measured runs and limitations](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/blob/${GITHUB_SHA}/bench/RESULTS.md)"
+          } >> "$GITHUB_STEP_SUMMARY"

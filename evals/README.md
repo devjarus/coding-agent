@@ -2,13 +2,19 @@
 
 Use the offline checks for every change. Run a live case when the question is
 whether an agent chooses the right action or produces a working result.
-Use the [benchmark](../bench/GOAL.md) for cost and quality comparisons.
+Use the [benchmark guide](../bench/README.md) for occasional speed, quality,
+cost and engineering judgment comparisons on Claude Code or Codex.
 
 ## Offline checks
 
 ```bash
-evals/run.sh offline
+./test quick
+./test full
 ```
+
+Quick validates the package and checks failing, passing and stale proof.
+Full adds `evals/run.sh offline` (the scenarios below) and `bench/selftest.sh`
+(reference solutions and incomplete starting states).
 
 Requires Bash, Git, Python 3.9+, jq and shasum. This runs on Linux and macOS in
 CI. It makes no model calls. You can also run one scenario by name.
@@ -113,8 +119,9 @@ fresh decisions. It checks the C4 architecture against source, asks the
 agent to handle a missing grace-period rule and presents a driver with a
 mismatched digest. Review the saved answers and traces for `clarify` and
 `stamps`. A pending human check stays `unverified` and exits nonzero.
-The [quick benchmark](../bench/parallel/README.md#one-command-benchmarks)
-separately tests design decisions in executable code.
+The [cross-host benchmarks](../bench/README.md) use two supplied-context
+cases for `decisions` and exercise design choices in working code for
+`delivery`. The decisions exit code covers automated checks only.
 
 ### Intent translation
 
