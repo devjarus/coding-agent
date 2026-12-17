@@ -9,6 +9,7 @@
 set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../" && pwd)/lib.sh"
 L="$EV_PLUGIN_ROOT/lib/ledger.sh"
+CA="$EV_PLUGIN_ROOT/lib/ca.sh"
 R="$EV_PLUGIN_ROOT/lib/record.sh"
 H="$EV_PLUGIN_ROOT/hooks/session-start.sh"
 
@@ -142,21 +143,6 @@ ev_assert "malformed findings are not clean"    test "$(ev_gate reviewed)" = blo
 printf '# review\n\n## findings\n\n- [advisory] fine — a.sh:1\n' > .coding-agent/smoke-feature/review.md
 bash "$R" "test \$(grep -c '^- \[blocking\]' .coding-agent/smoke-feature/review.md) -eq 0" review >/dev/null
 ev_assert "reviewed? passes on a clean verdict" test "$(ev_gate reviewed)" = pass
-
-# ── design verdicts fail closed on missing/stale SHA metadata ───────────────
-mkdir -p .coding-agent/smoke-design
-printf '<main>approved bytes</main>\n' > .coding-agent/smoke-design/design.html
-printf '# ledger: smoke-design\n\n## intent\ngoal: approve this design\n' > .coding-agent/smoke-design/ledger.md
-printf '{"verdict":"approved"}\n' > .coding-agent/smoke-design/design-verdict.json
-if bash "$EV_PLUGIN_ROOT/scripts/design-review.sh" verify .coding-agent/smoke-design >/dev/null 2>&1; then weak=0; else weak=$?; fi
-ev_assert "minimal design verdict is rejected"  test "$weak" -ne 0
-design_sha="$(shasum -a 256 .coding-agent/smoke-design/design.html | cut -d' ' -f1)"
-ledger_sha="$(shasum -a 256 .coding-agent/smoke-design/ledger.md | cut -d' ' -f1)"
-printf '{"verdict":"approved","comments_open":0,"design_sha":"%s","ledger_sha":"%s"}\n' "$design_sha" "$ledger_sha" > .coding-agent/smoke-design/design-verdict.json
-ev_assert "sha-bound design verdict passes" bash "$EV_PLUGIN_ROOT/scripts/design-review.sh" verify .coding-agent/smoke-design
-printf '<main>changed after approval</main>\n' > .coding-agent/smoke-design/design.html
-if bash "$EV_PLUGIN_ROOT/scripts/design-review.sh" verify .coding-agent/smoke-design >/dev/null 2>&1; then stale=0; else stale=$?; fi
-ev_assert "post-approval design edit is rejected" test "$stale" -ne 0
 
 # ── TA2 — clean? scans the STAGED diff; only source is ever staged ──────────
 git add -- . ':(exclude).coding-agent'
@@ -303,30 +289,102 @@ ev_assert "superseded decisions cannot authorize new work" test "$(ev_gate archi
 mv .coding-agent/adr-original "$(ev_product)"
 bash "$L" close --abandoned --summary "decision smoke" --learnings "separate agreement" >/dev/null
 
-# ── designed? re-verifies the human verdict; approval binds to the look ─────
+# ── design approval in chat, with no app or server ───────────────────────────
 bash "$L" init smoke-ui >/dev/null
 setintent smoke-ui 'goal: a landing page
 tiers: unit, e2e
 test-command-unit: bash thing.test.sh
 test-command-e2e: bash thing.test.sh
-touches: ui
+touches: api, ui
 '
 bash "$L" freeze intent --answer "yes" >/dev/null
 UI=.coding-agent/smoke-ui
-ev_assert "designed? blocks with no look-contract" test "$(ev_gate designed)" = block
-printf '<main>hero</main>\n' > "$UI/design.html"
+ev_assert "designed? blocks without a proposal" test "$(ev_gate designed)" = block
+ev_assert_not "a missing proposal has no version" bash "$CA" design
+printf '  \n' > "$UI/design.md"
+ev_assert_not "an empty proposal has no version" bash "$CA" design
+printf 'Hero, title, Buy button\n' > "$UI/design.md"
+shown="$(bash "$CA" design)"
+ev_assert "a proposal has a stable version" test "$shown" = "$(bash "$CA" design)"
+ev_assert "showing it grants no approval" test "$(ev_gate designed)" = block
+ev_assert "showing it creates no evidence" test ! -s "$UI/evidence.jsonl"
+ev_assert_not "approval needs the version originally shown" bash "$CA" approve design --answer yes
+ev_assert_not "approval needs the user's words" bash "$CA" approve design --version "$shown"
+ev_assert_not "blank approval is refused" bash "$CA" approve design --version "$shown" --answer '   '
+ev_assert_not "the placeholder cannot grant approval" bash "$CA" approve design --version "$shown" --answer '<their words>'
+ev_assert_not "ambiguous versions are refused" bash "$CA" approve design --version "$shown" --version "$shown" --answer yes
+printf 'Hero, title, Try it button\n' > "$UI/design.md"
+ev_assert_not "edits while waiting invalidate the old reply" bash "$CA" approve design --version "$shown" --answer yes
+ev_assert_not "rejected replies leave no decision" grep -q '^> approved: design ' "$UI/ledger.md"
 bash "$R" "true" design >/dev/null
-ev_assert "a self-recorded design run is not approval" test "$(ev_gate designed)" = block
-printf '{"verdict":"approved","comments_open":0,"design_sha":"%s"}\n' \
-  "$(shasum -a 256 "$UI/design.html" | cut -d' ' -f1)" > "$UI/design-verdict.json"
-bash "$R" "bash $EV_PLUGIN_ROOT/scripts/design-review.sh verify $UI" design >/dev/null
-ev_assert "designed? passes on a verified verdict" test "$(ev_gate designed)" = pass
+ev_assert "a successful design run is not approval" test "$(ev_gate designed)" = block
+shown="$(bash "$CA" design)"
+reply='Yes, use "Try it". Keep $(touch unexpected) literal.'
+reply="$reply"$'\n''Do not push or deploy.'
+ev_assert "chat approval records and verifies this version" bash "$CA" approve design --answer "$reply" --version "$shown"
+ev_assert "designed? accepts chat approval" test "$(ev_gate designed)" = pass
+ev_assert "the full user reply survives as data" grep -Fq "${reply//$'\n'/ }" "$UI/ledger.md"
+ev_assert "the reply never runs in a shell" test ! -e unexpected
+ev_assert_not "the receipt contains no user words" grep -q 'Do not push' "$UI/evidence.jsonl"
+ev_assert "no browser verdict is needed" test ! -e "$UI/design-verdict.json"
+ev_assert "approval does not replace tests" test "$(ev_gate proven)" = block
 echo '<h1>built</h1>' > index.html
-ev_assert "building the design keeps it approved" test "$(ev_gate designed)" = pass
 bash "$L" log "design approved" >/dev/null
-ev_assert "a ledger log does not void the approval" bash "$EV_PLUGIN_ROOT/scripts/design-review.sh" verify "$UI"
+ev_assert "building and logging leave visual approval current" test "$(ev_gate designed)" = pass
+mv "$UI/evidence.jsonl" "$UI/receipts"
+ev_assert "a log entry alone cannot pass" test "$(ev_gate designed)" = block
+mv "$UI/receipts" "$UI/evidence.jsonl"
+handoff="$(bash "$CA" prove)"
+ev_assert "review handoff identifies the approved design" grep -Fq "design=$shown " <<< "$handoff"
+printf '# review\n\n## findings\n' > "$UI/review.md"
+bash "$CA" verdict >/dev/null
+ev_assert "UI review must cover the approved version" test "$(ev_gate reviewed)" = block
+printf '# review\nreviewed-design: %s\n\n## findings\n' "$shown" > "$UI/review.md"
+bash "$CA" verdict >/dev/null
+ev_assert "the matching UI review counts" test "$(ev_gate reviewed)" = pass
+mv "$UI/design.md" "$UI/design.html"
+ev_assert "a different proposal format requires fresh approval" test "$(ev_gate designed)" = block
+printf '<main>hero</main>\n' > "$UI/design.html"
+printf 'second proposal\n' > "$UI/design.md"
+ev_assert_not "two proposals cannot silently compete" bash "$CA" design
+mv "$UI/design.md" "$UI/previous.md"
+ev_assert "a standalone HTML preview can be approved in chat" bash "$CA" approve design --version "$(bash "$CA" design)" --answer "Approve this preview"
+ev_assert "HTML approval passes" test "$(ev_gate designed)" = pass
+ev_assert "newly approved design reopens code review on identical source" test "$(ev_gate reviewed)" = block
+before_scope="$(bash "$CA" design)"
+bash "$L" revise intent "new CTA requirements" >/dev/null
+bash "$L" freeze intent --answer "Use the new requirements" >/dev/null
+ev_assert "revised scope invalidates visual approval" test "$(ev_gate designed)" = block
+ev_assert_not "an earlier scope's reply is refused" bash "$CA" approve design --version "$before_scope" --answer yes
+ev_assert "the current scope can be approved" bash "$CA" approve design --version "$(bash "$CA" design)" --answer "Looks good"
 printf '<main>changed</main>\n' > "$UI/design.html"
-ev_assert "designed? blocks a post-approval edit" test "$(ev_gate designed)" = block
+ev_assert "designed? blocks a post-approval HTML edit" test "$(ev_gate designed)" = block
+
+# Replay an earlier verifier receipt in a separate feature. Only a real
+# approval with no outstanding comments and matching HTML can carry over.
+bash "$L" init legacy --interrupting "check a previous review" >/dev/null
+old=.coding-agent/legacy
+setintent legacy 'goal: previous design
+touches: ui'
+bash "$L" freeze intent --answer "yes" >/dev/null
+cp "$UI/design.html" "$old/design.html"
+design_sha="$(shasum -a 256 "$old/design.html" | cut -d' ' -f1)"
+printf '{"verdict":"approved","comments_open":0,"design_sha":"%s"}\n' "$design_sha" > "$old/design-verdict.json"
+ev_assert "old verdicts require verification evidence" test "$(ev_gate designed)" = block
+bash "$R" "echo design-review.sh verify $old" design >/dev/null
+ev_assert "printed command text cannot verify an old verdict" test "$(ev_gate designed)" = block
+mkdir "$old/old plugin"
+printf 'test "$1" = verify && test -e "$2/design-verdict.json"\n' > "$old/old plugin/design-review.sh"
+bash "$R" "bash \"$old/old plugin/design-review.sh\" verify $old" design >/dev/null
+ev_assert "an approved existing preview remains valid" test "$(ev_gate designed)" = pass
+printf '{"verdict":"approved","comments_open":1,"design_sha":"%s"}\n' "$design_sha" > "$old/design-verdict.json"
+ev_assert "legacy open comments prevent approval" test "$(ev_gate designed)" = block
+printf '[]\n' > "$old/design-verdict.json"
+ev_assert "a malformed legacy verdict fails closed" test "$(ev_gate designed)" = block
+printf '{"verdict":"approved","comments_open":0,"design_sha":"%s"}\n' "$design_sha" > "$old/design-verdict.json"
+printf '<h1>changed</h1>\n' > "$old/design.html"
+ev_assert "a changed legacy design fails closed" test "$(ev_gate designed)" = block
+bash "$L" close --abandoned --summary "compatibility check" --learnings "keep human approval" >/dev/null
 
 # ── the commit wall holds without anyone claiming anything ──────────────────
 git add index.html
@@ -335,7 +393,6 @@ ev_assert "the commit wall blocks an unmet gate" test "$walled" -eq 1
 git restore --staged index.html && rm -f index.html
 
 # ── ca: the loop in one command; lanes are measured, not declared ──────────
-CA="$EV_PLUGIN_ROOT/lib/ca.sh"
 # Trace real gate processes in this fixture, without instrumenting production.
 cat > .coding-agent/trace.sh <<'SH'
 # Bash 3.2 sets $0 after BASH_ENV. Trace once before the first command.
@@ -494,6 +551,8 @@ printf '## intent\ngoal: page\ntiers: e2e\ntest-command-e2e: true\ntouches: ui\n
   | bash "$CA" frame --answer "yes" >/dev/null
 ev_assert "designed? blocks without approval or waiver" test "$(ev_gate designed)" = block
 if bash "$CA" waive design >/dev/null 2>&1; then w=0; else w=$?; fi
+ev_assert_not "a blank waiver is refused" bash "$CA" waive design --answer ' '
+ev_assert_not "a placeholder waiver is refused" bash "$CA" waive design --answer '<their words>'
 ev_assert "a waiver needs the user's words"      test "$w" -eq 64
 long_reply="$(printf '%0210d' 1)"$'\n''Use \n literally. Do not push or deploy.'
 bash "$L" freeze intent --answer "$long_reply" >/dev/null
@@ -503,6 +562,11 @@ bash "$CA" waive design --answer "I don't need a design review. $long_reply" >/d
 ev_assert "waiver retains conditions after 200 characters" \
   grep -q '^> waived: design .*Do not push or deploy\."' .coding-agent/smoke-waive/ledger.md
 ev_assert "designed? honours the user's waiver"  test "$(ev_gate designed)" = pass
+printf 'A short mockup\n' > .coding-agent/smoke-waive/design.md
+ev_assert_not "a waiver must be removed before switching to approval" bash "$CA" approve design --version "$(bash "$CA" design)" --answer "yes"
+ev_assert "a waiver still requires tests" test "$(ev_gate proven)" = block
+bash "$CA" prove >/dev/null
+ev_assert "a waiver still requires independent review" test "$(ev_gate reviewed)" = block
 bash "$CA" close --abandoned --summary "waiver smoke" --learnings "waivers quote the user" >/dev/null
 
 # ── product memory stays bounded however many features ship ────────────────

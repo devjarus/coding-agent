@@ -10,6 +10,7 @@
 
 reviewed-tree: <the tree sha this review covered — `gates/lib.sh ca_tree_sha`>
 reviewed-intent: <the intent sha supplied to the reviewer — `gates/lib.sh ca_intent_sha`>
+<!-- When the REVIEW line includes design=, add reviewed-design: followed by the exact version reviewed. -->
 base: <the diff base this review read>
 
 ## findings

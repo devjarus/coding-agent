@@ -5,6 +5,21 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.22] — 2026-12-17 — Review UI designs directly in chat
+
+### Changed
+
+- Show the proposed UI in chat. Use a short Markdown proposal by default
+  or a standalone HTML preview when useful. Capture its version before
+  asking and record the user's explicit reply against that version.
+- Recheck the feature, intent, proposal and verification receipt. Preserve
+  valid existing browser approvals for unchanged previews. Require the
+  independent reviewer to cover the approved version alongside UI tests.
+
+### Removed
+
+- Remove the bundled HTML review app, Python HTTP server and launcher.
+
 ## [8.0.0-rc.21] — 2026-12-17 — Clarify delivery state and visual approval
 
 ### Fixed

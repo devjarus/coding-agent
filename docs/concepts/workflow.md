@@ -254,13 +254,21 @@ from another decision.
 
 ## 5. Visual design
 
-When `touches:` includes `ui`, the conductor or a scoped worker prepares
-`design.html`. The conductor starts the [local review app](../../ARCHITECTURE.md#77-design-review-surface),
-shares its URL and addresses feedback. Wait for the user's browser decision.
-After approval, [record verification and stop the server](../../skills/general/implementation/SKILL.md#user-facing-design-in-the-delivery-workflow).
-If the user explicitly declines visual review, record their words with
-`ca waive design --answer`. A server error leaves review pending.
-Either path still requires end-to-end tests and independent code review.
+When `touches:` includes `ui`, the user approves the proposal directly in
+chat. For a closer look, the conductor can share a screenshot, show the
+running app or give the project's usual launch command.
+
+1. Save one proposal in the feature directory. Use `design.md` for the
+   description shown in chat or `design.html` for a local preview.
+2. Run `ca design` before asking. Keep the returned [version](../../ARCHITECTURE.md#77-design-review-in-chat)
+   and present that proposal in chat. Opening a preview leaves approval pending.
+3. After a clear yes, run `ca approve design --version <shown-version> --answer "<their words>"`.
+   If the user requests changes or the version is stale, show the updated
+   proposal and ask again. Never apply an earlier reply to a new version.
+
+Only if the user explicitly declines review, record their words with
+`ca waive design --answer "<their words>"`. Both paths still require
+end-to-end tests and independent code review.
 
 ## 6. Build and prove
 
@@ -302,8 +310,10 @@ changes the tree after proof, rerun all declared verification tiers.
 When review is next, `ca prove` and `ca next` print a `REVIEW` line with
 the base, verified tree and intent hashes and feature directory. Send it
 to the read-only reviewer with the tracked diff, new files, requirements and
-evidence IDs. Check that the returned review covers the
-current tree. If the reviewer lacks context or the change has moved, obtain a
+evidence IDs. When `design=` is present, include the approved proposal and
+record the reviewer's matching `reviewed-design:` version in `review.md`.
+Check that the returned review covers the current tree. If the reviewer
+lacks context or the change has moved, obtain a
 fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
 and `reviewed-intent:` hashes and all findings into `review.md`. After a
 revision a missing or stale intent hash blocks review.

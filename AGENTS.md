@@ -51,9 +51,10 @@ Keep plans in the [roadmap](roadmap.md) and release history in the
 - The [pre-commit gate](ARCHITECTURE.md#76-hooks) blocks an active feature
   with unmet gates. `ca commit` invokes it directly if it cannot verify the
   installed shim. Never use `--no-verify`.
-- `designed?` rechecks the human verdict against `design.html`. Running a
-  command cannot grant approval. Only the user's own words can waive design
-  review through `ca waive design --answer`.
+- `designed?` rechecks the user's chat approval against the exact proposal
+  (`design.md` or an optional `design.html` preview). Running a command
+  cannot grant approval. Only the user's own words can waive design review
+  through `ca waive design --answer`.
 - Authorized releases use `ca release` with the agreed target, user's words,
   exact commands and a healthy result after the final deployment. Recovery
   remains distinct from successful delivery.

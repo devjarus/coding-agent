@@ -23,10 +23,10 @@ source evidence or unexpected downloads to the lead before proceeding.
 - For code, add a focused failing example and implement through the normal
   entry point. Local probes may guide the edit. Return the command and result
   as diagnostic context only. The conductor records proof after integration.
-- For a design assignment, write only the specified feature's `design.html`.
-  Render realistic content and interaction states, keyboard focus, errors,
-  empty and narrow layouts. Address each comment or surface the conflict.
-  Never operate the approval surface, write a verdict or imply consent.
+- For UI design, write only the assigned proposal (`design.md` or an
+  optional `design.html` preview). Cover realistic content, interaction
+  states, keyboard focus, errors and narrow layouts. Return it to the
+  conductor. Never request, record or infer approval.
 
 Return `did`, `changed_paths` (actual files only), `evidence_ids: []`,
 `gate_status: n/a`, `open_questions` and `skipped_or_assumed`. Include any

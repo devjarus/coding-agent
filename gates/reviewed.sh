@@ -33,6 +33,14 @@ fi
 review="$(ca_feature_dir)/review.md"
 [ -f "$review" ] || gate_result block "no review.md — obtain an independent review and transcribe the findings"
 
+design="$(review_design_version "${review%/*}/ledger.md")" || gate_result block "cannot read UI decision"
+if [ -n "$design" ]; then
+  strip_comments < "$review" | awk -v id="$design" '
+    /^[[:space:]]*reviewed-design:/ { if (NF != 2 || $2 != id) bad=1; count++ }
+    END { exit (bad || count != 1) }
+  ' || gate_result block "reviewed-design is missing or stale — review the current UI against the approved proposal"
+fi
+
 # A previous review is stale even on identical files when the user steers.
 # A first, unrevised frame still accepts existing review templates.
 required=0

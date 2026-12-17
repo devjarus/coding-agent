@@ -133,8 +133,9 @@ test with it. A changed requirement needs a new behavior example and proof.
    For consequential work append `### ADR — <title>` under `product.md ## decisions`
    per `templates/product.template.md` and log the ADR before building.
    A one-way door requires the user's separate agreement.
-2. For UI, follow the design procedure in `skills/general/implementation/SKILL.md`.
-   Only the user may approve or explicitly waive design review.
+2. For UI, follow `skills/general/implementation/SKILL.md`. Show the proposed
+   UI in chat and offer the project's preview. Wait for the user's explicit
+   design approval or waiver. Scope agreement alone covers neither.
 3. Reproduce each change with a focused check by its owner. Integrate and
    update the owning docs. Run the full frozen commands once via `ca prove`
    on the settled tree. Keep the red example and green receipts. Workers'
@@ -143,7 +144,8 @@ test with it. A changed requirement needs a new behavior example and proof.
 4. When required, send one independent reviewer the `REVIEW` line, receipt
    IDs, acceptance criteria, tracked diff (inline or readable file) and new files
    by path. Include deleted and renamed code in the diff.
-   The line supplies the base and both hashes. No helper lookup is needed.
+   The line supplies the base and hashes. For `design=`, include the
+   approved proposal and transcribe the reviewed version as `reviewed-design:`.
    Require the reviewer to return those identities and all findings.
    If missing or stale, stop. Transcribe the actual review in the feature's
    `review.md` per `templates/review.template.md` with matching

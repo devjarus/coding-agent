@@ -41,7 +41,8 @@ while a pure calculation can stay a function. Shell scripts use
 - Complete the [contributor checklist](AGENTS.md#after-making-changes) and
   follow the [version and commit rules](AGENTS.md#versioning-and-commits).
 - Explain the observed gap, trade-offs, checks run, remaining risks and
-  untested environments. Include screenshots for design-surface changes.
+  untested environments. For chat approval changes, show how the gate
+  handles an explicit reply and a stale proposal.
   Link [measurements](bench/RESULTS.md) when claiming improved results.
 - Credit outside work that inspired a skill in
   [ACKNOWLEDGMENTS.md](ACKNOWLEDGMENTS.md).

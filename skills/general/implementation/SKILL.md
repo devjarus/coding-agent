@@ -30,27 +30,33 @@ framework-handled paths. Treat user input as literal where specified.
 
 ## User-facing design in the delivery workflow
 
-Prepare `.coding-agent/<slug>/design.html` with representative interactions,
-keyboard focus, accessibility, empty, loading and error states. Use the
-project's components and visual language. A worker can prepare the artifact.
-Only the conductor runs the surface. Set `dir` to that feature directory.
+For `touches: ui`, save the short proposal you will show in chat as
+`.coding-agent/<slug>/design.md`. Describe the layout, key actions and
+relevant states, including mobile, keyboard focus, loading, empty and error
+behavior. Follow the project's components and visual language. If an
+openable mockup helps, use a self-contained `design.html` instead. Keep
+one proposal. A worker may prepare it.
+
+Before asking, the conductor captures the version from this read-only command.
 
 ```bash
-surface="${CLAUDE_PLUGIN_ROOT}/scripts/design-review.sh"
-bash "$surface" start "$dir"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" design
 ```
 
-Give the user the returned URL. Address each comment or surface a conflict.
-Wait for their browser decision. Never operate the approval controls, call a
-verdict endpoint or create an approval file. If the user explicitly declines
-review use `ca waive design --answer "<their words>"`. A failed surface is a
-block. After approval record the verification and stop the server.
+Show the proposal directly in chat. When useful, include a screenshot, the
+local mockup or the project's own preview URL or run command. Let the user
+inspect the UI and reply in chat. Ask whether to proceed or what to change.
+They never need to copy a version or run a plugin command.
+
+Only after clear approval, record their full reply with the version saved
+**before** asking. Pass the reply as one literal argument. Scope agreement,
+opening the preview, silence and requested changes give no approval.
 
 ```bash
-printf -v check 'bash %q verify %q' "$surface" "$dir"
-bash "${CLAUDE_PLUGIN_ROOT}/lib/record.sh" "$check" design
-bash "$surface" stop "$dir"
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" approve design --version "<shown-id>" --answer "<their words>"
 ```
 
-Editing the design invalidates approval. A waiver still requires the UI
-end-to-end test. Verify the implemented interaction in a running application.
+If the proposal changes, show the revision and ask again. Never substitute
+a new version for a stale or missing one. Only an explicit decision to
+skip visual review permits `ca waive design --answer "<their words>"`.
+Both paths require a live end-to-end test and independent code review.

@@ -20,6 +20,7 @@ required_files="
 settings.json
 hooks/hooks.json
 scripts/dependency_guard.py
+scripts/design.py
 scripts/deps.py
 scripts/deps-host.py
 scripts/deps_inputs.py
@@ -41,7 +42,8 @@ done
 for rel in agents gates hooks lib skills templates scripts evals docs/concepts; do
   [ -d "$PLUGIN_ROOT/$rel" ] || error "missing directory: $rel/"
 done
-for retired in v5 protocols checks scripts/setup-external-skills.sh; do
+for retired in v5 protocols checks scripts/setup-external-skills.sh \
+               scripts/design-review.sh scripts/design-review-server.py scripts/design-review.html; do
   [ ! -e "$PLUGIN_ROOT/$retired" ] || error "retired runtime path still exists: $retired/"
 done
 [ "$errors" -eq 0 ] && pass "canonical root layout present; retired runtime absent"
@@ -199,8 +201,8 @@ done
 grep -q 'declared_test_command' "$PLUGIN_ROOT/lib/record.sh" || { error "record.sh does not bind test commands"; gate_ok=0; }
 grep -q 'fcntl.flock(fd, fcntl.LOCK_EX' "$PLUGIN_ROOT/lib/record.sh" || { error "record.sh has no append lock"; gate_ok=0; }
 grep -q 'delivery plan is empty' "$PLUGIN_ROOT/gates/framed.sh" || { error "framed? does not require a delivery plan"; gate_ok=0; }
-grep -q 'comments_open' "$PLUGIN_ROOT/gates/lib.sh" || { error "design verdict validation does not require zero open comments"; gate_ok=0; }
-grep -q 'verify_design_verdict' "$PLUGIN_ROOT/gates/designed.sh" || { error "designed? does not re-verify the human verdict"; gate_ok=0; }
+grep -q 'ca_design gate' "$PLUGIN_ROOT/gates/designed.sh" || { error "designed? does not recheck approval"; gate_ok=0; }
+grep -q 'approve design --version' "$PLUGIN_ROOT/skills/general/implementation/SKILL.md" || { error "missing versioned chat review"; gate_ok=0; }
 grep -q 'coding-agent/' "$PLUGIN_ROOT/gates/clean.sh" || { error "clean? does not block staged coordinator state"; gate_ok=0; }
 grep -q 'ca_install_commit_gate' "$PLUGIN_ROOT/lib/ledger.sh" || { error "ledger.sh init does not install the pre-commit gate"; gate_ok=0; }
 [ -x "$PLUGIN_ROOT/hooks/pre-commit.sh" ] || { error "hooks/pre-commit.sh missing or not executable"; gate_ok=0; }
@@ -329,9 +331,9 @@ else
   error "documentation or runtime references need attention"
 fi
 
-echo "▸ design surface + skill freshness"
+echo "▸ runtime helpers + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
-for helper in design-review-server.py commit-paths.py research.py goals.py release.py \
+for helper in design.py commit-paths.py research.py goals.py release.py \
               dependency_guard.py deps.py deps-host.py deps_inputs.py deps_sandbox.py; do
   python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/$helper" \
     && pass "$helper compiles" || error "$helper does not compile"

@@ -22,6 +22,8 @@
 #   ca prove                                  record every declared tier's frozen test command
 #   ca verdict                                record the review verdict for review.md at this tree
 #   ca release --target <name> --answer "<deployment permission>"
+#   ca design                                 identify the UI proposal before showing it in chat
+#   ca approve design --version <id> --answer "<user's words>"  record explicit approval of that proposal
 #   ca waive design --answer "<user's words>" the user declined visual review; designed? honours it
 #   ca commit -m "<message>" -- <paths...>    stage exactly these paths, verify through clean? at commit
 #   ca commit --close -m "..." --summary "..." --learnings "..." -- <files...>  finish an authorized quick change
@@ -96,13 +98,11 @@ route() { # gate reason lane -> one line of advice
       if [ "$lane" = deep ]; then echo "resolve material questions with the user, then ca frame --answer \"<their words>\" < frame.md"
       else echo "write ## intent + ## plan from the agreed request, then ca frame --answer \"<the user's words>\" < frame.md"; fi ;;
     architected) echo "ask design-changing questions before drafting an ADR in product.md ## decisions. A one-way door needs explicit user agreement" ;;
-    designed)
-      case "$why" in *"no design.html"*|*"not approved"*) echo "prepare design.html directly or with a worker and request human review. Only if the user declines, ca waive design --answer \"<their words>\"" ;;
-                     *) echo "record the verified user verdict with record.sh (kind=design)" ;; esac ;;
+    designed) echo "$why — run ca design before showing the proposal in chat. Only after explicit approval, ca approve design --version <shown-id> --answer \"<their words>\"" ;;
     proven) echo "build or fix, then ca prove. For persistent failures, a researcher can investigate the cause" ;;
     reviewed)
       case "$why" in
-        *"reviewed-tree"*|*"reviewed-intent"*) echo "obtain an independent delta review on the current tree and intent, transcribe findings and hashes, then ca verdict" ;;
+        *"reviewed-tree"*|*"reviewed-intent"*|*"reviewed-design"*) echo "obtain an independent delta review on the current code, intent and applicable design, transcribe findings and hashes, then ca verdict" ;;
         *"no review.md"*|*"quick lane"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
         *"blocking finding"*) echo "fix the blocking findings, obtain an independent re-review, update review.md and run ca verdict" ;;
         *"no verdict"*) echo "ca verdict" ;;
@@ -116,7 +116,7 @@ route() { # gate reason lane -> one line of advice
 
 show_next() { # [--brief [report_gate]] — table or first block, plus an explicitly requested JSON result
     local brief="${1:-}" report="${2:-}" slug lane first="" first_reason="" g out st why changes
-    local tree scope proof=""
+    local tree scope design proof=""
     slug="$(ca_current)"
     if [ "$brief" != --brief ] && grep -q '^## goals$' "$(ca_product)" 2>/dev/null; then
       ca_goals summary "$(ca_goal_id)" || return 1
@@ -156,7 +156,8 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
     elif [ -n "$first" ]; then
       echo "NEXT: $first? — $(route "$first" "$first_reason" "$lane")"
       if [ "$first" = reviewed ] && [ -n "$proof" ]; then
-        echo "REVIEW: base=$(intent_value base) $proof feature=.coding-agent/$slug"
+        design="$(review_design_version ".coding-agent/$slug/ledger.md")" || die "cannot read UI decision"
+        echo "REVIEW: base=$(intent_value base) $proof${design:+ design=$design} feature=.coding-agent/$slug"
       fi
     else
       echo "NEXT: close — ca close --summary \"<what shipped>\" --learnings \"<what the next feature should know>\""
@@ -385,13 +386,41 @@ PY
     bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review >/dev/null
     show_next --brief reviewed ;;
 
-  waive)
-    what="${1:-}"; shift || true
-    [ "$what" = design ] || die "only 'design' can be waived"
-    answer=""
-    while [ $# -gt 0 ]; do [ $# -ge 2 ] || die "missing value for $1"; case "$1" in --answer) answer="${2:-}"; shift 2 ;; *) die "unknown option: $1" ;; esac; done
-    [ -n "$answer" ] || die "waive needs --answer \"<the user's words declining visual review>\""
-    bash "$L" waive design --answer "$answer" || exit $?
+  design)
+    intent_touches ui || die "design requires an active UI feature"
+    if [ $# -eq 0 ]; then
+      ca_design version
+    elif [ $# -eq 2 ] && [ "$1" = --verify ]; then
+      ca_design verify "$2"
+    else
+      die "usage: ca design"
+    fi ;;
+
+  approve|waive)
+    [ "${1:-}" = design ] || die "expected $cmd design"
+    shift
+    answer=""; version=""
+    while [ $# -gt 0 ]; do
+      [ $# -ge 2 ] && [[ "$2" =~ [^[:space:]] ]] || die "missing value for $1"
+      case "$1" in
+        --answer) [ -z "$answer" ] || die "give one reply"; answer="$2" ;;
+        --version) [ "$cmd" = approve ] && [ -z "$version" ] || die "unexpected version"; version="$2" ;;
+        *) die "unknown option: $1" ;;
+      esac
+      shift 2
+    done
+    design_reply "$answer" || die "$cmd design requires the user's own --answer"
+    intent_touches ui || die "design requires an active UI feature"
+    if [ "$cmd" = approve ]; then
+      [[ "$version" =~ ^[0-9a-f]{64}$ ]] || die "use the --version returned by ca design before asking"
+      bash "$ROOT/gates/framed.sh" >/dev/null || die "confirm the UI scope first"
+      bash "$L" approve design --version "$version" --answer "$answer" || exit $?
+      # Never put a user's words into the executable command or its receipt.
+      printf -v check 'bash %q design --verify %s' "$HERE/ca.sh" "$version"
+      bash "$R" "$check" design || exit $?
+    else
+      bash "$L" waive design --answer "$answer" || exit $?
+    fi
     show_next --brief ;;
 
   commit)

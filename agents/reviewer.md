@@ -15,7 +15,9 @@ actual callers and tests. Return a block for missing scope or unreadable input.
 
 Trace each requirement to observable behavior. Look for green tests that miss
 the bug, changed defaults, unsafe input, access checks, retry or concurrency
-errors, lost data and mismatches with approved UI or existing clients. A
+errors, lost data and mismatches with approved UI or existing clients.
+For a supplied `design=` version, compare the UI with that proposal and
+return `reviewed-design:` with its version. Block if it was unavailable. A
 delta review covers the earlier blockers and any subsequent changes.
 For changed dependencies compare the supplied upstream evidence with
 manifests, locks, resolved sources and install scripts. Block unexplained

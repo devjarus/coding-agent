@@ -9,6 +9,7 @@
 #   ledger.sh log "<msg>"          append a timestamped line under ## log
 #   ledger.sh freeze intent        stamp the agreed frame with the user's reply
 #   ledger.sh revise <section> "why"  re-open a frozen section (append a revision marker)
+#   ledger.sh approve design --version <id> --answer "<user's words>"  log chat approval
 #   ledger.sh waive design --answer "<user's words>"  record the user declining visual review
 #   ledger.sh close [--abandoned|--superseded]  roll up into history.md + product.md, clear CURRENT
 set -uo pipefail
@@ -118,6 +119,20 @@ case "$cmd" in
       echo "  A freeze with no recorded answer is a forged approval; framed? will reject it." >&2; exit 64; }
     stamp_reply "$sec" "frozen: agreed" "$answer" || exit 1
     echo "frozen: $sec (agreement recorded)" ;;
+  approve)
+    [ "$#" -eq 5 ] && [ "$1" = design ] && [ "$2" = --version ] && [ "$4" = --answer ] &&
+      design_reply "$5" && intent_touches ui || exit 64
+    if design_waiver >/dev/null; then
+      echo "visual review was waived — reframe the intent before requesting approval" >&2
+      exit 64
+    fi
+    version="$(ca_design version)" || exit 1
+    [ "$3" = "$version" ] || {
+      echo "design, intent or feature changed — show the current proposal and ask again" >&2
+      exit 1
+    }
+    # Keep the approval outside intent so it does not change its own version.
+    stamp_reply log "approved: design $version" "$5" || exit 1 ;;
   waive)
     # Record the user's explicit decision to skip a human review step. Only the
     # visual design review can be waived, and only with the user's own words:
@@ -126,7 +141,7 @@ case "$cmd" in
     [ "$what" = design ] || { echo "ledger.sh waive: only 'design' can be waived" >&2; exit 64; }
     answer=""
     while [ $# -gt 0 ]; do case "$1" in --answer) answer="${2:-}"; shift 2 || exit 64 ;; *) shift ;; esac; done
-    [ -n "$answer" ] || { echo "ledger.sh waive: --answer \"<what the user said>\" is required" >&2; exit 64; }
+    design_reply "$answer" || { echo "ledger.sh waive: --answer \"<what the user said>\" is required" >&2; exit 64; }
     stamp_reply intent "waived: design" "$answer" || exit 1
     echo "waived: design (user's words recorded)" ;;
   revise)

@@ -17,8 +17,9 @@ A ledger is the durable account of what a feature means and what happened to it.
 ```
 
 - **Single writer:** only the conductor edits ledger state.
-- **Human agreement is quoted:** freezing intent requires the user’s actual
-  reply, not an agent-authored `approved: true` field.
+- **Human agreement is quoted.** The user's agreement to scope lives in
+  the intent. A separate [UI approval](../../ARCHITECTURE.md#77-design-review-in-chat)
+  in the log records their reply and the proposal version.
 - **Revisions are visible:** a revision marker reopens a frozen section until
   the user agrees again.
 - **Interruptions are stacked:** an incident can become active without losing

@@ -97,11 +97,11 @@ For repeated failures, isolate the cause before retrying.
 
 ## Design lifecycle
 
-Only UI delivery uses [browser review](../../ARCHITECTURE.md#77-design-review-surface).
-After the user approves, the server can stop. Changing the design file
-requires fresh approval. Implementing it in source keeps that approval
-and requires tests and review of the actual code. Only the user can
-decline visual review.
+Only UI delivery uses [design review in chat](workflow.md#5-visual-design).
+If the proposal or agreed intent changes while the user is reviewing it,
+show the new version and ask again. On resume, if the version originally
+shown is unknown, repeat the review. Logging a handoff or implementing
+the approved design leaves its approval intact.
 
 ## Deployment lifecycle
 

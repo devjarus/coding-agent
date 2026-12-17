@@ -4,7 +4,7 @@ Coding Agent implements an evidence-gated delivery pipeline for Claude Code
 and Codex. Role prompts coordinate the work, the ledger preserves decisions,
 and executable gates check the evidence before a change advances. The plugin
 runs from the checkout without a build step or persistent service.
-[Visual design review](#77-design-review-surface) uses a temporary local server.
+[UI design review](#77-design-review-in-chat) happens in the host chat.
 
 For a session handoff, start with the [state model](#4-state-model) and
 the [interrupted cart example](docs/concepts/lifecycle.md#interruption-lifecycle).
@@ -27,6 +27,7 @@ Conductor (primary engineer) ◄── skills on demand
       ├── Prototype → local output only
       │
       └── Delivery
+           ├── UI only    → proposal and user decision in chat
            ├── Researcher → findings and sources
            ├── Worker     → scoped changes
            └── Reviewer   → independent findings
@@ -35,8 +36,7 @@ Integrated project tree + .coding-agent/ state
       │
       ├── lib/    → ledger and recorded evidence
       ├── gates/  → current verdicts
-      ├── hooks/  → resume, tool and commit checks
-      └── UI delivery only → local browser review → comments and verdict
+      └── hooks/  → resume, tool and commit checks
 ```
 
 The consumer repository owns product code, tests, commands, conventions and
@@ -125,7 +125,7 @@ fresh clone gets the committed project docs and code but no local handoff.
 | Feature · [`<slug>/ledger.md`](templates/ledger.template.md) | What did the user agree to? The intent holds scope and commands. The plan and log hold steps, owners and handoff notes. | Conductor |
 | Feature · `<slug>/evidence.jsonl` | Which commands ran, against which files and intent, and with what result? | [record.sh](lib/record.sh) alone appends numbered results |
 | Feature · [`<slug>/review.md`](templates/review.template.md) | What did the independent reviewer find on the integrated change? | Conductor transcribes the review |
-| UI only · `<slug>/design.html`, `design-comments.json`, `design-verdict.json` | Which design did the user review and what did they decide? | Conductor or worker prepares the design. The [review app](#77-design-review-surface) saves feedback and the decision. |
+| UI only · `<slug>/design.md` or `<slug>/design.html` | What proposal did the user see? | Conductor or worker prepares one proposal. The conductor records [chat approval](#77-design-review-in-chat) in the feature log. |
 | Project · `history.md` | How did each feature end and what did we learn? | Conductor via `ledger.sh` appends the full summary at close |
 
 ### How the next action is decided
@@ -165,8 +165,8 @@ feature's log even when it stops proving the current change.
 |---|---|
 | Log a handoff or change a goal's priority | The same proof applies. A priority change affects which goal is suggested. |
 | Edit a tracked file, including docs, or add an unignored file | The working tree changes. Rerun the declared tests and renew required code review. |
-| Agree on revised acceptance criteria with `ca steer` | The intent changes even with identical files and commands. Renew tests and required review. |
-| Edit only the feature's `design.html` | Visual approval goes stale. The project tree stays the same. |
+| Agree on revised acceptance criteria with `ca steer` | The intent changes even with identical files and commands. Renew applicable chat approval, tests and review. |
+| Edit the saved proposal or switch between Markdown and HTML | The design version changes. Show it again for approval. The project tree stays the same. |
 | Stage or commit identical file contents at the same paths | Existing tests and review still apply. The staged diff has its own hygiene check. |
 
 [`tree_sha` and `intent_sha`](gates/lib.sh) identify the files and scope.
@@ -235,12 +235,11 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - `start --mode prototype` prints draft guidance without opening a feature.
   `preview -- <files>` lists existing local artifacts without executing them.
   Neither command records evidence or advances any gate.
-- `start` persists the delivery mode and optional requested worker model in
-  the intent. The lead applies the policy through host-native delegation.
-- The loop's mechanics as one command each: `next`, `start` (with lane, base
-  commit, and optionally frame + freeze), `frame`, `prove` (every declared tier),
-  `verdict`, `waive design`, `commit` (explicit paths → `clean?` → commit),
-  `close` and the optional `extract` command.
+- `start` saves the lane, base commit, mode and optional requested worker
+  model. It can also apply `frame` to record the agreed scope and plan.
+  The lead applies the policy through host-native delegation.
+- `design`, `approve design` and `waive design` handle [UI decisions](#77-design-review-in-chat).
+  `prove` runs every declared tier. `verdict` records independent code review.
 - `scripts/commit-paths.py` validates literal changed files before staging,
   preserving unrelated index entries and partial file edits. For complete,
   authorized quick changes, `commit --close` requires a summary and learning.
@@ -290,10 +289,9 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - `pass` and `n/a` exit zero. `block` exits non-zero.
 - Gate scripts only observe state.
 - `gates/lib.sh` owns root resolution, ledger parsing, hashing, evidence lookup,
-  declared tiers, intent tags, strict design-verdict verification, and the
-  pre-commit gate installer.
+  declared tiers, intent tags and the pre-commit gate installer.
 - Test, review, deploy and observe evidence must match the current tree
-  and intent. [Visual approval](#77-design-review-surface) has its own scope.
+  and intent. [Visual approval](#77-design-review-in-chat) has its own scope.
 - `reviewed?` lets the quick lane skip review only while the diff since the
   recorded `base` is ≤ 150 lines, there is no existing `review.md` and the
   intent requires no UI, consequential decision or deployment. The gate
@@ -328,29 +326,30 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   runs on either host.
 - Gates expose the workflow transitions independently of host hooks.
 
-### 7.7 Design-review surface
+### 7.7 Design review in chat
 
-The [implementation skill](skills/general/implementation/SKILL.md#user-facing-design-in-the-delivery-workflow)
-directs the conductor to start review only for UI delivery, unless the user
-explicitly declines it. Session startup and gate checks launch no server.
-Architecture discussions, prototypes and non-UI changes skip this path.
+For UI delivery, `ca design` calls [`scripts/design.py`](scripts/design.py)
+to compute a version from the active feature, agreed intent, filename
+and file contents. The conductor captures that version **before**
+[asking the user in chat](docs/concepts/workflow.md#5-visual-design).
+The user can inspect the actual UI. Approval covers the saved proposal.
 
-1. The conductor or worker prepares `.coding-agent/<slug>/design.html`.
-   This is the proposed UI. [`scripts/design-review.html`](scripts/design-review.html)
-   is the reusable app that displays it alongside the ledger.
-2. The conductor runs [`design-review.sh start`](scripts/design-review.sh).
-   The [Python server](scripts/design-review-server.py) listens on
-   `127.0.0.1` (default port 7341). It saves comments and the user's verdict
-   in the feature directory and hashes the files on disk at decision time.
-3. After approval, the conductor records `design-review.sh verify` through
-   `record.sh` and stops the server. [`designed?`](gates/designed.sh) reads
-   the files directly. It requires an approved verdict with zero open
-   comments, a matching `design_sha` and a successful design evidence entry.
-   The ledger digest is for audit. Logging work leaves approval intact.
+On explicit approval, `ca approve design` checks the version, logs the
+user's reply in `ledger.md` and records the design check via `record.sh`.
+[`designed?`](gates/designed.sh) rechecks the approval and evidence against
+the current proposal. A successful command alone cannot grant approval.
+An explicit waiver lives in the intent and expires on reframing. Reframe
+before switching from a waiver to an approval.
 
-An explicit waiver records the user's words in the intent. Reframing drops
-the waiver. Neither the browser decision nor a waiver establishes that the
-implemented UI works. Tests and independent review check the result.
+The review brief includes the approved version. The independent reviewer
+checks the implementation against that proposal. A new chat approval for a
+different version makes an older `reviewed-design:` stale even if the code
+is unchanged.
+
+For a feature without a chat decision, the gate still accepts an existing
+`design-verdict.json` approval with zero open comments, unchanged
+`design.html` and a successful browser verification record. No review
+server is needed.
 
 ### 7.8 Skills and templates
 
@@ -400,7 +399,7 @@ model.
 | Agent prose → gate | fabricated or stale success | evidence lookup bound to current tree and frozen test command |
 | Agent → `evidence.jsonl` | hand-written green lines | `record.sh` sole writer plus the evidence wall against accidental edits |
 | Worker → shared workspace | claiming another change | scoped paths + pre-dispatch snapshot |
-| Agent → human authority | mistaken or stale approval | Check quoted answers and the saved design verdict. The conductor is responsible for obtaining the user's actual decision. File hashes cannot establish who approved. |
+| Agent → human authority | mistaken or stale approval | The conductor must obtain the user's explicit decision. The gate checks the recorded version and reply. A digest cannot establish who replied. |
 | Concurrent recorders → evidence | interleaved JSON or duplicate ids | serialized append lock |
 | Source → commit | commit past an unmet gate | git pre-commit gate runs `framed?` … `clean?` |
 | Source → commit | hardcoded secrets, debugger statements, tracked coordinator state | staged-diff `clean?` gate (prints are left to review: a regex can't tell CLI output from debugging) |
@@ -423,7 +422,7 @@ coding-agent/
 ├── hooks/                  evidence wall, resume preflight, git pre-commit gate
 ├── skills/general/         five engineering skills
 ├── templates/              runtime + portable project-doc templates
-├── scripts/                runtime helpers, dependency checks, design review, validation
+├── scripts/                runtime helpers, dependency checks, validation
 ├── test                    quick checks, full checks and benchmark entry point
 ├── evals/                  behavioral scenarios, fixtures and graders
 ├── bench/                  comparative benchmarks, scoring and published results
@@ -439,8 +438,7 @@ for open decisions.
 ## 10. Intentional constraints
 
 - Markdown prompts, Bash scripts and Python standard-library helpers.
-- No database, persistent service or build step. Browser design review starts
-  a temporary server on localhost.
+- No database, bundled review server or build step.
 - Three runtime primitives only: ledger, evidence, gate.
 - Prompts guide judgment. Gates enforce mechanically verifiable claims.
 - Coordinator state stays local. Product code and portable docs remain ordinary

@@ -35,46 +35,40 @@ json_str() {
     || printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 }
 
-# Validate one artifact against the browser design-review verdict. A present
-# verdict is strict: malformed JSON, open comments, a missing digest, or changed
-# bytes all return a reason. The caller treats any non-empty reason as failure.
-verify_design_verdict() { # feature_dir artifact_file verdict_key
-  local dir="$1" artifact="$2" key="$3" vfile="$1/design-verdict.json"
-  [ -f "$vfile" ] || { echo "no design-verdict.json"; return 0; }
-  command -v python3 >/dev/null 2>&1 || {
-    echo "python3 is required for strict design-verdict verification"; return 0;
-  }
-  python3 - "$vfile" "$dir/$artifact" "$artifact" "$key" <<'PY'
-import hashlib, json, os, sys
-vfile, path, artifact, key = sys.argv[1:]
-try:
-    with open(vfile, encoding="utf-8") as f:
-        verdict = json.load(f)
-except (OSError, ValueError) as exc:
-    print("cannot parse design-verdict.json: %s" % exc)
-    raise SystemExit(0)
-if verdict.get("verdict") != "approved":
-    print("design-verdict.json is not approved")
-    raise SystemExit(0)
-if verdict.get("comments_open") != 0:
-    print("design-verdict.json is missing a zero-open-comments proof")
-    raise SystemExit(0)
-recorded = verdict.get(key)
-if not isinstance(recorded, str) or len(recorded) != 64:
-    print("design-verdict.json is missing a valid %s for %s" % (key, artifact))
-    raise SystemExit(0)
-if not os.path.isfile(path):
-    print("approved artifact is missing: %s" % artifact)
-    raise SystemExit(0)
-h = hashlib.sha256()
-with open(path, "rb") as f:
-    for chunk in iter(lambda: f.read(65536), b""):
-        h.update(chunk)
-actual = h.hexdigest()
-if recorded != actual:
-    print("%s changed after approval (verdict %s, current %s)" %
-          (artifact, recorded[:8], actual[:8]))
-PY
+# Read the active UI proposal. Approval is scoped to the intent and proposal,
+# so implementing the design in project files leaves the user's decision valid.
+ca_design() { # version | verify <version> | gate
+  local dir intent
+  dir="$(ca_feature_dir)" || return 1
+  intent="$(ca_intent_sha "$dir/ledger.md")" || return 1
+  python3 -ISB "$CA_PLUGIN_ROOT/scripts/design.py" "$dir" "$intent" "$@"
+}
+
+# Reject empty text and unfilled examples. The conductor must still judge
+# whether the actual chat reply is an explicit approval or waiver.
+design_reply() {
+  local placeholder='^[[:space:]]*<[^<>]*>[[:space:]]*$'
+  [[ "$1" =~ [^[:space:]] && ! "$1" =~ $placeholder ]]
+}
+
+design_waiver() {
+  local line
+  line="$(ledger_section "$(ca_ledger)" intent | strip_comments | grep '^> waived: design @' | tail -1)"
+  local pattern='^> waived: design @[^[:space:]]+ — user said: "(.*)"$'
+  [[ "$line" =~ $pattern ]] || return 1
+  local reply="${BASH_REMATCH[1]}"
+  design_reply "$reply" && printf '%s\n' "$reply"
+}
+
+# designed? checks the proposal itself. Pass the same approval to the
+# independent reviewer, even if only the design changed since their review.
+review_design_version() {
+  local version
+  version="$(ledger_section "$1" log | awk '/^> approved: design / {v=$4} END {print v}')" || return 1
+  [ -n "$version" ] || return 0
+  if intent_touches ui && ! design_waiver >/dev/null; then
+    printf '%s\n' "$version"
+  fi
 }
 
 # Emit a gate verdict as one JSON line and set the exit code.
