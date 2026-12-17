@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from worker_eval import COUNTERS, FLOW, FORMATS, PHASES, TEAMS, WIDTH, measured_sum
-from team_usage import BOOKING_BUILDERS, TOKENS, inspect_phase, team_summary
+from team_usage import BOOKING_BUILDERS, COMPONENTS, TOKENS, fulfillment_builders, inspect_phase, team_summary
 
 
 def number(value, decimal=False):
@@ -51,7 +51,7 @@ def trial(root, arm, rep, verify=None, task='exports'):
     except (OSError, KeyError, ValueError, TypeError):
         return [arm, rep, 'invalid']
 
-    rollbacks = ('booking',) if task == 'booking' else FORMATS
+    rollbacks = {'booking': ('booking',), 'fulfillment': COMPONENTS, 'exports': FORMATS}[task]
     scores, outcomes = zip(*(phase(p, rollbacks) for p in rows + [{}] * (len(PHASES) - len(rows))))
     if None in outcomes:
         status = 'incomplete'
@@ -85,6 +85,8 @@ def trial(root, arm, rep, verify=None, task='exports'):
         teams = [p.get('team', {}) for p in rows]
         if verify:
             roles = {'builders': BOOKING_BUILDERS} if task == 'booking' else {}
+            if task == 'fulfillment':
+                roles['builders'] = fulfillment_builders(verify['workers'])
             teams = [inspect_phase(path.parent / Path(p).stem / '0/events.jsonl', arm,
                                    verify['model'], verify.get('worker_model'), **roles) for p in PHASES]
         summary = team_summary(teams)
@@ -94,6 +96,8 @@ def trial(root, arm, rep, verify=None, task='exports'):
         for key in ('credits', 'lead_credits'):
             amount = summary.get(key)
             out.append('?' if amount is None else f'{amount:.3f}')
+        if task == 'fulfillment':
+            out.append('/'.join(number(t.get('overlap_s'), True) for t in teams) if arm != 'solo' else 'n/a')
     return out
 
 
@@ -101,7 +105,7 @@ def report(root, verify=False):
     plan = json.loads((root / 'plan.json').read_text())
     arms, reps = plan['arms'], plan['reps']
     task = plan.get('task', 'exports')
-    if task not in ('exports', 'booking'):
+    if task not in ('exports', 'booking', 'fulfillment'):
         raise ValueError('unknown task')
     if (not isinstance(arms, list) or not arms or any(a not in WIDTH for a in arms)
             or len(arms) != len(set(arms)) or type(reps) is not int or reps < 1):
@@ -110,10 +114,17 @@ def report(root, verify=False):
     if set(arms).intersection(TEAMS):
         header += ['staffing', *('team_' + k for k in TOKENS), 'team_requests', 'lead_requests',
                    'team_est_credits', 'lead_est_credits']
+    if task == 'fulfillment':
+        fulfillment_builders(plan['workers'])  # Reject schedules with an unknown width.
+        header.append('all_worker_overlap_s')
     lines = [f"{root} | {task} | {plan['host']} | requested {plan['model']} | {plan.get('host_version', '?')}",
-             'Status grades artifacts only. Phases show hidden checks, unit tests and rollbacks caught. Peak = host processes.',
+             'Status grades artifacts only. Phases show hidden checks, unit tests and regressions caught. Peak = host processes.',
              'Raw top-level counters. Team totals include children. ? = unknown. child_calls includes waits.',
              '\t'.join(header)]
+    if task == 'fulfillment':
+        lines[0] += f" | workers per team {plan['workers']}"
+        if 'mixed' in arms:
+            lines[0] += f" | mixed workers {plan['worker_model']}"
     for rep in range(1, reps + 1):
         for arm in arms:
             row = trial(root, arm, rep, plan if verify else None, task)

@@ -1,5 +1,84 @@
 # v8 candidate (2026-12-16)
 
+## Parallel fulfillment service in rc.14
+
+The [fulfillment benchmark](parallel/README.md#fulfillment-service) gives
+the team four independent components with stable interfaces. The lead
+integrates them while workers implement and test their own components.
+The first request delivers an order. The second adds lot recalls, route
+constraints, partial refunds and batch dispatch in a fresh session with
+the same checkout and ledger.
+
+### Speed and cost through independent review
+
+| Builders | First request | Follow-up | Total | Est. credits | Lead requests | All requests |
+|---|---:|---:|---:|---:|---:|---:|
+| Astra builds directly | 322.6 s | 198.2 s | 520.8 s | 52.73 | 35 | 45 |
+| Two Luna | 278.7 s | 251.8 s | 530.5 s | 68.02 | 71 | 124 |
+| Four Luna | 248.8 s | 168.2 s | 417.1 s | 57.02 | 60 | 137 |
+| Four Astra | 268.4 s | 187.4 s | 455.9 s | 97.81 | 59 | 121 |
+
+| Builders | Lead credits | Worker credits | Review credits | All workers active during first request | During follow-up |
+|---|---:|---:|---:|---:|---:|
+| Astra builds directly | 41.58 | — | 11.15 | — | — |
+| Two Luna | 53.80 | 0.56 | 13.66 | 86.0 s | 73.3 s |
+| Four Luna | 42.66 | 0.76 | 13.60 | 52.6 s | 30.9 s |
+| Four Astra | 41.49 | 41.27 | 15.05 | 54.9 s | 42.6 s |
+
+Four Luna workers saved 104 seconds (20%) over direct implementation for
+4.29 additional estimated credits (8%). Most of the extra cost came from
+the lead and review. Compared with four Astra workers, four Luna workers
+saved 39 seconds and 40.79 credits (42%). The role breakdown explains why.
+The two leads used nearly the same number of requests, while worker costs
+differed by 40.51 credits.
+
+Compared with two Luna workers, four saved 113 seconds (21%) and 11.00
+credits (16%). Both teams used less than one credit for coding workers.
+The two-worker lead used 11 more model requests and spent 11.14 additional
+credits. Its follow-up needed a second review turn. All leads needed two
+review turns on the initial request. Differences in repairs and host
+latency can matter at this sample size.
+
+The direct build reached the first review in 256 seconds. Four Luna
+workers reached it in 170 seconds. On the follow-up those times were
+161 and 135 seconds. The work saved before review was larger on the
+first request. In the [booking pilot](#coordinator-overhead-on-the-booking-engine-in-rc13)
+the same lead built faster alone. The results support testing parallelism
+when interfaces and ownership are clear. This comparison does not isolate
+project size from independence.
+
+### Quality and measurement
+
+All four setups passed 66/66 hidden checks initially and 107/107 on the
+follow-up, including the original 66. All submitted suites passed, and
+component tests caught all eight injected faults per setup. Each phase
+passed replay of unit and review evidence for its own intent and code.
+Every setup passed the eight upgrade checks on two existing orders,
+2,000 generated cases and four exploratory checks. Separate stress tests
+compared 1,000 timetables with exhaustive search and checked 1,000
+partial-refund sequences. Four exploratory checks came from issues raised
+during the pilot, covering JSON errors in two CLIs, large queue priorities
+and an inventory read during expiry. They leave the original scores intact.
+
+Each setup ran once on Codex CLI 0.178.0-alpha.5. The sequential order
+was four Luna, direct, four Astra and two Luna. Each used
+GPT-6.3 Astra as lead at medium effort and a separate Astra reviewer.
+The lower-cost workers used GPT-6 Luna. The runner used rc.13 runtime
+files with an experimental four-worker ceiling in a private copy for the
+first three runs. The two-worker trial used unmodified rc.13 files.
+The pilot retained two instances of “both” in the four-Astra guidance. The exact role
+assignments and linked sessions confirmed all four workers. The reusable
+runner now uses consistent wording. Time includes proof, review and repairs,
+and excludes hidden grading, commits and deployment. The overlap columns
+measure the common part of the workers' initial assignments. We also
+checked for tool activity by the lead and every worker in that window.
+This shows concurrent work at the host level. Server scheduling is unknown.
+
+Costs apply the [OpenAI Standard rates](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business)
+to verified per-role usage. Actual charges were unavailable. Each total
+uses unrounded measurements. This pilot keeps the published two-worker
+limit. A change to that default needs [repeated trials and controls](GOAL.md#when-to-try-more-workers).
+
 ## Coordinator overhead on the booking engine in rc.13
 
 The [booking comparison](parallel/README.md#booking-engine) used Codex CLI

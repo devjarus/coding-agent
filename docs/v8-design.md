@@ -1,6 +1,6 @@
 # Coding Agent v8 design
 
-**Updated in 8.0.0-rc.13.** Keep one engineer in charge.
+**Updated in 8.0.0-rc.14.** Keep one engineer in charge.
 Use a script for a known operation, a separate context for a costly search and
 parallel workers only when the work can proceed independently. Spend the
 coordination budget on decisions that survive a restart.

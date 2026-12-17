@@ -149,7 +149,71 @@ tests to catch an off-by-one availability count and a cancellation that
 always returns zero. Only assertion failures count. This supplemental
 check uses no model calls and leaves the live reports unchanged.
 
-## What counts as a pass
+## Fulfillment service
+
+Use `--task fulfillment` to give the workers separate APIs, data and test
+files. This experiment changes the Fast worker limit only in a disposable
+plugin copy. Four workers each own one row below. With `--workers 2` the
+normal limit applies and each worker owns two rows.
+
+| Component | First request | Follow-up | Paired owner |
+|---|---|---|---|
+| Stock | Reserve lots in expiry order, release and ship | Recall lots and audit quantities | `stock_routes` |
+| Routes | Plan a shipment through a freight timetable | Apply constraints and find alternative routes | `stock_routes` |
+| Billing | Allocate invoice discounts and taxes | Credit partial returns | `billing_outbox` |
+| Outbox | Lease durable messages, retry and expire | Claim batches atomically and recover dead letters | `billing_outbox` |
+
+The selected lead integrates the [order flow](../fulfillment/phase1.md)
+and writes its tests while workers build. The [second request](../fulfillment/phase2.md)
+arrives in a new session with the same checkout, earlier contracts and ledger.
+The lead handles review repairs. In `solo` the lead also builds the four
+components. All three setups require independent review on the lead model.
+
+Start with the plans below. Add `--live` to each evaluator command to use quota.
+The first requests six lead sessions, sixteen worker sessions and six
+reviews. The second requests two leads, four workers and two reviews.
+
+```bash
+python3 -IB bench/worker_eval.py --task fulfillment --workers 4 --model LEAD \
+  --worker-model LIGHT --arms mixed solo team --timeout 1500
+python3 -IB bench/worker_eval.py --task fulfillment --workers 2 --model LEAD \
+  --worker-model LIGHT --arms mixed --timeout 1500
+python3 -IB bench/worker_report.py --verify-teams /four/results /two/results
+python3 -IB bench/fulfillment/upgrade.py /four/results/mixed-1 /two/results/mixed-1
+python3 -IB bench/fulfillment/upgrade.py --stress /four/results/mixed-1 /two/results/mixed-1
+```
+
+The first grade covers 66 hidden checks. The second covers 107 including
+the original 66. Every submitted suite must pass alone and in discovery.
+The grader also changes one public result per component in a separate
+process. Only assertion failures in that component's own tests earn credit.
+An import error or a failing integration test cannot substitute for one.
+The runner archives each phase's proof and review separately in the private
+results directory.
+
+The separate `upgrade.py` probe creates two pending orders with the original
+code and dispatches them with the new code against the same databases.
+It checks availability, held stock, queued payloads, order and acknowledgement.
+It leaves the live score unchanged. Pass each trial directory to the probe.
+
+The optional `--stress` run checks the second snapshot in isolation. It
+compares quotes and alternatives to exhaustive search on 1,000 generated
+timetables, then splits 1,000 invoices into three returns each and checks
+rounding, shipping and cumulative credit. Each case uses its own seed
+from 0 through 999. The output lists the first failing seeds. Four additional
+checks replay issues raised by participants in the pilot. They exercise
+malformed JSON nested 2,000 levels deep in both CLIs, ordering adjacent
+priorities above the signed SQLite integer range, and a concurrent receipt
+during an inventory read at expiry. Treat these as exploratory probes.
+The last covers a single interleaving and uses a bounded wait for the writer.
+
+`all_worker_overlap_s` gives seconds per phase from the last worker's start
+to the first worker's initial completion. A positive value means all assigned
+worker tasks were open together. Later follow-ups cannot create overlap.
+The CLI still runs one top-level process per phase. Compare the full
+elapsed times, including integration, proof, repairs and review.
+
+## What counts as a pass for exports
 
 1. A fresh session implements [four exports](phase1.md). Every builder
    gets a separate copy of the same seed. The orchestrator checks the
@@ -183,8 +247,8 @@ only plugin files into the workflow snapshot and never supplies the hidden
 suites in a worker checkout. For blind trials, keep the original benchmark
 checkout outside the host's readable paths.
 
-- Each phase shows hidden checks, unit status and rollbacks caught out of
-  four exporters or one booking package.
+- Each phase shows hidden checks, unit status and regressions caught across
+  four exporters, one booking package or four fulfillment components.
   Peak counts overlapping top-level CLI processes per phase. A width mismatch
   invalidates a scaling comparison. Process overlap does not measure simultaneous
   inference on the provider's servers.

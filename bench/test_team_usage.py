@@ -8,9 +8,10 @@ import unittest
 from uuid import uuid4
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from team_usage import inspect_phase
+from team_usage import fulfillment_builders, inspect_phase
 
 LEAD, WORKER = 'gpt-6.3-astra', 'gpt-6-luna'
+FULFILLMENT = {2: ('stock_routes', 'billing_outbox'), 4: ('stock', 'routes', 'billing', 'outbox')}
 
 
 def usage(n):
@@ -31,7 +32,7 @@ def write(path, rows):
 
 
 class TeamUsage(unittest.TestCase):
-    def inspect(self, arm='mixed', fault=None):
+    def inspect(self, arm='mixed', fault=None, *, width=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             project = root / (arm + '-1') / 'integrated'
@@ -43,12 +44,17 @@ class TeamUsage(unittest.TestCase):
             main = str(uuid4())
             stream = [dict(type='thread.started', thread_id=main), dict(type='turn.started')]
             calls = []
-            roles = [('csv_xml', 2, 8), ('json_html', 3, 9)] if arm != 'solo' else []
+            builders = FULFILLMENT[width] if width else ('csv_xml', 'json_html')
+            roles = [(name, i+2, i+8) for i, name in enumerate(builders)] if arm != 'solo' else []
             roles.extend([('reviewer', 15, 18), ('lead', 0, 20)])
             for name, start, end in roles:
                 child = name != 'lead'
                 ident = str(uuid4()) if child else main
-                model = WORKER if arm == 'mixed' and name in ('csv_xml', 'json_html') else LEAD
+                model = WORKER if arm == 'mixed' and name in builders else LEAD
+                if fault == 'three-only' and name == 'outbox':
+                    start, end = 8, 12  # Starts exactly as stock finishes.
+                if fault == 'outbox-active' and name == 'reviewer':
+                    start = 10  # Only outbox still has work in progress.
                 if fault == 'early' and name == 'reviewer':
                     start = 6
                 if fault in ('serial', 'later') and name == 'json_html':
@@ -102,7 +108,32 @@ class TeamUsage(unittest.TestCase):
                       sorted(rows, key=lambda row: row['timestamp']))
             stream.append(dict(type='turn.completed', usage=usage(2)))
             write(events, stream)
-            return inspect_phase(events, arm, LEAD, WORKER, sessions=sessions)
+            options = {'builders': fulfillment_builders(width)} if width else {}
+            return inspect_phase(events, arm, LEAD, WORKER, sessions=sessions, **options)
+
+    def test_fulfillment_pairs_and_four_workers(self):
+        for width, overlap in ((2, 5), (4, 3)):
+            for arm, model, cost in (('mixed', WORKER, 0.0076), ('team', LEAD, 0.604)):
+                with self.subTest(width=width, arm=arm):
+                    result = self.inspect(arm, width=width)
+                    self.assertTrue(result['verified'], result['issues'])
+                    self.assertEqual(result['overlap_s'], overlap)
+                    self.assertEqual(result['requests'], 2 * (width + 2))
+                    self.assertAlmostEqual(result['credits'], 2 * 0.604 + width * cost)
+                    self.assertEqual({r['name']: r['model'] for r in result['roles']},
+                                     dict(dict.fromkeys(FULFILLMENT[width], model), lead=LEAD, reviewer=LEAD))
+
+    def test_fulfillment_four_workers_require_common_overlap(self):
+        result = self.inspect(width=4, fault='three-only')
+        self.assertFalse(result['verified'])
+        self.assertEqual(result['overlap_s'], 0)
+        self.assertIn('workers did not overlap', result['issues'])
+
+    def test_fulfillment_reviewer_waits_for_the_last_worker(self):
+        result = self.inspect(width=4, fault='outbox-active')
+        self.assertFalse(result['verified'])
+        self.assertEqual(result['overlap_s'], 3)
+        self.assertIn('review started before workers finished', result['issues'])
 
     def test_only_response_deltas_count(self):
         result = self.inspect()

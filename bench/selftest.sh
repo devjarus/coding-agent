@@ -6,7 +6,7 @@
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fail=0
-for tdir in "$HERE"/tasks/*/ "$HERE/redesign/" "$HERE/parallel/"; do
+for tdir in "$HERE"/tasks/*/ "$HERE/redesign/" "$HERE/parallel/" "$HERE/fulfillment/"; do
   task="$(basename "$tdir")"
   # Only scored phases (an interrupted phase has no hidden suite of its own).
   phases="$(python3 -c 'import json,sys

@@ -11,6 +11,15 @@ from credit_estimate import estimate
 TOKENS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
 BUILDERS = ('csv_xml', 'json_html')
 BOOKING_BUILDERS = ('lifecycle', 'policy')
+COMPONENTS = ('stock', 'routes', 'billing', 'outbox')
+
+
+def fulfillment_builders(width):
+    if width == 4:
+        return COMPONENTS
+    if width == 2:
+        return ('stock_routes', 'billing_outbox')
+    raise ValueError('expected two or four fulfillment workers')
 
 
 def _check(ok, message):
@@ -135,12 +144,13 @@ def inspect_phase(path, arm, lead, worker, sessions=None, *, builders=BUILDERS):
         for name, model in expected.items():
             _check(actual[name]['model'] == model, 'unexpected model for ' + name)
         if arm != 'solo':
-            a, b = (actual[k] for k in builders)
+            workers = [actual[k] for k in builders]
             # Later follow-ups cannot turn a serial initial assignment into parallel work.
-            overlap = min(a['first_end'], b['first_end']) - max(a['start'], b['start'])
+            overlap = min(r['first_end'] for r in workers) - max(r['start'] for r in workers)
             measured['overlap_s'] = round(max(0, overlap), 3)
             _check(measured['overlap_s'] > 0, 'workers did not overlap')
-            _check(actual['reviewer']['start'] >= max(a['end'], b['end']), 'review started before workers finished')
+            _check(actual['reviewer']['start'] >= max(r['end'] for r in workers),
+                   'review started before workers finished')
         measured['verified'] = True
     except (KeyError, ValueError, IndexError, OSError, StopIteration, TypeError, AttributeError) as exc:
         measured['issues'].append(str(exc) if type(exc) is ValueError else 'incomplete host telemetry')

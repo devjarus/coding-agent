@@ -11,8 +11,14 @@ import sys
 import tempfile
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from team_usage import COMPONENTS
+
 TASK = HERE / 'parallel'
 BOOKING = HERE / 'tasks/complex-booking-engine'
+FULFILLMENT = HERE / 'fulfillment'
+FULFILLMENT_FILES = {prefix + name + '.py' for name in (*COMPONENTS, 'fulfill')
+                     for prefix in ('', 'test_')}
 FORMATS = ('csv', 'json', 'xml', 'html')
 UNIT_COMMAND = 'python3 -B -m unittest discover'
 ALLOWED = {'.gitignore', 'exports.py'} | {
@@ -94,6 +100,17 @@ def grade_booking(files, phase, previous):
         unit_green=green, detected_regressions=['booking'] if caught else []))
 
 
+def grade_fulfillment(files, phase, previous):
+    """Grade integration independently from the tests each component owner supplied."""
+    if files.keys() - FULFILLMENT_FILES - {'.gitignore'} or phase not in ('phase1.md', 'phase2.md'):
+        raise ValueError('unexpected fulfillment phase or path')
+    with tempfile.TemporaryDirectory(prefix='ca-suite-') as tmp:
+        root = Path(tmp).resolve()
+        _restore(root / 'app', files)
+        result = json.loads(isolated(root, 'component', phase))
+    return _hidden(files, phase, FULFILLMENT, result)
+
+
 def _hidden(files, phase, task, unit):
     # Use a fresh copy for the independent hidden oracle.
     with tempfile.TemporaryDirectory(prefix='ca-hidden-') as tmp:
@@ -107,6 +124,8 @@ def _hidden(files, phase, task, unit):
         score = json.loads(isolated(root, 'hidden', phase))
     if score.get('error') or not score.get('total'):
         raise ValueError('missing hidden score')
+    if task == FULFILLMENT:
+        unit['suites'] = score['suites']
     return dict(passed=score['passed'], total=score['total'], by_tag=score['by_tag'], **unit)
 
 
@@ -137,7 +156,7 @@ def review_after_proof(lines, intent, tree, reviewer):
             times['test'] <= int(starts[-1]) <= int(reviewer['end']) <= times['review'])
 
 
-def pipeline_receipts(project, files, seed_git, reviewer=None, *, task=TASK):
+def pipeline_receipts(project, files, seed_git, reviewer=None, *, task=TASK, archive=None):
     """Replay unit evidence and the review gate with Git state saved before any host ran."""
     state = project / '.coding-agent'
 
@@ -148,6 +167,8 @@ def pipeline_receipts(project, files, seed_git, reviewer=None, *, task=TASK):
         return path.read_bytes()
 
     allowed = all(map(valid_booking_path, files)) if task == BOOKING else files.keys() <= ALLOWED
+    if task == FULFILLMENT:
+        allowed = files.keys() <= FULFILLMENT_FILES | {'.gitignore'}
     if state.is_symlink() or not allowed:
         return None, 'unknown'
     try:
@@ -166,6 +187,9 @@ def pipeline_receipts(project, files, seed_git, reviewer=None, *, task=TASK):
             review = state / name / 'review.md'
             if review.exists() or review.is_symlink():
                 (copy / 'review.md').write_bytes(read(review))
+            if archive:
+                # Retain the bounded, validated phase receipts before steering replaces the ledger.
+                shutil.copytree(copy.parent, archive / '.coding-agent')
             check = """source "$1" && [ "$(declared_test_command unit)" = "$2" ] &&
                 declared_tiers | grep -qx unit &&
                 tree=$(ca_tree_sha) && evidence_match_tier test unit "$tree" "$2" >/dev/null &&
@@ -234,5 +258,7 @@ if __name__ == '__main__':
     commands = {'probe': ['-c', 'print("ready")'], 'unit': ['-c', UNIT],
                 'booking-unit': ['-c', BOOKING_UNIT],
                 'hidden': ['score.py', '.', 'app', *args]}
+    if mode == 'component':
+        commands[mode] = ['-c', (FULFILLMENT / 'mutations.py').read_text(), *args]
     sys.exit(run(['/usr/bin/python3', '-IB', *commands[mode]], Path(project), [],
                  {'PATH': '/usr/bin:/bin', 'LANG': 'en_US.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1'}))

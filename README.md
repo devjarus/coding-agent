@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.13-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.14-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -230,6 +230,9 @@ checks which models performed the work, compares estimated credits and
 times the complete workflow through independent review. The
 [booking benchmark](bench/parallel/README.md#booking-engine) adds shared
 SQLite state, a follow-up migration and checks for tests that catch regressions.
+The [fulfillment benchmark](bench/parallel/README.md#fulfillment-service)
+compares direct implementation with two or four coding workers. It measures
+how long all the workers overlap and tests the integrated service after a change.
 See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
 [documentation index](docs/README.md), [contributor guide](AGENTS.md),
 [contributing](CONTRIBUTING.md) and [benchmark goals](bench/GOAL.md).

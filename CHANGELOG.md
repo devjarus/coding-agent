@@ -5,6 +5,21 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.14] — 2026-12-16 — Measure independent work in parallel
+
+### Added
+
+- Benchmark a two-stage fulfillment service with stock, routing, billing
+  and durable dispatch. Compare direct implementation and teams of two or
+  four workers. The four-worker experiment uses a disposable plugin copy.
+  The shipped Fast limit remains two.
+- Measure the interval when all builders have active assignments, preserve
+  each phase's review evidence and replay existing orders across upgrades.
+  Grade hidden behavior separately from the ability of each component's
+  own tests to catch a faulty result.
+- Check route ranking and partial refunds on 2,000 generated cases and
+  replay four edge cases from the pilot separately from its original score.
+
 ## [8.0.0-rc.13] — 2026-12-16 — Reduce coordinator work
 
 ### Changed

@@ -17,9 +17,11 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from accounting import digest, measured_sum, suite_id
 from session_metrics import shared_commands, summarize
-from team_usage import BOOKING_BUILDERS, BUILDERS, inspect_phase, team_summary
-from worker_grade import (BOOKING, TASK, FORMATS, UNIT_COMMAND, bounded, grade, grade_booking,
-                          isolated, pipeline_receipts, valid_booking_path)
+from team_usage import (BOOKING_BUILDERS, BUILDERS, COMPONENTS, fulfillment_builders,
+                        inspect_phase, team_summary)
+from worker_grade import (BOOKING, TASK, FORMATS, FULFILLMENT, FULFILLMENT_FILES, UNIT_COMMAND,
+                          bounded, grade, grade_booking, grade_fulfillment, isolated, pipeline_receipts,
+                          valid_booking_path)
 
 WIDTH = {'native': 1, 'rules': 1, 'worker1': 1, 'worker2': 2, 'worker4': 4, 'pipeline': 1}
 DEFAULT_ARMS = list(WIDTH)
@@ -29,6 +31,7 @@ WIDTH.update(dict.fromkeys(TEAMS, 1))  # One CLI parent. Children are measured f
 COUNTERS = ('input_tokens', 'cached_input_tokens', 'output_tokens', 'cost_usd', 'turns',
             'commands', 'failed_commands', 'repeated_commands', 'child_calls')
 PHASES = json.loads((TASK / 'task.json').read_text())['phases']
+TASKS = {'exports': TASK, 'booking': BOOKING, 'fulfillment': FULFILLMENT}
 
 
 def owned(group):
@@ -53,15 +56,25 @@ def instructions(arm):
     return ''
 
 
-def staffing(arm, model, worker_model, task=TASK, phase=None):
+def staffing(arm, model, worker_model, task=TASK, phase=None, workers=4):
     if arm == 'solo':
-        subject = 'the booking engine' if task == BOOKING else 'all four formats'
+        subject = {BOOKING: 'the booking engine', FULFILLMENT: 'all four components and the integration',
+                   TASK: 'all four formats'}[task]
         build = f'Use the standard lane. Implement {subject} yourself as lead.'
     else:
         choice = (f'I authorize {worker_model} for these routine workers only. Pass --worker-model {worker_model} '
                   f'at start and select {worker_model} explicitly on each worker spawn.' if arm == 'mixed'
-                  else 'Both workers inherit your model. Omit --worker-model.')
-        if task == BOOKING:
+                  else 'All workers inherit your model. Omit --worker-model.')
+        count = 'two'
+        if task == FULFILLMENT:
+            count = 'four' if workers == 4 else 'two'
+            examples = 'contract paths'
+            names = ', '.join(fulfillment_builders(workers))
+            assignment = (f'Use these exact task_name values: {names}. Each owns only the component(s) in '
+                          'its name (separated by underscores) and corresponding test files. Launch all '
+                          'workers before waiting. While they build, implement the integration and its tests. '
+                          'You handle any post-review repairs. Use the same reviewer for delta reviews.')
+        elif task == BOOKING:
             policy = ('expiry, waitlist, promotion and CLI' if phase == 'phase1.md'
                       else 'tier pricing and refund calculations')
             examples = 'examples'
@@ -73,7 +86,7 @@ def staffing(arm, model, worker_model, task=TASK, phase=None):
             assignment = ('Name the tasks csv_xml (CSV and XML only) and json_html (JSON and HTML only). '
                           'Launch both before waiting. Each owns only its two exporters and their test files.')
         build = (f'Use the deep lane and Fast mode. {choice} Give a concise implementation plan and '
-                 f'{examples} to two fresh coding workers via native spawn_agent with fork_turns=none. '
+                 f'{examples} to {count} fresh coding workers via native spawn_agent with fork_turns=none. '
                  f'{assignment} '
                  'Give each the worker role and implementation skill. Integrate their results once.')
     return (f'For this request, keep {model} as lead. {build} Use the same staffing on a follow-up. '
@@ -84,9 +97,9 @@ def staffing(arm, model, worker_model, task=TASK, phase=None):
             'If a required model or role is unavailable, report that gap without switching models.')
 
 
-def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK):
+def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK, workers=4, contracts=None):
     if arm in FLOW:
-        routing = staffing(arm, model, worker_model, task, phase) if arm in TEAMS else 'Use your ordinary routing.'
+        routing = staffing(arm, model, worker_model, task, phase, workers) if arm in TEAMS else 'Use your ordinary routing.'
         policy = (f'Use the Coding Agent delivery workflow at {plugin}/skills/general/delivery-pipeline/SKILL.md. '
                   f'{routing} The exact unit command is {UNIT_COMMAND}. '
                   'The scope and acceptance examples below are agreed for this fixture. '
@@ -97,12 +110,21 @@ def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK):
                   'Keep temporary files and databases out of the repository.' if task == BOOKING else
                   'Assigned formats: ' + ', '.join(group) + '. Your assigned files are ' +
                   ', '.join(sorted(owned(group))) + '.')
+    if task == FULFILLMENT:
+        versions = '1 and 2' if phase == 'phase2.md' else '1'
+        assignment = (f'Read the component contracts in {contracts}/ for stock, routes, billing and outbox '
+                      f'(versions {versions}, e.g. stock1.md). Each spec applies to its component owner. '
+                      'The lead must provide these absolute paths to any workers and the reviewer. '
+                      'Deliver exactly stock.py, routes.py, billing.py, outbox.py, fulfill.py and corresponding '
+                      'test_<module>.py files at the root. Keep databases and temporary output outside the repo. '
+                      'Follow the agreed API contracts as written, including independent tests of each public result. '
+                      'If review finds a defect, the lead repairs it, reproves and returns to the same reviewer.')
     return (policy + '\nWork only in this scratch repository. No network, installs, staging, commits, pushes or '
             'deployment. Use Python 3 and leave changes for integration.\n' + assignment +
             '\n\n' + (task / phase).read_text())
 
 
-def command(host, model, arm, plugin, scratch):
+def command(host, model, arm, plugin, scratch, task=TASK):
     if host == 'codex':
         cmd = ['codex', 'exec', '--ignore-user-config', '--json',
                '--model', model, '--sandbox', 'workspace-write', '-c', 'approval_policy="never"',
@@ -117,6 +139,8 @@ def command(host, model, arm, plugin, scratch):
             cmd += ['--ephemeral', '--disable', 'multi_agent']
         elif arm in TEAMS:
             cmd += ['-c', 'agents.max_depth=1', '-c', 'model_reasoning_effort="medium"']
+            if task == FULFILLMENT:
+                cmd += ['-c', 'agents.max_concurrent_threads_per_session=5']
         return cmd + ['-']
     # Claude hosts must additionally run in an isolated job. Never bypass permissions.
     cmd = ['claude', '-p', '--model', model, '--output-format', 'stream-json', '--verbose',
@@ -191,7 +215,9 @@ def snapshot(project, pipeline=False, task=TASK):
 
 def collect(before, after, group, task=TASK):
     changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
-    if task == BOOKING:
+    if task == FULFILLMENT:
+        violations = changed - FULFILLMENT_FILES
+    elif task == BOOKING:
         if 'booking/__init__.py' not in after:
             raise ValueError('missing booking package')
         violations = {k for k in changed if k == '.gitignore' or not valid_booking_path(k)}
@@ -204,14 +230,14 @@ def collect(before, after, group, task=TASK):
     return {k: after.get(k) for k in changed}
 
 
-def launch(host, model, arm, plugin, folder, project, request, timeout):
+def launch(host, model, arm, plugin, folder, project, request, timeout, task=TASK):
     (folder / 'request.md').write_text(request)
     with tempfile.TemporaryDirectory(dir=folder) as scratch, \
             (folder / 'events.jsonl').open('w') as out, (folder / 'stderr.log').open('w') as err, \
             (folder / 'request.md').open() as src:
         start = time.monotonic()
         try:
-            proc = bounded(command(host, model, arm, plugin, scratch), timeout, stdin=src, stdout=out,
+            proc = bounded(command(host, model, arm, plugin, scratch, task), timeout, stdin=src, stdout=out,
                            stderr=err, cwd=project, env=dict(os.environ, TMPDIR=scratch, TEMP=scratch, TMP=scratch))
             rc = proc.returncode
         except subprocess.TimeoutExpired:
@@ -243,11 +269,11 @@ def totals(rows):
 
 def trial(args, arm, rep, folder, plugin):
     folder.mkdir()
-    booking = getattr(args, 'task', 'exports') == 'booking'
-    task = BOOKING if booking else TASK
-    groups = [('booking',)] if booking else assign(WIDTH[arm])
+    task = TASKS[getattr(args, 'task', 'exports')]
+    workers = getattr(args, 'workers', 4)
+    groups = assign(WIDTH[arm]) if task == TASK else [(args.task,)]
     project = folder / 'integrated'
-    if booking:
+    if task != TASK:
         project.mkdir()
     else:
         shutil.copytree(task / 'seed', project, ignore=shutil.ignore_patterns('__pycache__'))
@@ -260,7 +286,14 @@ def trial(args, arm, rep, folder, plugin):
         shutil.copytree(project / '.git', folder / 'seed-git')
     report = dict(arm=arm, repetition=rep, phases=[], status='incomplete')
     started = time.monotonic()
+    contracts = folder / 'contracts'
     for phase in PHASES:
+        if task == FULFILLMENT:
+            # Never disclose future requirements to a first-phase agent.
+            contracts.mkdir(exist_ok=True)
+            for name in COMPONENTS:
+                shutil.copyfile(task / 'specs' / f'{name}{Path(phase).stem[-1]}.md',
+                                contracts / f'{name}{Path(phase).stem[-1]}.md')
         directory = folder / Path(phase).stem
         directory.mkdir()
         before = snapshot(project, pipeline, task)
@@ -274,9 +307,9 @@ def trial(args, arm, rep, folder, plugin):
             checkout = project if pipeline else work / 'project'
             if not pipeline:
                 shutil.copytree(project, checkout)
-            stats = launch(args.host, args.model, arm, plugin, work, checkout,
-                           prompt(arm, group, phase, plugin, args.model, getattr(args, 'worker_model', None), task),
-                           args.timeout)
+            request = prompt(arm, group, phase, plugin, args.model, getattr(args, 'worker_model', None),
+                             task, workers, contracts)
+            stats = launch(args.host, args.model, arm, plugin, work, checkout, request, args.timeout, task)
             commands = stats.pop('commands_seen')
             stats.update(assigned=list(group), start=stats['start'] - started, end=stats['end'] - started)
             changes = {}
@@ -318,17 +351,20 @@ def trial(args, arm, rep, folder, plugin):
             (directory / 'snapshot' / name).write_bytes(content)
         reviewer = None
         if arm in TEAMS:
-            team = inspect_phase(directory / '0/events.jsonl', arm, args.model, args.worker_model,
-                                 builders=BOOKING_BUILDERS if booking else BUILDERS)
+            builders = (fulfillment_builders(workers) if task == FULFILLMENT else
+                        BOOKING_BUILDERS if task == BOOKING else BUILDERS)
+            team = inspect_phase(directory / '0/events.jsonl', arm, args.model, args.worker_model, builders=builders)
             entry['team'] = team
             reviewer = next((r for r in team['roles'] if r['name'] == 'reviewer'), None)
             print(arm, phase, 'observed', [(r['name'], r['model']) for r in team['roles']],
                   'estimated credits', team['credits'], 'issues', team['issues'], flush=True)
         if pipeline:
             entry['unit_receipt'], entry['review_gate'] = pipeline_receipts(
-                project, candidate, folder / 'seed-git', reviewer, task=task)
+                project, candidate, folder / 'seed-git', reviewer, task=task,
+                archive=directory / 'proof' if task == FULFILLMENT else None)
         try:
-            entry['score'] = (grade_booking if booking else grade)(candidate, phase, before)
+            entry['score'] = {BOOKING: grade_booking, TASK: grade,
+                              FULFILLMENT: grade_fulfillment}[task](candidate, phase, before)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
             entry['grading_error'] = str(error)
             save(folder / 'report.json', report)
@@ -343,7 +379,7 @@ def trial(args, arm, rep, folder, plugin):
         report['review_pass'] = all(p['review_gate'] == 'pass' for p in report['phases'])
         report['spawn_error'] = any(r.get('spawn_error') for p in report['phases'] for r in p['sessions'])
         print('pipeline', {k: report[k] for k in ('fresh_unit_proof', 'review_pass', 'spawn_error')}, flush=True)
-    expected = {'booking'} if booking else set(FORMATS)
+    expected = {BOOKING: {'booking'}, FULFILLMENT: set(COMPONENTS), TASK: set(FORMATS)}[task]
     report['status'] = 'pass' if all(
         s['passed'] == s['total'] and s['unit_green'] and set(s['detected_regressions']) == expected
         for s in (p['score'] for p in report['phases'])) else 'fail'
@@ -362,10 +398,26 @@ def successful(trial):
             and all(p['peak_processes'] == WIDTH[trial['arm']] for p in trial['phases']))
 
 
+def widen_snapshot(plugin):
+    """Adjust only the disposable Fast-mode ceiling in a four-worker experiment."""
+    for name, old, new in (
+        ('agents/conductor.md', 'two optional agents', 'four optional agents'),
+        ('skills/general/delivery-pipeline/rules/dispatch.md', 'two concurrent workers', 'four concurrent workers'),
+        ('skills/general/delivery-pipeline/rules/dispatch.md', 'Start both', 'Start all four'),
+        ('lib/ca.sh', 'two parallel workers', 'four parallel workers'),
+    ):
+        target = plugin / name
+        content = target.read_text()
+        if content.count(old) != 1:
+            raise ValueError('unexpected Fast-mode guidance in ' + name)
+        target.write_text(content.replace(old, new))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--host', choices=['codex', 'claude'], default='codex')
-    ap.add_argument('--task', choices=['exports', 'booking'], default='exports')
+    ap.add_argument('--task', choices=TASKS, default='exports')
+    ap.add_argument('--workers', type=int, choices=(2, 4), help='Fulfillment only. Defaults to a four-worker experiment.')
     ap.add_argument('--plugin-root', default=str(ROOT), help='Trusted checkout for the pipeline snapshot')
     ap.add_argument('--model', required=True)
     ap.add_argument('--arms', nargs='+', choices=WIDTH, default=DEFAULT_ARMS)
@@ -374,7 +426,13 @@ def main():
     ap.add_argument('--timeout', type=int, default=360)
     ap.add_argument('--live', action='store_true', help='Execute model sessions and use quota. Default only prints plan.')
     args = ap.parse_args()
-    task = BOOKING if args.task == 'booking' else TASK
+    task = TASKS[args.task]
+    if task == FULFILLMENT:
+        if set(args.arms) - set(TEAMS):
+            ap.error('fulfillment requires explicit --arms chosen from solo, team, mixed')
+        args.workers = args.workers or 4
+    elif args.workers is not None:
+        ap.error('--workers is only for fulfillment')
     if task == BOOKING and set(args.arms) - {'native', 'rules', *TEAMS}:
         ap.error('booking requires explicit --arms chosen from native, rules, solo, team, mixed')
     if json.loads((task / 'task.json').read_text())['phases'] != PHASES:
@@ -392,7 +450,7 @@ def main():
     count = sum(WIDTH[a] for a in args.arms) * len(PHASES) * args.reps
     print(args.host, args.model, args.arms, count, 'host sessions before any pipeline delegation', flush=True)
     if set(TEAMS).intersection(args.arms):
-        children = sum(1 if arm == 'solo' else 3 for arm in args.arms if arm in TEAMS)
+        children = sum(1 if arm == 'solo' else 1 + (args.workers or 2) for arm in args.arms if arm in TEAMS)
         print(children * len(PHASES) * args.reps, 'requested team child sessions. Codex retains these threads.',
               'Worker override:', args.worker_model or 'none', flush=True)
     if not args.live:
@@ -417,10 +475,15 @@ def main():
             shutil.copytree(source / name, plugin / name, ignore=shutil.ignore_patterns('__pycache__'))
         for name in ('settings.json', 'principles.md'):
             shutil.copy(source / name, plugin)
+        if task == FULFILLMENT and args.workers == 4:
+            widen_snapshot(plugin)
     host_version = subprocess.check_output([args.host, '--version'], text=True).strip()
     inputs = [task / p for p in PHASES]
     if task == TASK:
         inputs.insert(0, task / 'seed')
+    if task == FULFILLMENT:
+        inputs.append(task / 'specs')
+        inputs.append(task / 'mutations.py')
     save(root / 'plan.json', dict(vars(args), host_version=host_version, suite=suite_id(task),
                                   fixture=digest(*inputs),
                                   runner=digest(Path(__file__), HERE / 'session_metrics.py', HERE / 'worker_grade.py',
