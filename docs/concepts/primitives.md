@@ -13,7 +13,7 @@ A ledger is the durable account of what a feature means and what happened to it.
 ├── history.md          every closed feature's full rollup, read on demand
 ├── CURRENT             active-feature stack
 └── <feature>/
-    └── ledger.md       intent, plan, status, and chronological log
+    └── ledger.md       intent, plan, evidence reference and chronological log
 ```
 
 - **Single writer:** only the conductor edits ledger state.
@@ -46,7 +46,7 @@ Evidence is an append-only JSONL record written exclusively by `lib/record.sh`.
 | `id` | Monotonic feature-local identifier |
 | `kind` | `test`, `review`, `design`, `deploy`, `observe`, `rollback`, or `run` |
 | `tier` | Named verification tier such as `unit`, `integration`, or `e2e` |
-| `cmd` / `exit` | Exact command and result. A mid-run scope or source change invalidates a check with exit 75. |
+| `cmd` / `exit` | Exact command and result. For tests, code review and release commands, a detected mid-run change of source, intent or active feature yields exit 75. |
 | `intent_sha` | Digest of the feature's intent section, including its agreement and revision history |
 | `stdout_sha` | Digest of captured output |
 | `tree_sha` | Content identity of the project tree the result covers |
@@ -104,12 +104,7 @@ the conductor, but only recorded evidence counts for an execution claim.
 
 ## Why only three
 
-These three primitives let a new session reconstruct the current state from
-the repository.
-
-1. Read `CURRENT` and the active ledger.
-2. Read `evidence.jsonl`.
-3. Run gates in order.
-4. Resume at the first applicable block.
-
-No conversational memory is required to determine where work stands.
+The [state model](../../ARCHITECTURE.md#4-state-model) lets a new session
+reconstruct the next action from the local handoff and Git. The conductor
+can resume without carrying a full transcript or saving gate results
+that could go stale.

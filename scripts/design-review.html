@@ -4,9 +4,8 @@
   Renders ledger.md (server-side Markdown → HTML) and design.html (iframe),
   lets the user pin comments to any block/element, and ends the round with
   a verdict: Approve (sha-bound, blocked while comments are open) or
-  Request changes. All persistence goes through the local server; nothing
-  external. The markdown artifacts remain the canonical source of truth —
-  this page is a render + input device, never a second source.
+  Request changes. The local server saves comments and the verdict.
+  Approval covers design.html. The ledger provides context.
 -->
 <html lang="en">
 <head>
@@ -209,8 +208,8 @@
     if (v === 'approved'){
       var shas = Object.keys(META.artifacts).filter(function(k){ return META.artifacts[k].exists; })
         .map(function(k){ return k + ' ' + META.artifacts[k].sha256.slice(0, 8); }).join('\n  ');
-      if (!confirm('Approve "' + META.feature + '" (round ' + META.round + ')?\n\nThis binds approval to:\n  '
-        + shas + '\n\nThe approved artifacts become IMMUTABLE.')) return;
+      if (!confirm('Approve the design for "' + META.feature + '" (round ' + META.round + ')?\n\nFiles at page load\n  '
+        + shas + '\n\nApproval covers design.html on disk when you approve. Later changes to the design require another review. The ledger can still change.')) return;
     }
     persistNow().then(function(){ return fetch('/verdict', {
       method:'POST', headers:{'Content-Type':'application/json'},

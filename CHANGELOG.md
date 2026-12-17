@@ -5,6 +5,15 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.21] — 2026-12-17 — Clarify delivery state and visual approval
+
+### Fixed
+
+- Explain how the active feature, agreement and current proof can change
+  independently. Trace a real interruption through the continuity scenario.
+- Correct the browser confirmation and server documentation. Visual approval
+  covers the design file. The ledger remains editable.
+
 ## [8.0.0-rc.20] — 2026-12-17 — Separate runtime checks from benchmark calibration
 
 ### Changed

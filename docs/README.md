@@ -24,6 +24,7 @@ MCP servers.
 | Area | Sources |
 |---|---|
 | Components and decisions | [Architecture](../ARCHITECTURE.md), [v8 design](v8-design.md) and [shared principles](../principles.md) |
-| Runtime state and verification | [Ledger, evidence and gates](concepts/primitives.md) |
+| Runtime state and verification | [What survives a restart](../ARCHITECTURE.md#4-state-model), [interrupted cart example](concepts/lifecycle.md#interruption-lifecycle) and [evidence fields](concepts/primitives.md#evidence) |
+| When does the plugin start a server? | [Local review for UI changes](../ARCHITECTURE.md#77-design-review-surface) |
 | Quick checks and periodic comparisons | [Evaluation guide](../evals/README.md), [benchmarks](../bench/README.md) and [release criteria](../bench/GOAL.md) |
 | Development and releases | [Contributing](../CONTRIBUTING.md), [shared contributor instructions](../AGENTS.md) and [changelog](../CHANGELOG.md) |

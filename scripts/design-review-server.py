@@ -1,24 +1,22 @@
 #!/usr/bin/env python3
-"""design-review-server — localhost review surface for spec/plan/design gates.
+"""Local browser review for UI delivery. The ledger provides context.
 
 Serves the design-review app over 127.0.0.1 and persists the user's review
 output into the feature directory:
 
   design-comments.json   — anchored feedback batched in the browser
-  design-verdict.json    — the gate verdict, sha-bound to the exact artifact
-                           bytes present at verdict time (server-side hashes,
-                           never client-supplied)
+  design-verdict.json    — the user's decision and file hashes at verdict time.
+                           The gate checks design_sha. ledger_sha is for audit.
 
 Endpoints:
   GET  /                      → the review app (scripts/design-review.html)
   GET  /artifact/<name>       → ledger.md | design.html from the feature dir
-  GET  /meta                  → feature slug, round, per-artifact sha256 (short)
+  GET  /render/ledger.md      → ledger rendered as HTML
+  GET  /meta                  → feature slug, round, per-artifact SHA-256
   GET  /comments              → current design-comments.json (resume support)
   POST /comments              → write design-comments.json
-  POST /verdict               → write design-verdict.json; REJECTED if any
-                                comment in the payload is still open (the
-                                approve-needs-zero-open-comments rule is
-                                enforced server-side, not just in the UI)
+  POST /verdict               → save approval or a request for changes.
+                                Open saved comments block approval.
 
 Stdlib only. Binds 127.0.0.1 exclusively. Started/stopped via design-review.sh.
 """
@@ -260,8 +258,7 @@ class ReviewHandler(BaseHTTPRequestHandler):
                 "ts": now_iso(),
                 "comments_total": len(comments),
                 "comments_open": len(open_comments),
-                # authoritative server-side hashes of the bytes on disk NOW —
-                # the approval is bound to exactly these artifact versions
+                # Hash the files on disk now. Only the design binds approval.
                 "ledger_sha": sha256_file(os.path.join(self.feature_dir, "ledger.md")),
                 "design_sha": sha256_file(os.path.join(self.feature_dir, "design.html")),
             }

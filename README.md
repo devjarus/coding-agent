@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.20-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.21-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -112,8 +112,13 @@ current source and agreed scope. Only a measured low-risk change qualifies
 for a review skip. Human approval is required for irreversible decisions,
 design sign-off or waiver, destructive actions, deployment and push.
 
-The gitignored `.coding-agent/` directory holds project decisions, goals,
-the active feature ledger and command evidence. [Steering](docs/concepts/workflow.md#ongoing-goals-and-steering)
+For UI delivery, the conductor starts a temporary [browser review](ARCHITECTURE.md#77-design-review-surface)
+on localhost unless you explicitly decline visual review. Prototypes and
+non-UI work skip it.
+
+The [state model](ARCHITECTURE.md#4-state-model) explains how `.coding-agent/`
+remembers the active feature and how the plugin checks what still holds
+after an interruption. [Steering](docs/concepts/workflow.md#ongoing-goals-and-steering)
 keeps a follow-up attached to the right feature. [Hook integration](ARCHITECTURE.md#76-hooks)
 explains how the pre-commit check protects active work.
 

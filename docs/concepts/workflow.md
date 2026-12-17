@@ -255,15 +255,12 @@ from another decision.
 ## 5. Visual design
 
 When `touches:` includes `ui`, the conductor or a scoped worker prepares
-`design.html`. The conductor starts the localhost review app and shares
-its URL. The user comments and approves in the browser.
-Only the user can give this approval. The conductor records verification of
-the verdict, and `designed?` checks the SHA-256 digest and zero open comments
-on every run. Implementing the design leaves approval intact. Editing
-`design.html` reopens the gate.
-Whether the build matches the approved design is a review question.
-If the user explicitly declines visual review, the conductor can record their
-words with `ca waive design --answer`.
+`design.html`. The conductor starts the [local review app](../../ARCHITECTURE.md#77-design-review-surface),
+shares its URL and addresses feedback. Wait for the user's browser decision.
+After approval, [record verification and stop the server](../../skills/general/implementation/SKILL.md#user-facing-design-in-the-delivery-workflow).
+If the user explicitly declines visual review, record their words with
+`ca waive design --answer`. A server error leaves review pending.
+Either path still requires end-to-end tests and independent code review.
 
 ## 6. Build and prove
 
@@ -365,8 +362,9 @@ the lead runs `ca release --target staging --answer "<user's permission>"`
 for an agreed staging release. It checks a clean checkout, runs missing
 verification or reuses matching proof, and requires independent review.
 Missing review stops rollout. The conductor records the exact deploy and
-health commands separately. A repeat on a healthy release skips both.
-After a successful deploy without passing health, it retries health only.
+health commands separately. For the same tree and intent, a repeat on a
+healthy release skips both. After a successful deploy without passing
+health, it retries health only.
 Confirm live state before retrying an interrupted action.
 
 A leftover `release.lock` means the outcome may be unknown. Reconcile the

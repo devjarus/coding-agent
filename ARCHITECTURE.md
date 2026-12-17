@@ -2,13 +2,17 @@
 
 Coding Agent implements an evidence-gated delivery pipeline for Claude Code
 and Codex. Role prompts coordinate the work, the ledger preserves decisions,
-and executable gates check the evidence before a change advances. The runtime
-runs directly from the checkout without a build step or an application server.
+and executable gates check the evidence before a change advances. The plugin
+runs from the checkout without a build step or persistent service.
+[Visual design review](#77-design-review-surface) uses a temporary local server.
+
+For a session handoff, start with the [state model](#4-state-model) and
+the [interrupted cart example](docs/concepts/lifecycle.md#interruption-lifecycle).
 
 The v8 candidate reads existing ledgers and adds an intent digest to new
-evidence. It packages **4 roles,
-5 skills, 8 gates, 12 templates, 3 runtime libraries, 2 lifecycle hooks and a
-Git pre-commit gate**, with zero bundled MCP servers.
+evidence. It packages **4 roles, 5 skills, 8 gates, 12 templates, 3 runtime
+libraries, 2 lifecycle hooks and a Git pre-commit gate**, with zero bundled
+MCP servers.
 
 Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
 [Lifecycle](docs/concepts/lifecycle.md), and [Primitives](docs/concepts/primitives.md).
@@ -31,7 +35,8 @@ Integrated project tree + .coding-agent/ state
       │
       ├── lib/    → ledger and recorded evidence
       ├── gates/  → current verdicts
-      └── hooks/  → resume and commit checks
+      ├── hooks/  → resume, tool and commit checks
+      └── UI delivery only → local browser review → comments and verdict
 ```
 
 The consumer repository owns product code, tests, commands, conventions and
@@ -39,35 +44,30 @@ committed technical documentation.
 
 ## 2. Control plane
 
-The user may request a local [Prototype](docs/concepts/workflow.md#execution-modes).
-It produces an unverified artifact without entering or modifying a delivery
-workflow. For delivery, the conductor resolves the first unmet gate and
-resumes the same loop.
-
-```text
-read durable state
-       │
-       ▼
-run first applicable unmet gate
-       │
-       ├── pass/n-a ───────────────► next gate
-       │
-       └── block ─► do the work or dispatch the owner ─► verify ─► record log ─► rerun gate
-                                                                  │
-                                                                  └─ two same blocks → user
-```
-
-Gates always run in this order.
+Questions and [prototypes](docs/concepts/workflow.md#execution-modes) leave
+delivery state alone. For delivery, `ca` means the [coordinator script](lib/ca.sh).
+The conductor addresses the first block in this order. Two blocks at the
+same gate without new evidence call for a user decision.
 
 ```text
 framed → architected → designed → proven → reviewed → clean → shipped → observed
 ```
 
-Intent tags activate architecture, design and deployment checks within this
-one workflow. The lane (`quick`, `standard`, `deep`) guides delegation and
-review. All lanes require the same evidence for each declared test tier.
-Follow the next action printed by each successful step. Use `lib/ca.sh next`
-for the full gate table when resuming or investigating a block.
+Each gate reports `pass`, `block` or `n/a`. The lane (`quick`, `standard`,
+`deep`) guides delegation and review. All lanes require the same evidence
+for each declared test tier. The intent activates extra checks independently.
+
+| Intent | Required decision or evidence |
+|---|---|
+| `consequential: yes` | `architected?` checks a live architecture decision in product memory. Each irreversible decision needs the user's agreement. |
+| `touches:` includes `ui` | `designed?` checks visual approval or the user's waiver. UI work still needs end-to-end tests and independent code review. |
+| `deploys: yes` | `shipped?` checks the latest deployment and `observed?` checks its subsequent health. Deployment needs separate permission. |
+
+Commit and close are actions. After `clean?`, the coordinator asks for a
+commit when changes remain, even if nothing is staged and `clean?` reports
+`n/a`. After all applicable gates clear and the checkout is clean, it
+suggests closing. Only the conductor acts on those suggestions within the
+user's authority.
 
 ## 3. Role architecture
 
@@ -95,64 +95,91 @@ but cannot authenticate who wrote the findings.
 
 ## 4. State model
 
+**The plugin saves what was agreed and what ran. It computes what can
+happen next.** A feature can be active while its intent is still a draft,
+or agreed while its tests are stale. There is no saved pipeline stage to
+advance or reset.
+
 ```text
-.coding-agent/
-├── CURRENT                     stack; last non-empty line is active
-├── product.md                  project memory, read by section (12 KB target)
-│   ├── vision/current state
-│   ├── goals                   optional outcomes, dependencies, linked feature results
-│   ├── conventions             agreed rules, each naming its contract test
-│   ├── decisions               live/superseded ADRs
-│   ├── backlog                 deferred work with its spec
-│   ├── shipped                 newest 12 features, one line each
-│   └── learnings               newest 10 learnings, one line each
-├── history.md                  every closed feature's full rollup, append-only
-└── <feature>/
-    ├── ledger.md               single-writer feature record
-    ├── evidence.jsonl          append-only measured evidence
-    ├── review.md               independent findings when review applies
-    ├── design.html             optional look-contract
-    ├── design-comments.json    optional comment batch
-    └── design-verdict.json     optional SHA-bound human verdict
+CURRENT ── selects one feature ──► ledger.md + evidence.jsonl + review files
+                                                │
+product.md ── goals, rules and decisions ───────┤
+                                                ▼
+Git ── working files, index and HEAD ──► gates evaluated by ca next
+                                                │
+                                                ▼
+                              first block, commit or close
 ```
 
-`.coding-agent/` is deliberately gitignored. Committed project docs are separate
-and vendor-neutral: README, AGENTS, PRODUCT, DESIGN, `docs/architecture.md`,
-`docs/dataflow.md`, optional `docs/components/*.md`, and deployment guidance.
+### What survives a restart
 
-### Ownership invariants
+[Root resolution](gates/lib.sh) puts `.coding-agent/` in the main Git
+worktree. Linked worktrees share that directory. Integrate worker changes
+in the main worktree before final proof. Git ignores the directory, so a
+fresh clone gets the committed project docs and code but no local handoff.
 
-1. The conductor is the only writer of `ledger.md`, `product.md`, and `CURRENT`.
-2. `lib/record.sh` is the only writer of `evidence.jsonl`.
-3. The conductor compares each worker's return with its assigned scope and
-   pre-dispatch snapshot.
-4. User approval is recorded from the user’s actual reply, never inferred.
-5. `.coding-agent/` is never staged.
+| Scope and path under `.coding-agent/` | What it answers | Writer |
+|---|---|---|
+| Project · [`product.md`](templates/product.template.md) | Which goals, conventions, architecture decisions and deferred work still matter? | Conductor |
+| Project · `CURRENT` | Which feature has control? The last non-empty line is active. Earlier entries are interrupted. An empty stack means idle. | Conductor via [ledger.sh](lib/ledger.sh) |
+| Feature · [`<slug>/ledger.md`](templates/ledger.template.md) | What did the user agree to? The intent holds scope and commands. The plan and log hold steps, owners and handoff notes. | Conductor |
+| Feature · `<slug>/evidence.jsonl` | Which commands ran, against which files and intent, and with what result? | [record.sh](lib/record.sh) alone appends numbered results |
+| Feature · [`<slug>/review.md`](templates/review.template.md) | What did the independent reviewer find on the integrated change? | Conductor transcribes the review |
+| UI only · `<slug>/design.html`, `design-comments.json`, `design-verdict.json` | Which design did the user review and what did they decide? | Conductor or worker prepares the design. The [review app](#77-design-review-surface) saves feedback and the decision. |
+| Project · `history.md` | How did each feature end and what did we learn? | Conductor via `ledger.sh` appends the full summary at close |
+
+### How the next action is decided
+
+1. **Select the feature.** For delivery, `ca start` pushes a feature
+   immediately. Interrupting active work requires `--interrupting` and a
+   reason. A goal may span several features, each linked to at most one
+   goal. Setting a priority or adding a goal never switches features.
+   Parallel workers share one feature and own separate paths.
+2. **Check agreement.** [`framed?`](gates/framed.sh) needs a plan and a
+   quoted user agreement after the last intent revision. A linked goal must
+   be open with its dependencies done. Pausing it blocks delivery while
+   preserving the feature's proof.
+3. **Recompute readiness.** For an active feature, `ca next` runs all eight
+   gates and prints the next action. A saved `next:` note gives context.
+   The current files, intent and evidence determine whether that step is
+   still valid. See [what invalidates proof](#5-evidence-binding).
+4. **Close or resume.** `ca close` records the outcome in history and
+   product memory, updates any goal link, then pops the feature. Recheck
+   any resumed feature against the integrated code. Marking the broader
+   [goal complete](scripts/goals.py) is a separate decision.
+
+To inspect an existing checkout without changing state, run these commands
+from the consumer project with `CLAUDE_PLUGIN_ROOT` set to the plugin directory.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" goals    # Priorities and feature links
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" next     # Gate results and next action
+```
 
 ## 5. Evidence binding
 
-Each evidence line carries the command, result and project identity.
+The [evidence record](docs/concepts/primitives.md#evidence) stays in its
+feature's log even when it stops proving the current change.
 
-```text
-id · kind · tier · command · exit · stdout_sha · tree_sha · intent_sha · head · timestamp · duration · output tail
-```
+| Change after a successful check | What still holds |
+|---|---|
+| Log a handoff or change a goal's priority | The same proof applies. A priority change affects which goal is suggested. |
+| Edit a tracked file, including docs, or add an unignored file | The working tree changes. Rerun the declared tests and renew required code review. |
+| Agree on revised acceptance criteria with `ca steer` | The intent changes even with identical files and commands. Renew tests and required review. |
+| Edit only the feature's `design.html` | Visual approval goes stale. The project tree stays the same. |
+| Stage or commit identical file contents at the same paths | Existing tests and review still apply. The staged diff has its own hygiene check. |
 
-`tree_sha` hashes the content and paths of tracked and non-ignored untracked project files
-while excluding `.coding-agent/`. It is stable across staging and committing
-byte-identical content, but changes when source changes. This lets gates reject a
-green result from an older tree. `intent_sha` binds proof to the feature's
-intent, including agreement and revision markers. The goal link sits outside
-that section. Updating a priority or handoff preserves verification.
-Each Git scan hashes the sorted path list in one isolated Python process.
-It preserves the previous per-file digest format and fails on read errors.
-The literal filename `-` now contributes its own bytes. No digest is cached
-between calls or across a command that can modify files.
+[`tree_sha` and `intent_sha`](gates/lib.sh) identify the files and scope.
+The first hashes paths and content of tracked and non-ignored untracked
+files outside `.coding-agent/`. The second hashes the ledger's `## intent`
+body, including agreement, revision and waiver markers. The goal link,
+plan and log sit outside that section. Each check reads current inputs.
 
 For `kind=test`, `record.sh` accepts only the exact command declared as
 `test-command-<tier>` in the frozen intent. For each declared tier, `proven?`
-checks the latest result on this tree. It must be green and match the current
-command, even after a revision that leaves the code untouched. For each agreed convention,
-the gate checks for an existing test file or an exception recorded as
+checks the latest result for this tree and intent. It must be green and
+match the current command. For each agreed convention, the gate checks
+for an existing test file or an exception recorded as
 `test: none (<why>)`. Write contract tests to discover the affected instances
 from the code.
 
@@ -234,7 +261,7 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - Freezes intent only when given the user’s recorded answer.
 - Supports revision markers, incident framing, rollback lookup, block history,
   and feature rollup/close. Close appends the full rollup to `history.md`,
-  retains the newest 12 shipped entries and 10 learnings in `product.md`, and
+  retains the newest 12 closure summaries and 10 learnings in `product.md`, and
   warns if the file exceeds 12,000 bytes.
 - `product-init`, `init` and `prepare` verify Git ignores the state directory
   before writing and attempt to install or refresh the Git hook. Tracked
@@ -265,14 +292,13 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - `gates/lib.sh` owns root resolution, ledger parsing, hashing, evidence lookup,
   declared tiers, intent tags, strict design-verdict verification, and the
   pre-commit gate installer.
-- Test, review, deploy, and observe evidence is checked against the current
-  tree and intent. `designed?` checks the human's verdict against `design.html` on every
-  run. Editing that file invalidates the approval. The gate also accepts a
-  waiver that quotes the user declining visual review.
+- Test, review, deploy and observe evidence must match the current tree
+  and intent. [Visual approval](#77-design-review-surface) has its own scope.
 - `reviewed?` lets the quick lane skip review only while the diff since the
-  recorded `base` is ≤ 150 lines and the intent has no `ui`, `consequential`, or
-  `deploys` tag. For a review artifact, the gate compares its `reviewed-tree:`
-  header with the current tree hash. A revised scope requires the reviewer’s
+  recorded `base` is ≤ 150 lines, there is no existing `review.md` and the
+  intent requires no UI, consequential decision or deployment. The gate
+  compares any `reviewed-tree:` header with the current tree hash. A revised
+  or repeatedly frozen intent requires the reviewer's
   matching `reviewed-intent:` as well. Legacy receipts without the intent
   digest need fresh proof and review.
 
@@ -289,8 +315,9 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - When installed or called by an existing Git hook, `pre-commit.sh` runs
   `framed?` through `clean?` for the active feature and refuses the commit at the
   first block. It records `kind=run tier=commit` with the commit's parent as
-  `head`. Proof covers the working tree. A partially staged snapshot receives
-  staged hygiene checks only.
+  `head`. That receipt proves the check ran. Inspect Git to confirm the
+  commit landed. Proof covers the working tree. A partially staged snapshot
+  receives staged hygiene checks only.
 - The installer reports a skipped install for a foreign hook, a managed
   `core.hooksPath`, or a directory it cannot write. A failed refresh preserves
   an existing shim. When the exact installed shim cannot be verified,
@@ -303,12 +330,27 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 
 ### 7.7 Design-review surface
 
-`scripts/design-review.sh` controls a localhost Python server and browser app.
-The user can leave anchored comments and approve exact bytes. The verdict stores
-SHA-256 digests plus a zero-open-comments proof. Approval binds to
-`design.html`, the look-contract: editing it reopens `designed?`. The verdict
-also carries a `ledger.md` digest for audit only, because the conductor keeps
-appending to the ledger after approval.
+The [implementation skill](skills/general/implementation/SKILL.md#user-facing-design-in-the-delivery-workflow)
+directs the conductor to start review only for UI delivery, unless the user
+explicitly declines it. Session startup and gate checks launch no server.
+Architecture discussions, prototypes and non-UI changes skip this path.
+
+1. The conductor or worker prepares `.coding-agent/<slug>/design.html`.
+   This is the proposed UI. [`scripts/design-review.html`](scripts/design-review.html)
+   is the reusable app that displays it alongside the ledger.
+2. The conductor runs [`design-review.sh start`](scripts/design-review.sh).
+   The [Python server](scripts/design-review-server.py) listens on
+   `127.0.0.1` (default port 7341). It saves comments and the user's verdict
+   in the feature directory and hashes the files on disk at decision time.
+3. After approval, the conductor records `design-review.sh verify` through
+   `record.sh` and stops the server. [`designed?`](gates/designed.sh) reads
+   the files directly. It requires an approved verdict with zero open
+   comments, a matching `design_sha` and a successful design evidence entry.
+   The ledger digest is for audit. Logging work leaves approval intact.
+
+An explicit waiver records the user's words in the intent. Reframing drops
+the waiver. Neither the browser decision nor a waiver establishes that the
+implemented UI works. Tests and independent review check the result.
 
 ### 7.8 Skills and templates
 
@@ -358,7 +400,7 @@ model.
 | Agent prose → gate | fabricated or stale success | evidence lookup bound to current tree and frozen test command |
 | Agent → `evidence.jsonl` | hand-written green lines | `record.sh` sole writer plus the evidence wall against accidental edits |
 | Worker → shared workspace | claiming another change | scoped paths + pre-dispatch snapshot |
-| Agent → human authority | forged approval | verbatim answer markers and re-verification of the user-owned design verdict |
+| Agent → human authority | mistaken or stale approval | Check quoted answers and the saved design verdict. The conductor is responsible for obtaining the user's actual decision. File hashes cannot establish who approved. |
 | Concurrent recorders → evidence | interleaved JSON or duplicate ids | serialized append lock |
 | Source → commit | commit past an unmet gate | git pre-commit gate runs `framed?` … `clean?` |
 | Source → commit | hardcoded secrets, debugger statements, tracked coordinator state | staged-diff `clean?` gate (prints are left to review: a regex can't tell CLI output from debugging) |

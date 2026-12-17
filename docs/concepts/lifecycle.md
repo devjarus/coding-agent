@@ -1,7 +1,8 @@
 # Lifecycle
 
-The lifecycle is durable state plus recomputable gates. Conversation history may
-compact or disappear without changing the meaning of an active feature.
+After a restart, `CURRENT` tells the conductor which feature to resume.
+`ca next` tells it what needs attention now. The [state model](../../ARCHITECTURE.md#4-state-model)
+shows the files behind both answers.
 
 An output-only prototype stays outside the feature lifecycle. Fast and Economy
 preferences are part of the delivery intent. Reframing preserves the mode,
@@ -10,47 +11,32 @@ active feature. A saved model name cannot authorize a dispatch on its own.
 
 ## Feature lifecycle
 
-```text
-          initialize
-              │
-              ▼
-          ┌────────┐   user agrees   ┌────────┐   gates clear   ┌────────┐
-          │ draft  │────────────────►│ frozen │───────────────►│ active │
-          └────────┘                 └───┬────┘                └───┬────┘
-                                         │ revision                 │
-                                         └────────► draft           │
-                                                                    ▼
-                                                         ┌────────────────────┐
-                                                         │ shipped/abandoned │
-                                                         │ /superseded       │
-                                                         └────────────────────┘
-```
+Track selection, agreement and verification separately. For example,
+the same active feature can pass through all of these events.
 
-- **Draft:** intent or plan can still change.
-- **Frozen** — the user’s answer is recorded so `framed?` can pass.
-- **Active:** work advances through applicable gates.
-- **Closed:** outcome and learnings are rolled into product memory.
-- **Abandoned/superseded:** work stops, but the learning is still retained.
+| Event | Active feature | Agreement | What happens next |
+|---|---|---|---|
+| `ca start cart` | `cart` | Draft | `framed?` needs intent, a plan and the user's words. |
+| `ca frame` with the agreed request | `cart` | Frozen | Check applicable decisions, build and run the declared tests. |
+| `ca prove` passes | `cart` | Frozen | Check review requirements on the integrated code. |
+| A new requirement needs clarification | `cart` | Reopened by `ledger.sh revise intent` | Pause affected work until the user settles the scope. |
+| The user agrees to the revision | `cart` | Frozen again | Recheck the gates. Previous tests and code review cover the earlier intent. |
+| `ca close` succeeds | Previous feature or idle | Preserved in the ledger | Check the resumed feature or stop. |
+
+`ca start` can include the initial frame. [`ca steer`](workflow.md#ongoing-goals-and-steering)
+combines revision and agreement when the new request already settles the change.
+
+A normal close records `shipped` only after the applicable gates clear
+and no uncommitted changes remain. Without `deploys: yes`, this means
+local delivery. `--abandoned` and `--superseded` retain the summary and
+learning without claiming delivery.
 
 ## Evidence lifecycle
 
-Evidence is immutable after append, but its usefulness is tree-relative.
-
-```text
-command runs ─► evidence appended ─► gate matches current tree ─► pass
-                                            │
-                               source bytes change
-                                            │
-                                            ▼
-                                            stale
-```
-
-Changing agreed requirements also retires the old proof. Evidence for the
-previous intent remains available for diagnosis. A command that spans a
-change of source or active scope cannot provide a passing result.
-
-Stale evidence remains in the audit trail. Run the command again to produce
-evidence for the new tree.
+Each feature keeps its own append-only command history. For each test tier,
+the latest matching result counts, including a failure after an earlier
+pass. A source or scope change leaves the old records available for
+diagnosis. See [which results still apply](../../ARCHITECTURE.md#5-evidence-binding).
 
 ## Decision lifecycle
 
@@ -71,21 +57,22 @@ from satisfying `architected?`.
 
 ## Interruption lifecycle
 
-`CURRENT` is a stack, not a single overwriteable pointer.
+The [continuity test](../../evals/scenarios/09-continuity/assert.sh) exercises
+three sessions. Each entry in `CURRENT` occupies a line. The last one is active.
 
-```text
-feature-a active
-       │ production incident
-       ▼
-feature-a
-incident-b   ← active
-       │ incident closes
-       ▼
-feature-a    ← resumed
-```
+| Session | `CURRENT` from first to last | What the conductor sees |
+|---|---|---|
+| 1 · Cart totals | `cart` | Zero items cost zero cents. Cart tests pass and the change is committed. The feature stays open. |
+| 2 · Urgent import fix | `cart` → `missing` | The new feature defaults a missing quantity to one. Its narrower test passes. The interrupt reason stays in the cart log. |
+| 3 · After closing the fix | `cart` | The agreement is intact. The hotfix changed `cart.py`, so `ca next` reports `proven?`. |
 
-The interrupted ledger receives a timestamped marker explaining why work paused.
-Closing the interrupting feature pops the stack and restores the previous one.
+The hotfix used `quantity or 1`, which treats zero as missing. The original
+cart test now fails. Checking explicitly for `None` preserves both behaviors.
+The conductor verifies both cases, commits the fix and closes `cart`.
+The stack is now empty. Both summaries remain in `history.md`.
+
+Run `evals/run.sh 09-continuity` from the plugin checkout to replay this
+example offline.
 
 ## Failure lifecycle
 
@@ -110,42 +97,28 @@ For repeated failures, isolate the cause before retrying.
 
 ## Design lifecycle
 
-```text
-look-contract → browser comments → revision → human approval
-                                          │
-                                          ▼
-                           sha-bound verdict + zero open comments
-                                          │
-                          design.html bytes change later
-                                          │
-                                          ▼
-                                   approval invalidated
-```
-
-The conductor or an assigned worker iterates on the design. Only the user
-approves it. The review app writes the verdict and the conductor records its
-verification as evidence. `designed?` re-verifies it on each run. Approval
-binds to `design.html`, so implementing the approved design in source code
-preserves that approval.
+Only UI delivery uses [browser review](../../ARCHITECTURE.md#77-design-review-surface).
+After the user approves, the server can stop. Changing the design file
+requires fresh approval. Implementing it in source keeps that approval
+and requires tests and review of the actual code. Only the user can
+decline visual review.
 
 ## Deployment lifecycle
 
-```text
-prove → review → clean → commit → deploy → observe
-                                      │         │
-                                      │         └─ unhealthy
-                                      │                │
-                                      └────────────────┴─► rollback last known-healthy → diagnose
-```
+After an authorized commit, a feature with `deploys: yes` needs separate
+deployment permission. [`ca release`](workflow.md#9-ship-and-observe)
+checks the target, proof and review before running the agreed commands.
+Each deployment or rollback starts a new attempt. Only its latest health
+check counts.
 
-The pre-commit sequence checks the staged diff once through `clean?`.
-The installed hook runs it during a commit. If the hook cannot be verified,
-`ca commit` runs the sequence directly before invoking Git.
-
-A known-healthy rollback target requires a successful deploy and a passing
-last observation in that attempt at the same tree and intent. A new deployment
-or rollback ends the previous health window. An interrupted release with no
-receipt keeps its lock until the target has been reconciled.
+- When the latest deployment succeeded for the same tree and intent,
+  retrying after preflight runs just the missing or failed health check.
+  If health already passed, both commands are skipped.
+- A leftover `release.lock/` in the feature directory calls for reconciling
+  the actual target before retrying.
+- Recovery needs separate user authorization. A rollback target must have a
+  successful deployment and a passing final health check on the same tree
+  for this intent. Healthy recovery leaves the feature undelivered.
 
 ## Session recovery
 
@@ -167,8 +140,9 @@ The product ledger survives across features.
 | Conventions | one line per agreed rule with its contract test or `test: none (<why>)`. Only the user's words change a rule |
 | Decisions | Append decisions and mark supersession. Superseded ADRs may move to `history.md` |
 | Backlog | Preserve the full deferred specification in the user's words until it ships |
-| Shipped | Newest 12, one line each, with full rollups in `history.md` |
+| Shipped | Newest 12 closures, including abandoned and superseded outcomes. Full entries live in `history.md`. |
 | Learnings | Newest 10, one line each. A rule for all future work belongs in Conventions |
+| Deployments | Conductor-maintained account of what is live. Release evidence records command results separately. |
 
 Each delegate receives only the relevant excerpt. Before a handoff the
 conductor keeps the current decision, unfinished work and next check in the
