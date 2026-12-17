@@ -40,6 +40,10 @@ The [host adapter tests](test_research.py) check authorization, synthetic
 private values, malformed citations, changed sources and timeout behavior.
 The [accounting tests](../bench/test_report.py) check missing usage, model
 identity, matched controls, commit proof, retries and long-run floors.
+The [worker comparison](../bench/parallel/README.md) adds offline tests of
+assignment boundaries, fresh sessions, integration, incomplete traces and
+missing measurements. Live model sessions and sandbox timing are separate
+experiments. Neither runs as part of the offline suite.
 
 ### Dependency protection
 

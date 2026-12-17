@@ -5,6 +5,23 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.11] — 2026-12-16 — Measure parallel work and command startup
+
+### Added
+
+- Compare native and two-rule controls with one, two and four builders and
+  the delivery workflow. Recheck every export after a privacy change in a
+  fresh session and roll back each module to test the regression suites.
+- Report elapsed time, concurrency, repeated commands and measured usage.
+  Time a fixed command locally, offline and optionally in a running Docker
+  Sandbox. All live measurements are opt-in.
+
+### Changed
+
+- Include the new fixture in the benchmark self-test and exercise the
+  measurement tools offline. Delivery behavior and plugin inventory stay
+  unchanged.
+
 ## [8.0.0-rc.10] — 2026-12-16 — Guard package installs and isolate builds
 
 ### Added

@@ -208,6 +208,9 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 -B "$HERE/test_release.py" || overall=1
   python3 -B "$HERE/cases/project-setup/grade.py" --selftest || overall=1
   python3 "$HERE/../bench/test_report.py" || overall=1
+  for suite in session_metrics sandbox_probe worker_eval worker_report; do
+    python3 -IB "$HERE/../bench/test_$suite.py" || overall=1
+  done
   for d in "$HERE"/scenarios/*/; do
     if [ "$SCENARIO" = offline ] && [ -f "$d/prompt.md" ]; then continue; fi
     run_one "$(basename "$d")" || overall=1

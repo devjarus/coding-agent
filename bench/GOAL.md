@@ -6,6 +6,17 @@ coding-agent exists for what native Claude Code cannot supply by itself:
 continuity or standards without falling below native on plain correctness.
 If it wins neither and is slower, it is not worth running.
 
+## When to try more workers
+
+The [worker comparison](parallel/README.md) holds the assignment fixed,
+changes builder count and checks the integrated result after a new request.
+Keep this experiment separate from the release scoreboard. Before changing
+dispatch, require at least three matched repetitions on the same host and
+model, full correctness and regression detection in both phases, and faster
+median completion than one worker and both controls. Report cost against the
+existing ceiling. A missing cost measurement leaves that decision open.
+Check the complete pipeline separately before attributing savings to users.
+
 ## What the plugin promises, and how each promise is tested
 
 Evals come first: the architecture changes only to move one of these numbers.

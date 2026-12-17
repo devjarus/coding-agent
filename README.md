@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.10-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.11-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -223,7 +223,9 @@ bench/selftest.sh
 ```
 
 The [eval guide](evals/README.md) covers offline checks, live Codex trials
-and Claude Code scenarios. See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
+and Claude Code scenarios. The [worker comparison](bench/parallel/README.md)
+measures the same two requests with one, two or four builders and times
+offline command startup separately. See [architecture](ARCHITECTURE.md), [workflow](docs/concepts/workflow.md),
 [documentation index](docs/README.md), [contributor guide](AGENTS.md),
 [contributing](CONTRIBUTING.md) and [benchmark goals](bench/GOAL.md).
 

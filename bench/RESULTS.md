@@ -1,5 +1,81 @@
 # v8 candidate (2026-12-16)
 
+## Parallel builders and offline commands in rc.11
+
+The [worker pilot](parallel/README.md) used Codex CLI 0.163.0 on an arm64
+Mac. Each arm requested `gpt-6.1-sol` for both sessions per builder. The CLI
+rejected the configured `gpt-6.2-sol` before any work, so the pilot restarted
+from the beginning. The event stream reports tokens but no billed dollar
+amount or resolved model ID. Claude Code was signed out.
+
+One repetition, in the order shown, under concurrent local test load.
+The second session changed the privacy rule without repeating the export
+contract. Seconds include integration and exclude grading. Hidden totals
+count the original 12 checks twice and the four new privacy checks once.
+Rollbacks count each exporter's tests detecting a prior implementation.
+
+| Approach | Seconds | Input | Cached input | Output | Commands | Hidden | Rollbacks |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Native | 119.2 | 289,540 | 272,429 | 4,701 | 13 | 28/28 | 8/8 |
+| Two rules | 129.9 | 238,436 | 219,822 | 5,394 | 11 | 28/28 | 8/8 |
+| One worker | 106.4 | 229,285 | 209,081 | 4,252 | 9 | 28/28 | 8/8 |
+| Two workers | 118.6 | 425,302 | 390,442 | 8,597 | 20 | 28/28 | 8/8 |
+| Four workers | 70.9 | 758,612 | 690,951 | 9,037 | 43 | 28/28 | 8/8 |
+| Pipeline, review blocked | 190.7 | 637,034 | 605,876 | 6,866 | 29 | 28/28 | 8/8 |
+
+All authored suites passed. Each controlled worker group reached its
+requested peak in both phases. Four builders took 33% less time than one
+with 3.31× the raw input tokens and 2.13× the output tokens. Two builders
+took 11% longer. Four workers repeated two commands within sessions and
+shared one exact command across sessions in the same phase. These counts
+miss differently worded commands with similar purposes.
+
+**Keep the default dispatch unchanged.** This job divides cleanly.
+The builders exclude a lead and review. We have one repetition and no
+dollar cost. This pilot does not clear the [decision criteria](GOAL.md#when-to-try-more-workers).
+
+The pipeline read the delivery skill and conductor. Its first startup
+could not create temporary files. The agent recovered using a local temp
+directory. We verified distinct intent hashes and matching unit receipts
+at each phase boundary. Codex logged a failed reviewer launch in both
+sessions because it could not load the model context. No collaboration
+event appeared in the JSON stream. The final review gate blocked.
+The pipeline time includes recovery and excludes a successful review.
+The runner now checks for these failures on stderr, replays the review
+gate and supplies a private temporary directory to each process. A
+separate Codex sandbox check passed startup and proof on the reference
+with this layout. We did not spend a second live repetition on this fix.
+
+The first worker brief included all three instruction files inline.
+One worker still checked for a plugin environment variable in both phases.
+Those probes and the expected red tests explain its four nonzero command
+exits. The next brief clarifies that all instructions are inline. Keep
+future runs with the revised brief separate from this pilot. The pilot used
+the rc.10 runtime snapshot, fixture `32f7ccce31bb`, suite `a923df31add0`
+and runner `4aee07bcbad1`. The reporting checks were extended during
+the pilot. No test or task changed during live measurement.
+
+Before the pilot, a reversal mutation exposed a symmetric example. After
+changing the input order we rechecked the seed (0/12, 0/16), reference
+(12/12, 16/16) and seven faulty variants. The checks rejected missing
+redaction, one missed format, precision loss, unescaped HTML, reversed
+XML rows, mutated input and extra CSV columns. Alternate indentation and
+optional HTML row groups passed.
+
+### Command startup
+
+On the same Mac, Python 3.9.6 produced the expected sales total in all 22
+alternating runs of `python3 -IB bench/sandbox_probe.py --runs 11`.
+
+| Runner | First command | Median of next 10 |
+|---|---:|---:|
+| Plain | 63.305 ms | 62.656 ms |
+| Offline | 68.540 ms | 67.699 ms |
+
+The observed median difference was 5.043 ms per small command. This
+excludes dependency approval, builds, VM provisioning and model time.
+The Docker Sandbox CLI was unavailable, so Docker timing is unknown.
+
 ## Dependency protection in rc.10
 
 The [offline checks](../evals/README.md#dependency-protection) sent 85
