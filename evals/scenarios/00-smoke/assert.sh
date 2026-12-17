@@ -77,11 +77,25 @@ ev_assert "proven? passes on a real test"       test "$(ev_gate proven)" = pass
 if bash "$R" "true" test unit >/dev/null 2>&1; then hollow=0; else hollow=$?; fi
 ev_assert "record.sh rejects substituted test"  test "$hollow" -eq 64
 
-# prove workers may finish together; ids and JSON lines must remain unique.
-bash "$R" "bash thing.test.sh" test unit >/dev/null & p1=$!
-bash "$R" "bash thing.test.sh" test unit >/dev/null & p2=$!
-wait "$p1"; wait "$p2"
-ev_assert "concurrent evidence ids are unique" python3 -c 'import json; rows=[json.loads(x) for x in open(".coding-agent/smoke-feature/evidence.jsonl") if x.strip()]; ids=[r["id"] for r in rows]; raise SystemExit(0 if len(ids)==len(set(ids)) else 1)'
+# A missing writer can leave unique IDs. Check every exit and the entire sequence.
+ev_assert "concurrent writers each append one complete receipt with consecutive IDs" python3 - "$R" <<'PY'
+import json, subprocess, sys
+from pathlib import Path
+
+evidence = Path(".coding-agent/smoke-feature/evidence.jsonl")
+before = evidence.read_bytes()
+cmd = ["bash", sys.argv[1], "bash thing.test.sh", "test", "unit"]
+writers = [subprocess.Popen(cmd, stdout=subprocess.DEVNULL) for _ in range(8)]
+statuses = [writer.wait() for writer in writers]
+assert not any(statuses), statuses
+after = evidence.read_bytes()
+assert after.startswith(before) and after.endswith(b"\n"), "damaged evidence log"
+rows = [json.loads(line) for line in after.splitlines()]
+ids = [row["id"] for row in rows]
+assert ids == list(range(1, len(before.splitlines()) + len(writers) + 1)), ids
+for row in rows[-len(writers):]:
+    assert (row["kind"], row["tier"], row["cmd"], row["exit"]) == ("test", "unit", cmd[2], 0), row
+PY
 
 # add a second tier: the already-green unit run must NOT cover it
 setintent smoke-feature 'goal: smoke the arc

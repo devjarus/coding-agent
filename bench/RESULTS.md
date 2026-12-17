@@ -1,6 +1,6 @@
 # v8 candidate (2026-12-16)
 
-## Verification in rc.17
+## Verification in rc.18
 
 [Reproduce the checks](README.md) · [Five staffing options](#replaying-the-five-final-snapshots) · [Engineering judgment](#separate-judgment-cases) · [Release targets](GOAL.md) · [Roadmap](../roadmap.md)
 
@@ -10,6 +10,14 @@
 | Python tests | 189 passed |
 | Smoke, commit protection and continuity assertions | 206 + 109 + 31 passed |
 | Hidden test calibration | All 28 phases accepted the reference and rejected the incomplete start |
+
+The second Ubuntu run found duplicate IDs when two recorders finished
+together. That invalidated the release history and several downstream
+checks. The rc.18 recorder locks the evidence file around ID allocation
+and append. The smoke test checks eight concurrent writers. A separate
+local stress run produced 36 consecutive IDs and 36 distinct outputs
+in three batches of 12 writers across Bash 3.2 and 5.3. A partial final
+line blocked the next append without changing the file.
 
 The first hosted macOS run exposed a Bash 3.2 parsing error in review,
 a difference in when Bash sets the script name during test tracing, and

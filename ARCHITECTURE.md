@@ -252,7 +252,8 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   release lock spans execution and recording. An uncertain outcome requires
   reconciliation. The handoff prevents accidental direct dispatch. User
   permission and independent reviewer identity remain the lead's responsibility.
-- Serializes concurrent appends with an atomic directory lock. A receipt names
+- Locks the evidence file while allocating an ID and appending its row.
+  The operating system releases the lock on process exit. A receipt names
   the evidence ID, tier, exit code, full tree hash and evidence file. Append
   failures block the command and produce no receipt.
 

@@ -73,7 +73,7 @@ else
 fi
 mkdir -p "$(dirname "$ev")" || exit 74
 [ ! -L "$ev" ] && { [ ! -e "$ev" ] || [ -f "$ev" ]; } || { echo "record.sh: invalid evidence path $ev" >&2; exit 74; }
-[ -f "$ev" ] || : > "$ev" || exit 74
+[ -f "$ev" ] || : >> "$ev" || exit 74
 
 tmp="$(mktemp)" || exit 74
 release_lock=""
@@ -147,46 +147,46 @@ fi
 head_sha="$(git rev-parse HEAD 2>/dev/null || echo "")"
 ts="$(date -u +%FT%TZ)"
 
-# Evidence lives in a shared worktree and prove workers may finish concurrently.
-# Serialize only id allocation + append so ids stay unique and a JSON line is
-# never interleaved. mkdir is atomic and portable across macOS/Linux.
-lockdir="${ev}.lock"
-acquired=0
-attempt=0
-while [ "$attempt" -lt 200 ]; do
-  if mkdir "$lockdir" 2>/dev/null; then
-    printf '%s\n' "$$" > "$lockdir/pid"
-    acquired=1
-    break
-  fi
-  if [ -f "$lockdir/pid" ]; then
-    owner="$(cat "$lockdir/pid" 2>/dev/null || echo '')"
-    if [ -n "$owner" ] && ! kill -0 "$owner" 2>/dev/null; then
-      rm -f "$lockdir/pid" 2>/dev/null || true
-      rmdir "$lockdir" 2>/dev/null || true
-    fi
-  fi
-  attempt=$((attempt + 1))
-  sleep 0.05
-done
-[ "$acquired" -eq 1 ] || { rm -f "$tmp"; echo "record.sh: timed out waiting for evidence append lock" >&2; exit 75; }
-cleanup_lock() { rm -f "$lockdir/pid" 2>/dev/null || true; rmdir "$lockdir" 2>/dev/null || true; }
-trap 'cleanup_lock; cleanup' EXIT
-trap 'exit 1' HUP INT TERM
+# Lock the open evidence file only during ID allocation and append. The kernel
+# releases the lock on exit, including after interruption. Keep compact JSON
+# and the existing key order for the shell gates and older ledgers.
+id="$(python3 -ISB -c '
+import fcntl, json, os, stat, sys, time
 
-count="$(wc -l < "$ev")" || exit 74
-id=$((count + 1))
-
-printf '{"id":%d,"kind":"%s","tier":"%s","cmd":%s,"exit":%d,"stdout_sha":"%s","tree_sha":"%s","intent_sha":"%s","head":"%s","at":"%s","dur_s":%d,"out_tail":%s}\n' \
-  "$id" "$kind" "$tier" "$(json_str "$cmd")" "$exit_code" "$stdout_sha" "$tree_sha" "$intent_sha" "$head_sha" "$ts" "$dur_s" "$(json_str "$out_tail")" >> "$ev" || {
-    echo "record.sh: cannot append evidence to $ev" >&2
-    exit 74
-  }
-
+(path, kind, tier, cmd, result, output, tree, intent, head, at, duration, tail) = sys.argv[1:]
+try:
+    fd = os.open(path, os.O_RDWR | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "r+b", buffering=0) as evidence:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise OSError("invalid evidence file")
+        deadline = time.monotonic() + 10
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    print("record.sh: timed out waiting for evidence append lock", file=sys.stderr)
+                    sys.exit(75)
+                time.sleep(0.05)
+        number, last = 1, b"\n"
+        for chunk in iter(lambda: evidence.read(65536), b""):
+            number += chunk.count(b"\n")
+            last = chunk[-1:]
+        if last != b"\n":
+            raise OSError("incomplete evidence line")
+        row = dict(id=number, kind=kind, tier=tier, cmd=cmd, exit=int(result),
+                   stdout_sha=output, tree_sha=tree, intent_sha=intent, head=head,
+                   at=at, dur_s=int(duration), out_tail=tail)
+        data = (json.dumps(row, separators=(",", ":")) + "\n").encode("ascii")
+        if evidence.write(data) != len(data):
+            raise OSError("short evidence write")
+except OSError as exc:
+    print("record.sh: cannot append evidence:", exc, file=sys.stderr)
+    sys.exit(74)
+print(number)
+' "$ev" "$kind" "$tier" "$cmd" "$exit_code" "$stdout_sha" "$tree_sha" "$intent_sha" "$head_sha" "$ts" "$dur_s" "$out_tail")" || exit $?
 pending_release=0
-cleanup_lock
-trap cleanup EXIT
-trap - HUP INT TERM
 
 echo "▶ evidence #$id  kind=$kind  tier=$tier  exit=$exit_code  tree=$tree_sha  path=$ev"
 cat "$tmp"

@@ -5,6 +5,16 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.18] — 2026-12-16 — Serialize concurrent evidence writes
+
+### Fixed
+
+- Allocate each evidence ID and append its JSON line under one file lock.
+  The operating system releases the lock when the writer exits. Reject a
+  partial final line and fail without a receipt on write errors.
+- Check successful exits and contiguous IDs across simultaneous writers.
+  Exercise a real file write failure in the integrity scenario.
+
 ## [8.0.0-rc.17] — 2026-12-16 — Restore macOS compatibility
 
 ### Fixed

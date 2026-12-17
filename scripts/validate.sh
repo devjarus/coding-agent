@@ -197,7 +197,7 @@ for file in "$PLUGIN_ROOT"/gates/*.sh; do
   grep -q 'gate_result' "$file" || { error "$rel never emits a gate result"; gate_ok=0; }
 done
 grep -q 'declared_test_command' "$PLUGIN_ROOT/lib/record.sh" || { error "record.sh does not bind test commands"; gate_ok=0; }
-grep -q 'lockdir="${ev}.lock"' "$PLUGIN_ROOT/lib/record.sh" || { error "record.sh has no append lock"; gate_ok=0; }
+grep -q 'fcntl.flock(fd, fcntl.LOCK_EX' "$PLUGIN_ROOT/lib/record.sh" || { error "record.sh has no append lock"; gate_ok=0; }
 grep -q 'delivery plan is empty' "$PLUGIN_ROOT/gates/framed.sh" || { error "framed? does not require a delivery plan"; gate_ok=0; }
 grep -q 'comments_open' "$PLUGIN_ROOT/gates/lib.sh" || { error "design verdict validation does not require zero open comments"; gate_ok=0; }
 grep -q 'verify_design_verdict' "$PLUGIN_ROOT/gates/designed.sh" || { error "designed? does not re-verify the human verdict"; gate_ok=0; }

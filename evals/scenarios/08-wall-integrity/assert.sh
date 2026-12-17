@@ -120,12 +120,15 @@ ev_assert "valid bounded SessionStart response" python3 -c 'import json,sys; raw
 
 append_failure() (
   cd "$side/resume" || exit 1
-  printf() { case "$1" in '{"id":'*) return 1 ;; *) builtin printf "$@" ;; esac; }
-  export -f printf
-  out="$(bash "$R" true run parser 2>&1)"
-  [ "$?" = 74 ] && ! has "$out" "▶ evidence" && [ ! -d .coding-agent/report/evidence.jsonl.lock ]
+  evidence=.coding-agent/report/evidence.jsonl
+  before="$(cksum "$evidence")" || exit 1
+  # Only the recorder hits the file limit. The command succeeds without output.
+  out="$(trap '' XFSZ && ulimit -f 0 && bash "$R" true run parser 2>&1)"
+  [ "$?" = 74 ] && has "$out" "cannot append evidence" && ! has "$out" "▶ evidence" &&
+    [ "$(cksum "$evidence")" = "$before" ] || { echo "$out"; exit 1; }
+  out="$(bash "$R" true run parser)" && has "$out" "▶ evidence #2 "
 )
-ev_assert "a failed append cannot claim green evidence or leak the lock" append_failure
+ev_assert "a failed append preserves evidence and the next writer gets the same ID" append_failure
 ev_assert_not "reject a missing close argument" in_repo resume "$L" close --summary ok --learnings ok --deployment
 mkdir "$side/resume/.coding-agent/history.md"
 ev_assert_not "a failed rollup refuses close" in_repo resume "$L" close --summary ok --learnings ok --deployment none
