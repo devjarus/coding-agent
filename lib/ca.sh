@@ -78,6 +78,16 @@ show_strategy() { # mode lane worker-model
 
 attributable_changes() { git status --porcelain --untracked-files=all -- . ':(exclude).coding-agent/'; }
 
+# Bash 3.2 misparses a case pattern directly inside command substitution.
+newer_than_review() {
+  local review="$1" f
+  { git diff --name-only -z HEAD 2>/dev/null; git ls-files -oz --exclude-standard; } |
+    while IFS= read -r -d '' f; do
+      case "$f" in .coding-agent/*|docs/*|*.md|*.rst|*.txt) continue ;; esac
+      if [ -f "$f" ] && [ "$f" -nt "$review" ]; then printf '%q\n' "$f"; fi
+    done | sed -n '1,5p'
+}
+
 route() { # gate reason lane -> one line of advice
   local g="$1" why="$2" lane="$3"
   case "$g" in
@@ -370,11 +380,7 @@ PY
     [ -f "$rv" ] || die "no review.md — dispatch a reviewer first"
     # A verdict vouches for code the reviewer saw. Code (anything but docs)
     # changed after review.md was written needs a delta re-review first.
-    stale="$( { git diff --name-only -z HEAD 2>/dev/null; git ls-files -oz --exclude-standard; } \
-      | while IFS= read -r -d '' f; do
-          case "$f" in .coding-agent/*|docs/*|*.md|*.rst|*.txt) continue ;; esac
-          if [ -f "$f" ] && [ "$f" -nt "$rv" ]; then printf '%q\n' "$f"; fi
-        done | head -5)"
+    stale="$(newer_than_review "$rv")" || die "cannot list changes since review"
     [ -z "$stale" ] || die "code changed after the review (${stale//$'\n'/ }) — dispatch a delta re-review, then ca verdict"
     bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review >/dev/null
     show_next --brief reviewed ;;

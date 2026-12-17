@@ -5,6 +5,16 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.17] — 2026-12-16 — Restore macOS compatibility
+
+### Fixed
+
+- Keep review freshness checks and gate tracing compatible with the Bash
+  3.2 shipped on macOS. Preserve filenames containing spaces and newlines.
+- Allow the offline macOS sandbox to read the selected developer tools
+  inside a versioned Xcode installation. Keep network and write restrictions.
+- Check dependency approval expiry with a timezone-aware UTC date.
+
 ## [8.0.0-rc.16] — 2026-12-16 — Simplify verification and benchmark both hosts
 
 ### Added

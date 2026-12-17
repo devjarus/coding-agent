@@ -27,7 +27,12 @@ class Modes(unittest.TestCase):
         self.project = home / "sample project"
         self.project.mkdir()
         trace = home / "trace.sh"
-        trace.write_text('case "$0" in */gates/*.sh|*/lib/record.sh) echo "$0" >> "$HOME/calls" ;; esac\n')
+        # Bash 3.2 sets $0 to the script path only after reading BASH_ENV.
+        trace.write_text("""trap '
+  trap - DEBUG
+  case "$0" in */gates/*.sh|*/lib/record.sh) echo "$0" >> "$HOME/calls" ;; esac
+' DEBUG
+""")
         self.calls = home / "calls"
         self.env = dict(HOME=str(home), PATH=os.environ["PATH"], BASH_ENV=str(trace),
                         GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,

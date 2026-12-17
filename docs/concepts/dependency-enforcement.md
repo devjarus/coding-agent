@@ -130,6 +130,9 @@ origin of arbitrary code already in a checkout.
 Isolation requires macOS `/usr/bin/sandbox-exec` or Linux `/usr/bin/bwrap`
 on x86-64 or arm64 with namespace and seccomp support. It uses a temporary home,
 a minimal system PATH, protected inputs, read-only approved trees and no
-network sockets. Tests requiring a database socket or network service need
+network sockets. On macOS the sandbox also permits reads of the selected
+developer tools in a versioned Xcode bundle under `/Applications`. The
+selection comes from the system with project overrides removed.
+Tests requiring a database socket or network service need
 a separate host-managed environment. Some outer sandboxes forbid nesting.
 The runner stops in that case. Do not install a fallback tool from the agent.

@@ -124,7 +124,7 @@ def verify(root, data):
     policy = json.loads(approval.read_bytes())
     if policy['fingerprint'] != data['fingerprint']:
         raise ValueError('project, platform, policy or dependency inputs changed')
-    if datetime.date.fromisoformat(policy['expires']) < datetime.datetime.utcnow().date():
+    if datetime.date.fromisoformat(policy['expires']) < datetime.datetime.now(datetime.timezone.utc).date():
         raise ValueError('dependency approval expired')
     bundles = policy['bundles']
     if set(bundles) != managers:

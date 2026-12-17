@@ -2,6 +2,7 @@
 import os
 from pathlib import Path
 import platform
+import re
 import struct
 import subprocess
 import sys
@@ -31,6 +32,15 @@ def _seatbelt(root, protected, scratch):
 (allow file-read* file-write* (subpath (param "ROOT")) (subpath (param "TMP")))
 """
     args = ['-D', f'ROOT={root}', '-D', f'TMP={scratch}']
+    # /usr/bin/python3 uses xcrun. Hosted macOS images select a versioned
+    # Xcode bundle. Ignore project overrides and grant only its developer tree.
+    selected = subprocess.run(['/usr/bin/xcode-select', '-p'], cwd='/', env={},
+                              capture_output=True, text=True)
+    if selected.returncode == 0:
+        developer = Path(selected.stdout.strip()).resolve()
+        if re.fullmatch(r'/Applications/Xcode_[0-9]+(?:\.[0-9]+)*\.app/Contents/Developer', str(developer)):
+            args += ['-D', f'XCODE={developer}']
+            profile += '(allow file-read* (subpath (param "XCODE")))\n'
     pinned = set()
     for i, path in enumerate(protected):
         args += ['-D', f'RO{i}={path}']

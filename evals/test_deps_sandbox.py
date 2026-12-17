@@ -73,6 +73,21 @@ class Sandbox(unittest.TestCase):
         self.assertEqual((self.root / 'child').read_text(), 'done')
         self.assertFalse((self.root.parent / 'outside').exists())
 
+    def test_only_selected_versioned_xcode_gets_read_access(self):
+        selected = '/Applications/Xcode_26.6.app/Contents/Developer'
+        for result, path, expected in ((0, selected, True), (1, selected, False),
+                                       (0, '/Applications', False), (0, str(self.root), False),
+                                       (0, selected + '/../../..', False)):
+            with self.subTest(path=path, result=result), patch.object(
+                    subprocess, 'run', return_value=subprocess.CompletedProcess([], result, path + '\n')) as run:
+                args = sandbox._seatbelt(self.root, [], self.root.parent)
+                run.assert_called_once_with(['/usr/bin/xcode-select', '-p'], cwd='/', env={},
+                                            capture_output=True, text=True)
+                self.assertEqual(f'XCODE={selected}' in args, expected)
+                profile = args[args.index('-p') + 1]
+                self.assertEqual('(allow file-read* (subpath (param "XCODE")))' in profile, expected)
+                self.assertEqual(profile.count('XCODE'), int(expected))
+
 
 CHILD = """
 import os, socket, sys

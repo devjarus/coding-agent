@@ -324,9 +324,13 @@ git restore --staged index.html && rm -f index.html
 CA="$EV_PLUGIN_ROOT/lib/ca.sh"
 # Trace real gate processes in this fixture, without instrumenting production.
 cat > .coding-agent/trace.sh <<'SH'
-case "$0" in
-  "$EV_PLUGIN_ROOT"/gates/*.sh) echo "${0##*/}" >> .coding-agent/gate-calls ;;
-esac
+# Bash 3.2 sets $0 after BASH_ENV. Trace once before the first command.
+trap '
+  trap - DEBUG
+  case "$0" in
+    "$EV_PLUGIN_ROOT"/gates/*.sh) echo "${0##*/}" >> .coding-agent/gate-calls ;;
+  esac
+' DEBUG
 SH
 trace_ca() {
   : > .coding-agent/gate-calls
