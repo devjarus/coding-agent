@@ -1,6 +1,6 @@
 {
   "name": "coding-agent",
-  "version": "8.0.0-rc.12",
+  "version": "8.0.0-rc.13",
   "description": "Software delivery for Claude Code and Codex with 4 roles, 5 skills, 8 executable gates and 0 bundled MCP servers.",
   "author": {
     "name": "Suraj",

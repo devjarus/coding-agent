@@ -435,8 +435,13 @@ acceptance:
 FRAME
 old_tree="$(ev_tree_sha)"
 echo '# release candidate' >> thing.sh
-bash "$CA" prove >/dev/null
+handoff="$(trace_ca prove)"
 new_tree="$(ev_tree_sha)"
+scope="$(bash -c 'source "$1/gates/lib.sh"; ca_intent_sha' _ "$EV_PLUGIN_ROOT")"
+expected="REVIEW: base=$(git rev-parse HEAD) tree=$new_tree intent=$scope feature=.coding-agent/smoke-rollout"
+ev_assert "green hands off the verified review identities" grep -Fxq "$expected" <<< "$handoff"
+ev_assert "handoff needs no extra gate pass" test "$(gate_calls)" = "framed architected designed proven reviewed"
+ev_assert "resume recovers the same review handoff" grep -Fxq "$expected" <<< "$(bash "$CA" next)"
 review=.coding-agent/smoke-rollout/review.md
 write_review() { printf '# review\n\nreviewed-tree: %s\n\n## findings\n\n' "$1" > "$review"; }
 # The conductor can transcribe old findings *after* an edit, fooling an mtime check.

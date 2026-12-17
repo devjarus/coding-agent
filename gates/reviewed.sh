@@ -9,8 +9,10 @@ set -uo pipefail
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/lib.sh"
 GATE_NAME=reviewed
 
-cur="$(ca_tree_sha)"
-evidence_match test "$cur" >/dev/null || gate_result n/a "no proven code to review"
+cur="$(ca_tree_sha)" || gate_result block "cannot hash current tree"
+[ -f "$(ca_evidence)" ] || gate_result n/a "no proven code to review"
+scope="$(ca_intent_sha)" || gate_result block "cannot read intent"
+evidence_match test "$cur" "$scope" >/dev/null || gate_result n/a "no proven code to review"
 
 # Quick lane: a small, low-risk change is carried by proof + clean? + the commit
 # wall alone. "Small" is measured, not declared, so the lane can't be used to
@@ -33,7 +35,6 @@ review="$(ca_feature_dir)/review.md"
 
 # A previous review is stale even on identical files when the user steers.
 # A first, unrevised frame still accepts existing review templates.
-scope="$(ca_intent_sha)" || gate_result block "cannot read intent"
 required=0
 if ledger_section "$(ca_ledger)" intent | awk '/^> revision @/{rev=1} /^> frozen: agreed @/{n++} END{exit !(rev || n>1)}'; then
   required=1
@@ -78,6 +79,6 @@ malformed="$(echo "$body" | grep -E '\[(blocking|advisory)\]' | grep -cvE '^- \[
 [ "$blocking" -eq 0 ] \
   || gate_result block "$blocking blocking finding(s) in review.md — dispatch a scoped build, then re-review"
 
-evidence_match review "$cur" >/dev/null \
+evidence_match review "$cur" "$scope" >/dev/null \
   && gate_result pass "reviewed clean at current tree (${cur:0:8}), 0 blocking findings" \
   || gate_result block "review.md is clean but no verdict recorded at this tree — record it (kind=review)"

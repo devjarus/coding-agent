@@ -195,6 +195,28 @@ class WorkerEval(unittest.TestCase):
             record.write_text(data)
             self.assertIsNone(grader.pipeline_receipts(self.temp, files, seed)[0])
 
+    def test_fix_requires_a_new_review_after_new_proof_on_the_same_intent(self):
+        def receipt(second, tree, kind='test', **fields):
+            row = dict(kind=kind, tier='unit', cmd=grader.UNIT_COMMAND, exit=0, tree_sha=tree,
+                       intent_sha='scope', at=f'2026-12-17T00:00:{second:02d}Z')
+            return json.dumps(dict(row, **fields))
+
+        first, final, verdict = receipt(10, 'old'), receipt(15, 'new'), receipt(20, 'new', 'review')
+        base = 1797465600
+        def verified(rows, starts=(11, 16), end=19):
+            reviewer = dict(start=base+11, review_starts=[base+s for s in starts], end=base+end)
+            return grader.review_after_proof(rows, 'scope', 'new', reviewer)
+
+        rows = [first, final, verdict]
+        self.assertTrue(verified(rows))
+        for starts in ([], [11], [10, 16], [11, 14], [11, 19, 16]):
+            self.assertFalse(verified(rows, starts))
+        self.assertFalse(verified(rows, end=21))
+        self.assertFalse(verified([final, verdict]))
+        self.assertFalse(verified([first, final, receipt(16, 'other'), verdict]))
+        for bad in (dict(exit=1), dict(cmd='true'), dict(intent_sha='different')):
+            self.assertFalse(verified([receipt(10, 'old', **bad), final, verdict]))
+
     def test_invalid_session_or_scope_never_integrated(self):
         def timeout(root, out):
             raise subprocess.TimeoutExpired('fixture', 1)

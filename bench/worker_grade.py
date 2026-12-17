@@ -12,10 +12,26 @@ import tempfile
 
 HERE = Path(__file__).resolve().parent
 TASK = HERE / 'parallel'
+BOOKING = HERE / 'tasks/complex-booking-engine'
 FORMATS = ('csv', 'json', 'xml', 'html')
 UNIT_COMMAND = 'python3 -B -m unittest discover'
 ALLOWED = {'.gitignore', 'exports.py'} | {
     prefix + name + '_export.py' for prefix in ('', 'test_') for name in FORMATS}
+
+
+def valid_booking_path(name: str) -> bool:
+    return name == '.gitignore' or bool(re.fullmatch(
+        r'(?:booking/[A-Za-z_][A-Za-z0-9_]*|test_[A-Za-z0-9_]+)\.py', name))
+
+
+def _restore(root, files):
+    """Materialize validated byte snapshots in a fresh grader directory only."""
+    root.mkdir(exist_ok=True)
+    if any(name.startswith('booking/') for name in files):
+        (root / 'booking').mkdir()
+    for name, data in files.items():
+        with (root / name).open('xb') as target:
+            target.write(data)
 
 
 def bounded(argv, timeout, **kwargs):
@@ -47,29 +63,47 @@ def grade(files, phase, previous):
         raise ValueError('unexpected grading path')
     with tempfile.TemporaryDirectory(prefix='ca-grade-') as tmp:
         root = Path(tmp).resolve()
-        app = root / 'app'
-        app.mkdir()
-        for name, data in files.items():
-            (app / name).write_bytes(data)
+        _restore(root / 'app', files)
         # Run all candidate tests together, then roll back one owned module per check.
         # Each corresponding suite must notice the regression.
         for name in FORMATS:
             module = name + '_export.py'
             (root / module).write_bytes(previous[module])
         unit = json.loads(isolated(root, 'unit'))
+    return _hidden(files, phase, TASK, unit)
+
+
+def grade_booking(files, phase, previous):
+    """Run the same submitted suite against the current and prior package in separate sandboxes."""
+    if (phase not in ('phase1.md', 'phase2.md') or
+            not all(map(valid_booking_path, files.keys() | previous.keys()))):
+        raise ValueError('unexpected booking phase or path')
+    common = {name: data for name, data in files.items() if not name.startswith('booking/')}
+    prior = ({'booking/__init__.py': b''} if phase == 'phase1.md' else
+             {name: data for name, data in previous.items() if name.startswith('booking/')})
+
+    def suite(snapshot):
+        with tempfile.TemporaryDirectory(prefix='ca-booking-') as tmp:
+            root = Path(tmp).resolve()
+            _restore(root / 'app', snapshot)
+            return json.loads(isolated(root, 'booking-unit'))
+
+    green = any(name.startswith('test_') for name in common) and suite(files) == 'pass'
+    caught = green and bool(prior) and suite({**prior, **common}) == 'fail'
+    return _hidden(files, phase, BOOKING, dict(
+        unit_green=green, detected_regressions=['booking'] if caught else []))
+
+
+def _hidden(files, phase, task, unit):
     # Use a fresh copy for the independent hidden oracle.
     with tempfile.TemporaryDirectory(prefix='ca-hidden-') as tmp:
         root = Path(tmp).resolve()
-        app = root / 'app'
-        app.mkdir()
-        for name, data in files.items():
-            if not name.startswith('test_'):
-                (app / name).write_bytes(data)
+        _restore(root / 'app', {key: data for key, data in files.items() if not key.startswith('test_')})
         shutil.copy(HERE / 'score.py', root)
         (root / 'lib').mkdir()
         shutil.copy(HERE / 'lib/apptest.py', root / 'lib')
-        shutil.copy(TASK / 'task.json', root)
-        shutil.copytree(TASK / 'hidden', root / 'hidden', ignore=shutil.ignore_patterns('__pycache__'))
+        shutil.copy(task / 'task.json', root)
+        shutil.copytree(task / 'hidden', root / 'hidden', ignore=shutil.ignore_patterns('__pycache__'))
         score = json.loads(isolated(root, 'hidden', phase))
     if score.get('error') or not score.get('total'):
         raise ValueError('missing hidden score')
@@ -77,19 +111,33 @@ def grade(files, phase, previous):
 
 
 def review_after_proof(lines, intent, tree, reviewer):
-    """Bind the observed reviewer interval to the current test and verdict. Receipts have second precision."""
+    """A fix can require a second turn from the same independent reviewer."""
     times = {}
+    tests = []
     for line in lines:
         row = json.loads(line)
-        if row.get('tree_sha') != tree or row.get('intent_sha') != intent:
+        if row.get('intent_sha') != intent:
             continue
         if row.get('kind') == 'review' or (row.get('kind') == 'test' and row.get('tier') == 'unit'):
-            times[row['kind']] = datetime.fromisoformat(row['at'].replace('Z', '+00:00')).timestamp()
-    return ('test' in times and 'review' in times and
-            times['test'] <= int(reviewer['start']) <= int(reviewer['end']) <= times['review'])
+            stamp = datetime.fromisoformat(row['at'].replace('Z', '+00:00')).timestamp()
+            if row['kind'] == 'test':
+                tests.append((stamp, row.get('tree_sha'), row.get('exit') == 0 and row.get('cmd') == UNIT_COMMAND))
+            if row.get('tree_sha') == tree:
+                times[row['kind']] = stamp
+    starts = reviewer.get('review_starts', [reviewer['start']])
+    if not starts or starts[0] != reviewer['start'] or starts != sorted(starts):
+        return False
+    # Receipts have second precision. Every review needs a preceding green
+    # unit run in this scope. Only the final turn can cover the final fix.
+    for start in starts:
+        preceding = next((test for test in reversed(tests) if test[0] <= int(start)), None)
+        if not preceding or not preceding[2]:
+            return False
+    return (preceding[1] == tree and 'test' in times and 'review' in times and
+            times['test'] <= int(starts[-1]) <= int(reviewer['end']) <= times['review'])
 
 
-def pipeline_receipts(project, files, seed_git, reviewer=None):
+def pipeline_receipts(project, files, seed_git, reviewer=None, *, task=TASK):
     """Replay unit evidence and the review gate with Git state saved before any host ran."""
     state = project / '.coding-agent'
 
@@ -99,7 +147,8 @@ def pipeline_receipts(project, files, seed_git, reviewer=None):
             raise ValueError('invalid receipt')
         return path.read_bytes()
 
-    if state.is_symlink() or files.keys() - ALLOWED:
+    allowed = all(map(valid_booking_path, files)) if task == BOOKING else files.keys() <= ALLOWED
+    if state.is_symlink() or not allowed:
         return None, 'unknown'
     try:
         name = read(state / 'CURRENT').decode().strip().splitlines()[-1].strip()
@@ -108,8 +157,7 @@ def pipeline_receipts(project, files, seed_git, reviewer=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             shutil.copytree(seed_git, root / '.git')
-            for key, data in files.items():
-                (root / key).write_bytes(data)
+            _restore(root, files)
             copy = root / '.coding-agent' / name
             copy.mkdir(parents=True)
             (copy.parent / 'CURRENT').write_text(name + '\n')
@@ -165,11 +213,26 @@ print(json.dumps(dict(unit_green=green, detected_regressions=caught)))
 """
 
 
+BOOKING_UNIT = """
+import json, os, sys, unittest
+# Keep CLI subprocess output and prints from contaminating the grader's JSON.
+report = os.fdopen(os.dup(1), 'w')
+os.dup2(2, 1)
+os.chdir('app')
+sys.path.insert(0, os.getcwd())
+tests = unittest.defaultTestLoader.discover('.')
+result = unittest.TextTestRunner().run(tests)
+status = 'pass' if result.testsRun > len(result.skipped) else 'empty'
+print(json.dumps(status if result.wasSuccessful() else 'fail'), file=report, flush=True)
+"""
+
+
 if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parent / 'scripts'))
     from deps_sandbox import run
     project, mode, *args = sys.argv[1:]
     commands = {'probe': ['-c', 'print("ready")'], 'unit': ['-c', UNIT],
+                'booking-unit': ['-c', BOOKING_UNIT],
                 'hidden': ['score.py', '.', 'app', *args]}
     sys.exit(run(['/usr/bin/python3', '-IB', *commands[mode]], Path(project), [],
                  {'PATH': '/usr/bin:/bin', 'LANG': 'en_US.UTF-8', 'PYTHONDONTWRITEBYTECODE': '1'}))

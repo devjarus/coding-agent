@@ -23,7 +23,7 @@
 #   ca verdict                                record the review verdict for review.md at this tree
 #   ca release --target <name> --answer "<deployment permission>"
 #   ca waive design --answer "<user's words>" the user declined visual review; designed? honours it
-#   ca commit -m "<message>" -- <paths...>    stage exactly these paths, clean?, commit (pre-commit gate re-checks)
+#   ca commit -m "<message>" -- <paths...>    stage exactly these paths, verify through clean? at commit
 #   ca commit --close -m "..." --summary "..." --learnings "..." -- <files...>  finish an authorized quick change
 #   ca extract SYMBOL -- <files...>            optional bounded caller search, requires host configuration
 #   ca close --summary "..." --learnings "..." [--deployment "..."] [--abandoned|--superseded]
@@ -52,7 +52,8 @@ gate_summary() {
   python3 -c 'import json,sys
 g = json.loads(sys.argv[1])
 if g["status"] not in ("pass", "n/a", "block"): sys.exit(1)
-print(g["status"], g["reason"].replace("\n", " "))' "$1" 2>/dev/null || echo "error invalid gate result"
+print(g["status"], g.get("tree_sha", "-"), g.get("intent_sha", "-"),
+      g["reason"].replace("\n", " "))' "$1" 2>/dev/null || echo "error - - invalid gate result"
 }
 # Scheduling advice only. Host model selection is a per-worker request,
 # never a command, credential or authorization read from the project.
@@ -105,6 +106,7 @@ route() { # gate reason lane -> one line of advice
 
 show_next() { # [--brief [report_gate]] — table or first block, plus an explicitly requested JSON result
     local brief="${1:-}" report="${2:-}" slug lane first="" first_reason="" g out st why changes
+    local tree scope proof=""
     slug="$(ca_current)"
     if [ "$brief" != --brief ] && grep -q '^## goals$' "$(ca_product)" 2>/dev/null; then
       ca_goals summary "$(ca_goal_id)" || return 1
@@ -121,7 +123,10 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
       if [ "$brief" = --brief ] && [ -n "$first" ] && [ "$g" != "$report" ]; then continue; fi
       out="$(gate_line "$g")"
       [ "$g" != "$report" ] || printf '%s\n' "$out"
-      read -r st why < <(gate_summary "$out")
+      read -r st tree scope why < <(gate_summary "$out")
+      if [ "$g" = proven ] && [ "$st" = pass ] && [ "$tree" != - ] && [ "$scope" != - ]; then
+        proof="tree=$tree intent=$scope"
+      fi
       [ "$brief" = --brief ] || printf '  %-12s %-6s %s\n' "$g?" "${st:-error}" "$why"
       if [ -z "$first" ] && [ "$st" != pass ] && [ "$st" != "n/a" ]; then
         first="$g"; first_reason="$why"
@@ -140,6 +145,9 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
       echo "      (generated files such as caches belong in the project's .gitignore, not in a commit)"
     elif [ -n "$first" ]; then
       echo "NEXT: $first? — $(route "$first" "$first_reason" "$lane")"
+      if [ "$first" = reviewed ] && [ -n "$proof" ]; then
+        echo "REVIEW: base=$(intent_value base) $proof feature=.coding-agent/$slug"
+      fi
     else
       echo "NEXT: close — ca close --summary \"<what shipped>\" --learnings \"<what the next feature should know>\""
     fi
@@ -335,7 +343,7 @@ PY
     # One pass through the delivery checks. Reuse a verified build, or
     # run the agreed tiers and leave the release open for required review.
     for g in framed architected designed proven reviewed clean; do
-      read -r st why < <(gate_summary "$(gate_line "$g")")
+      read -r st _ _ why < <(gate_summary "$(gate_line "$g")")
       if [ "$st" = pass ] || { [ "$st" = "n/a" ] && [ "$g" != reviewed ] && [ "$g" != proven ]; }; then continue; fi
       [ "$g" = proven ] || die "$g? blocks release — inspect ca next"
       run_tiers && bash "$ROOT/gates/proven.sh" || die "verification failed"
@@ -356,15 +364,18 @@ PY
     ca_release observed && echo "deployed and healthy on $target" ;;
 
   verdict)
-    [ -n "$(ca_current)" ] || die "no active feature"
-    rv=".coding-agent/$(ca_current)/review.md"
-    [ -f "$(ca_feature_dir)/review.md" ] || die "no review.md — dispatch a reviewer first"
+    slug="$(ca_current)"
+    [ -n "$slug" ] || die "no active feature"
+    rv=".coding-agent/$slug/review.md"
+    [ -f "$rv" ] || die "no review.md — dispatch a reviewer first"
     # A verdict vouches for code the reviewer saw. Code (anything but docs)
     # changed after review.md was written needs a delta re-review first.
-    stale="$( { git diff --name-only HEAD 2>/dev/null; git ls-files -o --exclude-standard 2>/dev/null; } \
-      | grep -v '^\.coding-agent/' | grep -vE '(\.md|\.rst|\.txt)$|^docs/' | sort -u \
-      | while IFS= read -r f; do [ -f "$f" ] && [ "$f" -nt "$(ca_feature_dir)/review.md" ] && echo "$f"; done | head -5)"
-    [ -z "$stale" ] || die "code changed after the review ($(echo $stale | tr '\n' ' ')) — dispatch a delta re-review, then ca verdict"
+    stale="$( { git diff --name-only -z HEAD 2>/dev/null; git ls-files -oz --exclude-standard; } \
+      | while IFS= read -r -d '' f; do
+          case "$f" in .coding-agent/*|docs/*|*.md|*.rst|*.txt) continue ;; esac
+          if [ -f "$f" ] && [ "$f" -nt "$rv" ]; then printf '%q\n' "$f"; fi
+        done | head -5)"
+    [ -z "$stale" ] || die "code changed after the review (${stale//$'\n'/ }) — dispatch a delta re-review, then ca verdict"
     bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review >/dev/null
     show_next --brief reviewed ;;
 
@@ -409,9 +420,7 @@ PY
     if [ "$mode" = finish ]; then
       staged_tree="$(git write-tree)" || die "cannot verify the index"
     fi
-    out="$(gate_line clean)"
-    read -r st why < <(gate_summary "$out")
-    [ "$st" = pass ] || [ "$st" = "n/a" ] || { echo "$out"; die "clean? blocks — fix, re-stage, retry"; }
+    # Both paths run the full pre-commit prefix through clean? on the staged files.
     if [ "$(ca_commit_gate_status "$ROOT")" != installed ]; then
       echo "ca: checking pre-commit gates directly, preserving existing Git hooks"
       bash "$ROOT/hooks/pre-commit.sh" || exit $?
@@ -446,7 +455,7 @@ PY
     if [ "$shipping" -eq 1 ]; then
       [ -n "$(ca_current)" ] && [ -f "$(ca_ledger)" ] || die "cannot ship without an active ledger"
       for g in $GATES; do
-        out="$(gate_line "$g")"; read -r st why < <(gate_summary "$out")
+        out="$(gate_line "$g")"; read -r st _ _ why < <(gate_summary "$out")
         [ "$st" = pass ] || [ "$st" = "n/a" ] || die "cannot close as shipped: $g? ${st:-error} — $why (or close --abandoned / --superseded)"
       done
       changes="$(attributable_changes)" || die "cannot verify Git status before closing"

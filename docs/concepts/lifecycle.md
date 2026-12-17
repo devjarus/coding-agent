@@ -138,8 +138,9 @@ prove → review → clean → commit → deploy → observe
                                       └────────────────┴─► rollback last known-healthy → diagnose
 ```
 
-The conductor runs `clean?` on the staged diff. When the Git hook is in place,
-it also reruns the gates through `clean?` before the commit lands.
+The pre-commit sequence checks the staged diff once through `clean?`.
+The installed hook runs it during a commit. If the hook cannot be verified,
+`ca commit` runs the sequence directly before invoking Git.
 
 A known-healthy rollback target requires a successful deploy and a passing
 last observation in that attempt at the same tree and intent. A new deployment

@@ -80,7 +80,8 @@ if slug and "/" not in slug and slug not in (".", "..") and not (root / slug).is
                         (e["id"], e["kind"], e["tier"], e["exit"], e["tree_sha"]), 160)
                 except (ValueError, KeyError, TypeError):
                     add("Inspect incomplete evidence in evidence.jsonl.")
-    add("Run ca next against the current tree before resuming." if ledger else "Active ledger missing. Inspect CURRENT.")
+    add(f"Intent, plan and log in .coding-agent/{slug}/ledger.md. Run ca next before resuming unchanged work. "
+        "For agreed scope changes, prepare and steer directly." if ledger else "Active ledger missing. Inspect CURRENT.")
 
 if active_goal or re.search(r"(?m)^## goals[ \t]*$", product):
     overview = subprocess.run([sys.executable, "-I", goals, str(root), "summary", active_goal],

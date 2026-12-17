@@ -17,8 +17,9 @@ ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 from accounting import digest, measured_sum, suite_id
 from session_metrics import shared_commands, summarize
-from team_usage import inspect_phase, team_summary
-from worker_grade import TASK, FORMATS, UNIT_COMMAND, bounded, grade, isolated, pipeline_receipts
+from team_usage import BOOKING_BUILDERS, BUILDERS, inspect_phase, team_summary
+from worker_grade import (BOOKING, TASK, FORMATS, UNIT_COMMAND, bounded, grade, grade_booking,
+                          isolated, pipeline_receipts, valid_booking_path)
 
 WIDTH = {'native': 1, 'rules': 1, 'worker1': 1, 'worker2': 2, 'worker4': 4, 'pipeline': 1}
 DEFAULT_ARMS = list(WIDTH)
@@ -52,17 +53,28 @@ def instructions(arm):
     return ''
 
 
-def staffing(arm, model, worker_model):
+def staffing(arm, model, worker_model, task=TASK, phase=None):
     if arm == 'solo':
-        build = 'Use the standard lane. Implement all four formats yourself as lead.'
+        subject = 'the booking engine' if task == BOOKING else 'all four formats'
+        build = f'Use the standard lane. Implement {subject} yourself as lead.'
     else:
         choice = (f'I authorize {worker_model} for these routine workers only. Pass --worker-model {worker_model} '
                   f'at start and select {worker_model} explicitly on each worker spawn.' if arm == 'mixed'
                   else 'Both workers inherit your model. Omit --worker-model.')
+        if task == BOOKING:
+            policy = ('expiry, waitlist, promotion and CLI' if phase == 'phase1.md'
+                      else 'tier pricing and refund calculations')
+            examples = 'examples'
+            assignment = ('You own schema, transactions, public facade and integration. Set shared interfaces. '
+                          'Name the tasks lifecycle (hold, confirm, cancel and booking records) and '
+                          f'policy ({policy}). Assign disjoint modules and tests to each. Launch both before waiting.')
+        else:
+            examples = 'per-format examples'
+            assignment = ('Name the tasks csv_xml (CSV and XML only) and json_html (JSON and HTML only). '
+                          'Launch both before waiting. Each owns only its two exporters and their test files.')
         build = (f'Use the deep lane and Fast mode. {choice} Give a concise implementation plan and '
-                 'per-format examples to two fresh coding workers via native spawn_agent with fork_turns=none. '
-                 'Name the tasks csv_xml (CSV and XML only) and json_html (JSON and HTML only). '
-                 'Launch both before waiting. Each owns only its two exporters and their test files. '
+                 f'{examples} to two fresh coding workers via native spawn_agent with fork_turns=none. '
+                 f'{assignment} '
                  'Give each the worker role and implementation skill. Integrate their results once.')
     return (f'For this request, keep {model} as lead. {build} Use the same staffing on a follow-up. '
             'If a feature is already active, prepare and steer it with this request. '
@@ -72,19 +84,22 @@ def staffing(arm, model, worker_model):
             'If a required model or role is unavailable, report that gap without switching models.')
 
 
-def prompt(arm, group, phase, plugin, model=None, worker_model=None):
+def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK):
     if arm in FLOW:
-        routing = staffing(arm, model, worker_model) if arm in TEAMS else 'Use your ordinary routing.'
+        routing = staffing(arm, model, worker_model, task, phase) if arm in TEAMS else 'Use your ordinary routing.'
         policy = (f'Use the Coding Agent delivery workflow at {plugin}/skills/general/delivery-pipeline/SKILL.md. '
                   f'{routing} The exact unit command is {UNIT_COMMAND}. '
                   'The scope and acceptance examples below are agreed for this fixture. '
                   'You may maintain your usual local .coding-agent state alongside the assigned files.')
     else:
         policy = 'Do the assigned work yourself without subagents.\n' + instructions(arm)
+    assignment = ('Only deliver booking/*.py (no subdirectories) and root test_*.py for unittest discovery. '
+                  'Keep temporary files and databases out of the repository.' if task == BOOKING else
+                  'Assigned formats: ' + ', '.join(group) + '. Your assigned files are ' +
+                  ', '.join(sorted(owned(group))) + '.')
     return (policy + '\nWork only in this scratch repository. No network, installs, staging, commits, pushes or '
-            'deployment. Use Python 3 and leave changes for integration.\nAssigned formats: ' +
-            ', '.join(group) + '. Your assigned files are ' +
-            ', '.join(sorted(owned(group))) + '.\n\n' + (TASK / phase).read_text())
+            'deployment. Use Python 3 and leave changes for integration.\n' + assignment +
+            '\n\n' + (task / phase).read_text())
 
 
 def command(host, model, arm, plugin, scratch):
@@ -154,25 +169,36 @@ def git_state(project):
     return state
 
 
-def snapshot(project, pipeline=False):
+def snapshot(project, pipeline=False, task=TASK):
     files = {}
-    for path in project.iterdir():
+    paths = list(project.iterdir())
+    for path in paths:
         if path.is_symlink():
             raise ValueError(f'unexpected symlink {path.name}')
-        if path.name in ('.git', '__pycache__') or pipeline and path.name == '.coding-agent':
+        name = path.relative_to(project).as_posix()
+        if task == BOOKING and name == 'booking' and path.is_dir():
+            paths.extend(path.iterdir())
+            continue
+        if (name == '.git' or (pipeline and name == '.coding-agent')
+                or (path.name == '__pycache__' and path.is_dir())):
             continue
         if (not path.is_file() or path.stat().st_nlink != 1 or path.stat().st_size > 1024 * 1024
                 or path.stat().st_mode & 0o111):
             raise ValueError('unexpected artifact: ' + path.name)
-        files[path.name] = path.read_bytes()
+        files[name] = path.read_bytes()
     return files
 
 
-def collect(before, after, group):
-    if any(fmt + '_export.py' not in after for fmt in group):
-        raise ValueError('missing source module')
+def collect(before, after, group, task=TASK):
     changed = {k for k in set(before) | set(after) if before.get(k) != after.get(k)}
-    violations = changed - owned(group)
+    if task == BOOKING:
+        if 'booking/__init__.py' not in after:
+            raise ValueError('missing booking package')
+        violations = {k for k in changed if k == '.gitignore' or not valid_booking_path(k)}
+    else:
+        if any(fmt + '_export.py' not in after for fmt in group):
+            raise ValueError('missing source module')
+        violations = changed - owned(group)
     if violations:
         raise ValueError('outside assignment: ' + ', '.join(sorted(violations)))
     return {k: after.get(k) for k in changed}
@@ -217,9 +243,14 @@ def totals(rows):
 
 def trial(args, arm, rep, folder, plugin):
     folder.mkdir()
-    groups = assign(WIDTH[arm])
+    booking = getattr(args, 'task', 'exports') == 'booking'
+    task = BOOKING if booking else TASK
+    groups = [('booking',)] if booking else assign(WIDTH[arm])
     project = folder / 'integrated'
-    shutil.copytree(TASK / 'seed', project, ignore=shutil.ignore_patterns('__pycache__'))
+    if booking:
+        project.mkdir()
+    else:
+        shutil.copytree(task / 'seed', project, ignore=shutil.ignore_patterns('__pycache__'))
     (project / '.gitignore').write_text('.coding-agent/\n__pycache__/\n')
     git(project, 'init', '-q', '--template=')
     git(project, 'add', '--', *sorted(snapshot(project)))
@@ -232,7 +263,7 @@ def trial(args, arm, rep, folder, plugin):
     for phase in PHASES:
         directory = folder / Path(phase).stem
         directory.mkdir()
-        before = snapshot(project, pipeline)
+        before = snapshot(project, pipeline, task)
         controls = git_state(project)
         t0 = time.monotonic()
 
@@ -244,7 +275,7 @@ def trial(args, arm, rep, folder, plugin):
             if not pipeline:
                 shutil.copytree(project, checkout)
             stats = launch(args.host, args.model, arm, plugin, work, checkout,
-                           prompt(arm, group, phase, plugin, args.model, getattr(args, 'worker_model', None)),
+                           prompt(arm, group, phase, plugin, args.model, getattr(args, 'worker_model', None), task),
                            args.timeout)
             commands = stats.pop('commands_seen')
             stats.update(assigned=list(group), start=stats['start'] - started, end=stats['end'] - started)
@@ -252,7 +283,7 @@ def trial(args, arm, rep, folder, plugin):
             try:
                 if git_state(checkout) != controls:
                     raise ValueError('Git configuration, refs or staging changed')
-                changes = collect(before, snapshot(checkout, pipeline), group)
+                changes = collect(before, snapshot(checkout, pipeline, task), group, task)
                 stats['changed'] = sorted(changes)
             except (ValueError, OSError, subprocess.SubprocessError) as error:
                 stats['violation'] = str(error)
@@ -276,25 +307,28 @@ def trial(args, arm, rep, folder, plugin):
                     if content is None:
                         (project / name).unlink()
                     else:
+                        (project / name).parent.mkdir(exist_ok=True)
                         (project / name).write_bytes(content)
-        candidate = snapshot(project, pipeline)
+        candidate = snapshot(project, pipeline, task)
         entry['wall_s'] = time.monotonic() - t0
         save(folder / 'report.json', report)
         (directory / 'snapshot').mkdir()
         for name, content in candidate.items():
+            (directory / 'snapshot' / name).parent.mkdir(exist_ok=True)
             (directory / 'snapshot' / name).write_bytes(content)
         reviewer = None
         if arm in TEAMS:
-            team = inspect_phase(directory / '0/events.jsonl', arm, args.model, args.worker_model)
+            team = inspect_phase(directory / '0/events.jsonl', arm, args.model, args.worker_model,
+                                 builders=BOOKING_BUILDERS if booking else BUILDERS)
             entry['team'] = team
             reviewer = next((r for r in team['roles'] if r['name'] == 'reviewer'), None)
             print(arm, phase, 'observed', [(r['name'], r['model']) for r in team['roles']],
                   'estimated credits', team['credits'], 'issues', team['issues'], flush=True)
         if pipeline:
             entry['unit_receipt'], entry['review_gate'] = pipeline_receipts(
-                project, candidate, folder / 'seed-git', reviewer)
+                project, candidate, folder / 'seed-git', reviewer, task=task)
         try:
-            entry['score'] = grade(candidate, phase, before)
+            entry['score'] = (grade_booking if booking else grade)(candidate, phase, before)
         except (ValueError, RuntimeError, OSError, subprocess.SubprocessError) as error:
             entry['grading_error'] = str(error)
             save(folder / 'report.json', report)
@@ -309,8 +343,9 @@ def trial(args, arm, rep, folder, plugin):
         report['review_pass'] = all(p['review_gate'] == 'pass' for p in report['phases'])
         report['spawn_error'] = any(r.get('spawn_error') for p in report['phases'] for r in p['sessions'])
         print('pipeline', {k: report[k] for k in ('fresh_unit_proof', 'review_pass', 'spawn_error')}, flush=True)
+    expected = {'booking'} if booking else set(FORMATS)
     report['status'] = 'pass' if all(
-        s['passed'] == s['total'] and s['unit_green'] and set(s['detected_regressions']) == set(FORMATS)
+        s['passed'] == s['total'] and s['unit_green'] and set(s['detected_regressions']) == expected
         for s in (p['score'] for p in report['phases'])) else 'fail'
     save(folder / 'report.json', report)
     print(arm, report['status'], report['usage'], flush=True)
@@ -330,6 +365,8 @@ def successful(trial):
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--host', choices=['codex', 'claude'], default='codex')
+    ap.add_argument('--task', choices=['exports', 'booking'], default='exports')
+    ap.add_argument('--plugin-root', default=str(ROOT), help='Trusted checkout for the pipeline snapshot')
     ap.add_argument('--model', required=True)
     ap.add_argument('--arms', nargs='+', choices=WIDTH, default=DEFAULT_ARMS)
     ap.add_argument('--worker-model', help='Explicit lower-cost coding model for the mixed arm only')
@@ -337,6 +374,11 @@ def main():
     ap.add_argument('--timeout', type=int, default=360)
     ap.add_argument('--live', action='store_true', help='Execute model sessions and use quota. Default only prints plan.')
     args = ap.parse_args()
+    task = BOOKING if args.task == 'booking' else TASK
+    if task == BOOKING and set(args.arms) - {'native', 'rules', *TEAMS}:
+        ap.error('booking requires explicit --arms chosen from native, rules, solo, team, mixed')
+    if json.loads((task / 'task.json').read_text())['phases'] != PHASES:
+        ap.error('expected the two standard phases')
     if set(TEAMS).intersection(args.arms):
         if args.host != 'codex' or not re.fullmatch(r'[\w.-]+', args.model):
             ap.error('team comparisons require Codex and an explicit lead model ID')
@@ -369,14 +411,18 @@ def main():
     plugin = root / 'plugin'
     plugin.mkdir()
     include_plugin = bool(set(FLOW).intersection(args.arms))
+    source = Path(args.plugin_root).resolve()
     if include_plugin:
         for name in ('.claude-plugin', 'agents', 'skills', 'templates', 'hooks', 'lib', 'gates', 'scripts'):
-            shutil.copytree(ROOT / name, plugin / name, ignore=shutil.ignore_patterns('__pycache__'))
+            shutil.copytree(source / name, plugin / name, ignore=shutil.ignore_patterns('__pycache__'))
         for name in ('settings.json', 'principles.md'):
-            shutil.copy(ROOT / name, plugin)
+            shutil.copy(source / name, plugin)
     host_version = subprocess.check_output([args.host, '--version'], text=True).strip()
-    save(root / 'plan.json', dict(vars(args), host_version=host_version, suite=suite_id(TASK),
-                                  fixture=digest(TASK / 'seed', *(TASK / p for p in PHASES)),
+    inputs = [task / p for p in PHASES]
+    if task == TASK:
+        inputs.insert(0, task / 'seed')
+    save(root / 'plan.json', dict(vars(args), host_version=host_version, suite=suite_id(task),
+                                  fixture=digest(*inputs),
                                   runner=digest(Path(__file__), HERE / 'session_metrics.py', HERE / 'worker_grade.py',
                                                 HERE / 'team_usage.py', HERE / 'credit_estimate.py',
                                                 HERE / 'accounting.py', ROOT / 'scripts/deps_sandbox.py',

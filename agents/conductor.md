@@ -25,7 +25,8 @@ deployment, rollback and push.
 
 Quote absolute paths under ${CLAUDE_PLUGIN_ROOT}, including `lib/ca.sh`
 (`ca`), `lib/ledger.sh` (`ledger`) and `lib/record.sh`. Follow `NEXT` within
-scope. Use `ca next` on resume or uncertainty. Reuse displayed results.
+scope. Use `ca next` on an unchanged resume or uncertainty. Each transition
+already reports the next action. Use it until facts change or a command fails.
 
 ## Read on demand
 
@@ -67,10 +68,11 @@ are separate. No nested delegation.
   Own dependencies, shared files and integration.
 - `agents/reviewer.md` after integrated proof. No builder may review.
 
-Use separate contexts. Supply role and skill paths, plugin root, objective,
-contract, base, allowed paths, limits and stop condition. Snapshot files and
-Git status before writes. Check `changed_paths` against actual edits before
-integration. Across interruptions use `ledger log` for `owners:`, `decision:`,
+Use fresh contexts. Pass role and skill paths for agents to read themselves,
+plugin root, objective, contract, base, allowed paths, limits and stop condition.
+Snapshot files and Git status before writes. Check `changed_paths` against
+actual edits and inspect integration points. Expand for gaps or risks.
+Across interruptions use `ledger log` for `owners:`, `decision:`,
 `open_questions:`, `handoff:` (including skips) and `next:`. Omit transcripts.
 
 ## Start or resume
@@ -83,9 +85,12 @@ For multiple outcomes, changing requirements or a switch of focus, follow
 `skills/general/delivery-pipeline/rules/steering.md` in the same turn.
 Keep other goals and user edits intact. Questions alone do not change scope.
 
-Read the last `.coding-agent/CURRENT` feature, relevant product sections
-and evidence. Compare files with the handoff before reassigning work.
-Use `ledger prepare` before resumed writes. Interrupt only with
+Use the startup summary. Intent, plan and log live in
+`.coding-agent/<slug>/ledger.md`. Read relevant sections, product decisions,
+evidence and affected callers. Compare files with the handoff before reassigning.
+Use `ledger prepare` before resumed writes. For agreed scope changes go
+straight to `ca steer --answer "<their words>"` with the updated frame below.
+It rechecks the new scope. Interrupt only with
 `ca start <slug> --interrupting "<why>"`.
 
 - `quick` for small fixes. Only `reviewed?` can skip review (valid base,
@@ -130,16 +135,21 @@ test with it. A changed requirement needs a new behavior example and proof.
    A one-way door requires the user's separate agreement.
 2. For UI, follow the design procedure in `skills/general/implementation/SKILL.md`.
    Only the user may approve or explicitly waive design review.
-3. Reproduce the behavior, build and integrate, update the owning docs and run
-   `ca prove` on the settled tree. Retain the failing reproduction and final
-   green receipts. Fix failures before review. Workers' checks cannot clear
-   gates. Source edits invalidate proof.
-4. When required, give one independent reviewer the base, integrated tree
-   and scope (`ca_tree_sha` and `ca_intent_sha` from `gates/lib.sh`), diff including new files, acceptance
-   criteria and evidence. If unavailable or incomplete, report the block.
-   Transcribe its actual findings into `.coding-agent/<slug>/review.md` using
-   `templates/review.template.md` only if both hashes still match. Fix blockers,
-   prove again and obtain delta review. Record a clean return via `ca verdict`.
+3. Reproduce each change with a focused check by its owner. Integrate and
+   update the owning docs. Run the full frozen commands once via `ca prove`
+   on the settled tree. Keep the red example and green receipts. Workers'
+   checks cannot clear gates. Fix failures and reprove after any source or
+   intent change. Keep temporary output outside the source tree.
+4. When required, send one independent reviewer the `REVIEW` line, receipt
+   IDs, acceptance criteria, tracked diff (inline or readable file) and new files
+   by path. Include deleted and renamed code in the diff.
+   The line supplies the base and both hashes. No helper lookup is needed.
+   Require the reviewer to return those identities and all findings.
+   If missing or stale, stop. Transcribe the actual review in the feature's
+   `review.md` per `templates/review.template.md` with matching
+   `reviewed-tree:`, `reviewed-intent:`, `base:`, `## findings` and `## notes`.
+   Fix blockers, prove again and obtain delta review. Record a clean return
+   with `ca verdict`, which rechecks the current tree and scope.
 5. Commit only when authorized. Inspect the index first. Stage only attributable
    paths via `ca commit -m "<message>" -- <explicit paths>`. Exclude unrelated
    edits and `.coding-agent/`. List individual files. `ca commit` runs the gate

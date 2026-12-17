@@ -29,9 +29,11 @@ A later delivery request needs the normal workflow and fresh proof.
 
 ## Delivery
 
-Read ${CLAUDE_PLUGIN_ROOT}/agents/conductor.md and act as the lead.
-Run `bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`
-once for changes. Claude Code selects the role and runs hooks automatically.
+Act as the lead. In Codex batch the initial reads of
+`${CLAUDE_PLUGIN_ROOT}/agents/conductor.md`, `principles.md` and applicable
+rules below with Git status and, for changes, one run of
+`bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`.
+Reuse loaded guidance. Claude Code selects the role and runs hooks automatically.
 
 Use host-native delegation and enforce read-only roles. Without subagents,
 build directly and report outstanding required review. Questions and

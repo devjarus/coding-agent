@@ -1,5 +1,118 @@
 # v8 candidate (2026-12-16)
 
+## Coordinator overhead on the booking engine in rc.13
+
+The [booking comparison](parallel/README.md#booking-engine) used Codex CLI
+0.178.0-alpha.5, GPT-6.3 Astra at medium reasoning effort for the lead
+and an independent Astra reviewer. The mixed team requested GPT-6 Luna
+for both workers. The other team inherited Astra. The lead owned the schema,
+transactions, facade and integration. Each follow-up began in a fresh context
+with the earlier implementation and ledger. The benchmark ended before
+staging or committing. Time includes repairs and review but excludes grading.
+Costs are estimated [Standard credits](https://help.openai.com/en/articles/12642688-chatgpt-rate-card-for-plus-pro-and-business),
+calculated per verified role. Account charges were unavailable.
+
+### Live comparison
+
+| Version and builders | Reservations | Pricing | Total | Est. credits | Lead requests | All requests |
+|---|---:|---:|---:|---:|---:|---:|
+| rc.12 · two Luna | 159.2 s | 181.3 s | 340.5 s | 38.61 | 45 | 91 |
+| rc.13 · two Luna | 189.4 s | 135.3 s | 324.7 s | 39.12 | 44 | 95 |
+| rc.13 · two Astra | 201.9 s | 159.7 s | 361.7 s | 57.77 | 47 | 82 |
+| rc.13 · Astra builds directly | 158.9 s | 123.4 s | 282.3 s | 29.74 | 29 | 37 |
+
+| Version and builders | Lead credits | Worker credits | Review credits | Lead shell commands |
+|---|---:|---:|---:|---:|
+| rc.12 · two Luna | 32.57 | 0.35 | 5.70 | 29 |
+| rc.13 · two Luna | 31.09 | 0.37 | 7.67 | 25 |
+| rc.13 · two Astra | 32.24 | 18.42 | 7.11 | 28 |
+| rc.13 · Astra builds directly | 23.48 | — | 6.26 | 21 |
+
+The lead building directly with independent review was the fastest and
+least expensive option. It took 42.4 seconds less and used 24.0% fewer
+estimated credits than the updated mixed team. For work tied to one
+schema and shared transactions, this is the approach to try first.
+Separate workers remain worth testing on larger, independent components.
+
+On the same mixed staffing, the lead used 4.5% fewer credits. Seven
+commands mentioned the hash helpers or their library in rc.12, zero in
+rc.13. The command output the lead received shrank from 124,750 to
+112,713 characters. The follow-up saved 46 seconds, while the initial
+implementation took 30 seconds longer. Across both phases, elapsed time
+fell 4.6% and estimated team credits **rose 1.3%**. The additional
+review work exceeded the savings on the lead. Lead time and cost include
+implementation as well as coordination.
+
+The [source footprint](footprint.py) grew from 12,138 to 12,924 bytes
+for the Codex entry, conductor and principles combined. The new guidance
+trades that extra 786 bytes for fewer lookups. The runtime still uses
+four agents and five skills. No benchmark code loads in a delivery session.
+
+On rc.13, the mixed team cost 32.3% less for the whole job than the
+all-Astra team and finished 10.2% sooner. Both pairs overlapped in each
+phase. One repetition per configuration makes these observations directional.
+The benchmark changes no dispatch default and supplies no evidence about
+the Claude Code release scoreboard or native and rules controls.
+
+### Review and verification
+
+All four setups passed 16/16 hidden checks on reservations and 26/26
+on the follow-up, including the original 16. Each authored suite passed
+and detected both whole-package rollbacks across the two stages.
+The [supplemental checks](booking_check.py) passed 14/14 in every setup
+using a database populated by the earlier implementation. All four test
+suites caught both behavior changes, a one-seat overcount and a missing
+refund. The final implementations ranged from 504 to 781 Python lines
+including tests. The project fits in one package with a shared database.
+
+The fixture leaves precedence ambiguous when a caller reuses a retry key
+with different, invalid arguments. In the first phase the rc.13 mixed
+reviewer requested validation before the key lookup. The direct builder's
+reviewer called the same edge case advisory. The all-Astra team fixed
+an advisory about null keys. Reviewer judgments and repairs contribute
+to the spread in times and costs. Passing the same checks does not imply
+identical behavior outside them.
+
+The original team grader recorded `review unmet` for both rc.13 worker
+teams in phase one. It compared the **first** reviewer start with the
+**last** proof, even after the reviewer returned for a fix. That made
+the original rc.13 benchmark command exit 1. The runtime
+itself accepted both final verdicts. We kept the raw results and replayed
+the saved source, evidence, review files and linked role records. Each
+initial review followed a green unit run. Each returning reviewer did
+work after the corrected tree passed and before the verdict. The new
+grader checks those turns separately. No repair, wait or follow-up cost
+was removed.
+
+The two runs used fixture `19cbccdd99a9` and hidden suite `745279e7dc8b`.
+The runtime snapshots were `aca5a108b7ba` (rc.12, commit `974878b`) and
+`d24214fc9968` (rc.13). The runner digests at launch were `85887be9b4b8`
+and `dadb052f39de`. They include the changing gate code used for replay.
+We checked the saved prompts against the final runner. The CLI permitted
+local project edits and protected the Git hooks. Offline checks ran
+concurrently on the same Mac for part of the trial.
+
+### Isolated command timing
+
+Five alternating pairs ran on an arm64 Mac with fresh Git repositories
+containing 150 tracked files of 4 KiB each, 15 changed. The standard lane
+ran one frozen `grep -qx ready file-000.dat` check. The timer excluded
+setup, creation of a synthetic review fixture and model calls. Every run
+checked the base, tree and intent, required review and reached the commit
+prompt after the verdict. No commit was made.
+
+| Median | rc.12 | rc.13 |
+|---|---:|---:|
+| `ca prove` | 6.640 s | 1.686 s |
+| `ca verdict` | 7.212 s | 1.705 s |
+| Per-run sum | 13.844 s | 3.401 s |
+
+Batching the file hashes and resolving the review path once contributed
+to a 75.4% reduction in these two local commands. A separate 150-file
+hash-only check took 1.307 s versus 0.057 s with identical digests.
+These timing samples isolate mechanical work. The live runs include model
+latency and used a smaller number of larger source files.
+
 ## Reviewer startup and mixed teams in rc.12
 
 The prior pilot's stderr showed a missing parent rollout. Codex CLI

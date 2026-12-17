@@ -205,7 +205,7 @@ an independent reviewer, report the block.
 ```
 
 Follow the `NEXT` line from each successful intermediate command. Use
-`ca next` for a full gate table on resume or when the next step is unclear.
+`ca next` for a full gate table on an unchanged resume or when the next step is unclear.
 At the first applicable block, the conductor logs the reason, does or assigns
 the work, and checks the result against its scope. Record skips and
 assumptions. Advance only on `pass` or `n/a`.
@@ -288,7 +288,8 @@ integration before running `ca prove` once for the combined tree. The command
 records every declared tier through `lib/record.sh`. Each receipt identifies
 the tier, exit code, full tree hash, evidence ID and file. A failure includes
 a bounded excerpt. Keep the initial failure and passing verification, then
-follow the printed next action. Use `ca next` for a full status or on resume.
+follow the printed next action. Use targeted checks during development.
+An explicit `ca prove` always runs the frozen commands again.
 
 `proven?` requires all declared tiers to be green at the current tree and intent. A UI
 feature must declare an end-to-end tier that exercises the live path.
@@ -301,8 +302,10 @@ review. These can include `docs/architecture.md`, `docs/dataflow.md`, and
 `docs/components/<name>.md`. Each fact has one owning document. If an edit
 changes the tree after proof, rerun all declared verification tiers.
 
-The conductor sends the read-only reviewer the recorded `base`, tree identity,
-diff, requirements and test results. Check that the returned review covers the
+When review is next, `ca prove` and `ca next` print a `REVIEW` line with
+the base, verified tree and intent hashes and feature directory. Send it
+to the read-only reviewer with the tracked diff, new files, requirements and
+evidence IDs. Check that the returned review covers the
 current tree. If the reviewer lacks context or the change has moved, obtain a
 fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
 and `reviewed-intent:` hashes and all findings into `review.md`. After a
@@ -384,5 +387,6 @@ Session startup is read-only. Before pausing, log any changed `owners:`,
 `decision:`, `open_questions:`, `handoff:` and `next:` fields with `ledger.sh log`.
 Startup shows the latest fields, goal, agreement, recent evidence references,
 conventions and deferred titles within 16,000 bytes. Consult the ledger for
-full details. Run `ca next` after checking the worktree. Use `ledger.sh prepare`
-before resumed writes to verify ignore protection and refresh the hook.
+full details. Check the worktree and use `ledger.sh prepare` before resumed
+writes to verify ignore protection and refresh the hook. For an agreed scope
+change, `ca steer` checks the revised frame directly. Otherwise use `ca next`.

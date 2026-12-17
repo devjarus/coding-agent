@@ -27,10 +27,12 @@ red="$(trace_ca prove)"; rc=$?
 ev_assert "a failing proof returns nonzero" test "$rc" -ne 0
 ev_assert "red identifies evidence, tier, tree and location" grep -Eq 'evidence #[0-9]+ .*tier=unit .*exit=1 .*tree=[0-9a-f]{64} .*path=.*evidence.jsonl' <<< "$red"
 ev_assert "red returns a next action" grep -q '^NEXT: proven?' <<< "$red"
+ev_assert_not "red never supplies a review handoff" grep -q '^REVIEW:' <<< "$red"
 echo new > value
 green="$(trace_ca prove)"
 ev_assert "green returns a receipt" grep -Eq 'evidence #[0-9]+ .*tier=unit .*exit=0 .*tree=[0-9a-f]{64} .*path=.*evidence.jsonl' <<< "$green"
 ev_assert "green checks through staging once" test "$(gate_calls)" = "framed architected designed proven reviewed clean"
+ev_assert_not "measured quick skip has no reviewer handoff" grep -q '^REVIEW:' <<< "$green"
 ev_assert_not "summary required before staging" bash "$CA" commit --close -m msg --learnings hint -- value
 ev_assert_not "blank learning refused before staging" bash "$CA" commit --close -m msg --summary done --learnings " " -- value
 ev_assert_not "explicit separator required" bash "$CA" commit --close -m msg --summary done --learnings hint value
@@ -54,7 +56,7 @@ ev_assert_not "partial staging cannot be overwritten" finish value
 ev_assert "partial contents survive refusal" test "$(git show :value)" = new
 echo new > value
 ev_assert "authorized quick commit and close" finish value
-ev_assert "short path retains clean, wall and full close, omitting eight duplicate calls" test "$(gate_calls)" = "clean framed architected designed proven reviewed clean framed architected designed proven reviewed clean shipped observed"
+ev_assert "staged check runs once at the wall and again on the committed tree at close" test "$(gate_calls)" = "framed architected designed proven reviewed clean framed architected designed proven reviewed clean shipped observed"
 ev_assert "short path has commit evidence" grep -Eq '"tier": *"commit"' .coding-agent/direct/evidence.jsonl
 ev_assert "short path has one rollup" test "$(grep -c '^### direct .*shipped' .coding-agent/history.md)" = 1
 ev_assert "no feature remains active" test ! -s .coding-agent/CURRENT

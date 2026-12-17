@@ -88,11 +88,17 @@ events for this fixture. It verifies project identity, fresh child
 contexts, requested models, overlap between the initial worker tasks and a
 separate reviewer starting after both workers finish. The runner checks
 that unit proof precedes review and the verdict follows it on the same
-tree and intent. Evidence timestamps have one-second precision. Unverified
-staffing fails the team comparison.
+tree and intent. After a blocker, the same reviewer can return for a
+delta review. Every review turn needs a preceding green unit run on that
+intent, a model response and a completion. The final turn must begin after
+the final proof and finish before the verdict. These arms measure
+lead-owned repairs. Reopening workers after the first review makes the
+order unverified. Evidence timestamps have one-second precision.
+Unverified staffing fails the team comparison.
 Activity intervals show overlap between agent tasks, not provider inference.
 
-The report keeps top-level counters separate from team totals. To recheck
+The report shows the lead's model requests and estimated credits alongside
+the team totals. Each team total already includes the lead. To recheck
 an existing local run against its retained Codex records, use
 `python3 -IB bench/worker_report.py --verify-teams /path/from/Results`.
 The saved role summaries do not include prompts or responses. Missing
@@ -102,6 +108,46 @@ estimate unavailable. Credit estimates use the
 as of 2026-12-16. The [calculator](../credit_estimate.py) separates cached
 input from fresh input and counts output once. It prices each role
 separately. The result cannot establish a subscription debit or cash bill.
+
+## Booking engine
+
+Use `--task booking` for a larger job with shared state. The
+[first request](../tasks/complex-booking-engine/phase1.md) builds a
+SQLite reservation engine and CLI. The [second request](../tasks/complex-booking-engine/phase2.md)
+adds pricing, refunds and larger groups while retaining existing databases.
+The lead owns the shared schema, transactions, public API and integration.
+On teams, `lifecycle` owns reservations and `policy` owns queue behavior
+and reporting in the first phase, pricing and refunds in the second.
+The runner accepts only flat `booking/*.py` files and root `test_*.py`
+changes. The original fixture and Git state stay protected.
+
+Use a trusted checkout for each version. Both plans below run without model
+calls until you add `--live`. Pin the same host, lead, worker and timeout.
+
+```bash
+python3 -IB bench/worker_eval.py --task booking --model LEAD --worker-model LIGHT \
+  --arms mixed --timeout 1200 --plugin-root /path/to/previous/checkout
+python3 -IB bench/worker_eval.py --task booking --model LEAD --worker-model LIGHT \
+  --arms mixed team solo --timeout 1200
+python3 -IB bench/worker_report.py --verify-teams /previous/results /current/results
+python3 -IB bench/booking_check.py --reference /previous/results/mixed-1 /current/results/mixed-1
+```
+
+`--plugin-root` selects the runtime to copy for pipeline sessions. The
+runner, graders and gate replay come from the current checkout. The
+booking task also accepts `native` and `rules` as standalone controls.
+Compare reviewed arms separately. Their reasoning effort is set to medium.
+
+The unchanged hidden suite checks 16 cases initially and 26 on the
+follow-up, including the original 16. The authored tests must run and pass
+in isolation and fail when the whole package is rolled back to an empty
+module or the previous version. That coarse check can fail on an import.
+Use `booking_check.py` on saved trials to test behavior directly. It
+upgrades a populated database across two processes, then injects two
+faults in separate disposable copies. A successful result requires the
+tests to catch an off-by-one availability count and a cancellation that
+always returns zero. Only assertion failures count. This supplemental
+check uses no model calls and leaves the live reports unchanged.
 
 ## What counts as a pass
 
@@ -137,7 +183,8 @@ only plugin files into the workflow snapshot and never supplies the hidden
 suites in a worker checkout. For blind trials, keep the original benchmark
 checkout outside the host's readable paths.
 
-- Each phase shows hidden checks, unit status and rollbacks caught out of four.
+- Each phase shows hidden checks, unit status and rollbacks caught out of
+  four exporters or one booking package.
   Peak counts overlapping top-level CLI processes per phase. A width mismatch
   invalidates a scaling comparison. Process overlap does not measure simultaneous
   inference on the provider's servers.

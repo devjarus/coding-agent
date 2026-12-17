@@ -200,7 +200,7 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 "$HERE/test_codex.py" || overall=1
   python3 "$HERE/test_research.py" || overall=1
   python3 "$HERE/test_modes.py" || overall=1
-  for suite in dependency_guard deps_inputs deps_sandbox deps; do
+  for suite in dependency_guard deps_inputs deps_sandbox deps tree_hash; do
     python3 -IB "$HERE/test_$suite.py" || overall=1
   done
   python3 -B "$HERE/test_goals.py" || overall=1
@@ -208,7 +208,7 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 -B "$HERE/test_release.py" || overall=1
   python3 -B "$HERE/cases/project-setup/grade.py" --selftest || overall=1
   python3 "$HERE/../bench/test_report.py" || overall=1
-  for suite in session_metrics sandbox_probe worker_eval worker_report credit_estimate team_usage; do
+  for suite in session_metrics sandbox_probe worker_eval worker_report credit_estimate team_usage booking_grade booking_runner; do
     python3 -IB "$HERE/../bench/test_$suite.py" || overall=1
   done
   for d in "$HERE"/scenarios/*/; do

@@ -82,6 +82,8 @@ Git state.
 
 Gates are read-only. They report what is missing. The conductor resolves the
 block directly or assigns a bounded task and checks the result.
+A passing `proven?` result also returns `tree_sha` and `intent_sha` for the
+review brief. These identify what passed. Later gates check current state.
 
 ## Composition
 

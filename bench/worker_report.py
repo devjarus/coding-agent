@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from worker_eval import COUNTERS, FLOW, FORMATS, PHASES, TEAMS, WIDTH, measured_sum
-from team_usage import TOKENS, inspect_phase, team_summary
+from team_usage import BOOKING_BUILDERS, TOKENS, inspect_phase, team_summary
 
 
 def number(value, decimal=False):
@@ -19,7 +19,7 @@ def number(value, decimal=False):
     return '?'
 
 
-def phase(row):
+def phase(row, rollbacks=FORMATS):
     score = row.get('score')
     if not isinstance(score, dict):
         return '?', None
@@ -27,14 +27,14 @@ def phase(row):
     unit, caught = score.get('unit_green'), score.get('detected_regressions')
     if (type(p) is not int or type(n) is not int or not 0 <= p <= n or not n
             or type(unit) is not bool or not isinstance(caught, list)
-            or any(name not in FORMATS for name in caught) or len(caught) != len(set(caught))):
+            or any(name not in rollbacks for name in caught) or len(caught) != len(set(caught))):
         return '?', None
     hits = len(caught)
-    label = f"{p}/{n} {'ok' if unit else 'fail'} {hits}/{len(FORMATS)}"
-    return label, p == n and unit and hits == len(FORMATS)
+    label = f"{p}/{n} {'ok' if unit else 'fail'} {hits}/{len(rollbacks)}"
+    return label, p == n and unit and hits == len(rollbacks)
 
 
-def trial(root, arm, rep, verify=None):
+def trial(root, arm, rep, verify=None, task='exports'):
     path = root / f'{arm}-{rep}' / 'report.json'
     try:
         data = json.loads(path.read_text())
@@ -51,7 +51,8 @@ def trial(root, arm, rep, verify=None):
     except (OSError, KeyError, ValueError, TypeError):
         return [arm, rep, 'invalid']
 
-    scores, outcomes = zip(*(phase(p) for p in rows + [{}] * (len(PHASES) - len(rows))))
+    rollbacks = ('booking',) if task == 'booking' else FORMATS
+    scores, outcomes = zip(*(phase(p, rollbacks) for p in rows + [{}] * (len(PHASES) - len(rows))))
     if None in outcomes:
         status = 'incomplete'
     elif status != 'incomplete' and (status == 'pass') != all(outcomes):
@@ -83,32 +84,39 @@ def trial(root, arm, rep, verify=None):
     if arm in TEAMS and finished:
         teams = [p.get('team', {}) for p in rows]
         if verify:
+            roles = {'builders': BOOKING_BUILDERS} if task == 'booking' else {}
             teams = [inspect_phase(path.parent / Path(p).stem / '0/events.jsonl', arm,
-                                   verify['model'], verify.get('worker_model')) for p in PHASES]
+                                   verify['model'], verify.get('worker_model'), **roles) for p in PHASES]
         summary = team_summary(teams)
-        credits = summary['credits']
         out += ['verified' if summary['verified'] else 'unverified',
                 *(number(summary.get(key)) for key in TOKENS),
-                '?' if credits is None else f'{credits:.3f}']
+                number(summary.get('requests')), number(summary.get('lead_requests'))]
+        for key in ('credits', 'lead_credits'):
+            amount = summary.get(key)
+            out.append('?' if amount is None else f'{amount:.3f}')
     return out
 
 
 def report(root, verify=False):
     plan = json.loads((root / 'plan.json').read_text())
     arms, reps = plan['arms'], plan['reps']
+    task = plan.get('task', 'exports')
+    if task not in ('exports', 'booking'):
+        raise ValueError('unknown task')
     if (not isinstance(arms, list) or not arms or any(a not in WIDTH for a in arms)
             or len(arms) != len(set(arms)) or type(reps) is not int or reps < 1):
         raise ValueError('invalid schedule')
     header = ['arm', 'rep', 'status', *PHASES, 'peak', 'wall_s', *COUNTERS, 'shared_commands', 'width_or_proof']
     if set(arms).intersection(TEAMS):
-        header += ['staffing', *('team_' + k for k in TOKENS), 'team_est_credits']
-    lines = [f"{root} | {plan['host']} | requested {plan['model']} | {plan.get('host_version', '?')}",
+        header += ['staffing', *('team_' + k for k in TOKENS), 'team_requests', 'lead_requests',
+                   'team_est_credits', 'lead_est_credits']
+    lines = [f"{root} | {task} | {plan['host']} | requested {plan['model']} | {plan.get('host_version', '?')}",
              'Status grades artifacts only. Phases show hidden checks, unit tests and rollbacks caught. Peak = host processes.',
              'Raw top-level counters. Team totals include children. ? = unknown. child_calls includes waits.',
              '\t'.join(header)]
     for rep in range(1, reps + 1):
         for arm in arms:
-            row = trial(root, arm, rep, plan if verify else None)
+            row = trial(root, arm, rep, plan if verify else None, task)
             lines.append('\t'.join(map(str, row + ['?'] * (len(header) - len(row)))))
     return '\n'.join(lines)
 

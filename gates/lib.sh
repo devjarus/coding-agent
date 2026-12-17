@@ -80,8 +80,12 @@ PY
 # Emit a gate verdict as one JSON line and set the exit code.
 # Usage: GATE_NAME=foo ; gate_result pass|block|n/a "reason"
 gate_result() {
-  local status="$1" reason="${2:-}"
-  printf '{"gate":"%s","status":"%s","reason":%s}\n' "${GATE_NAME:-?}" "$status" "$(json_str "$reason")"
+  local status="$1" reason="${2:-}" context=""
+  # Optional, already verified identities for the coordinator's review handoff.
+  if [[ "${3:-}" =~ ^[0-9a-f]{64}$ && "${4:-}" =~ ^[0-9a-f]{64}$ ]]; then
+    printf -v context ',"tree_sha":"%s","intent_sha":"%s"' "$3" "$4"
+  fi
+  printf '{"gate":"%s","status":"%s","reason":%s%s}\n' "${GATE_NAME:-?}" "$status" "$(json_str "$reason")" "$context"
   case "$status" in pass|n/a) exit 0 ;; *) exit 1 ;; esac
 }
 
@@ -147,16 +151,39 @@ ca_release_binding() {
 # invalidates every tree-bound proof across the natural prove → commit → ship
 # walk. Per-file digests over `ls-files -co` are invariant across both `git add`
 # and `git commit` and still change on any real edit or rename (the path rides
-# in each shasum line). The while-loop (vs `xargs`) is hang-safe on empty input
-# and skips staged-but-deleted paths.
+# in each shasum line). Hash the sorted paths in one process, retaining the
+# exact shasum format so existing receipts stay valid. Never publish a partial
+# digest if Git, sort or a file read fails.
 ca_tree_sha() {
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git ls-files -co --exclude-standard -z -- ':(exclude).coding-agent/' \
-      | sort -z \
-      | while IFS= read -r -d '' f; do
-          if [ -f "$f" ]; then shasum -a 256 -- "$f" || exit 1; fi
-        done \
-      | shasum -a 256 | cut -d' ' -f1
+    local digest
+    digest="$(git ls-files -co --exclude-standard -z -- ':(exclude).coding-agent/' \
+      | sort -z | python3 -ISB -c '
+import hashlib, os, stat, sys
+tree = hashlib.sha256()
+paths = sys.stdin.buffer.read().split(b"\0")
+if paths.pop():
+    sys.exit("incomplete Git path list")
+for path in paths:
+    try:
+        mode = os.stat(path).st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        continue  # indexed path deleted from the working tree
+    if not stat.S_ISREG(mode):
+        continue
+    content = hashlib.sha256()
+    with open(path, "rb") as source:
+        for chunk in iter(lambda: source.read(131072), b""):
+            content.update(chunk)
+    # shasum escapes newline and backslash and flags such rows with a prefix.
+    name = path.replace(b"\\", b"\\\\").replace(b"\n", b"\\n")
+    if name != path:
+        tree.update(b"\\")
+    tree.update(content.hexdigest().encode() + b"  " + name + b"\n")
+print(tree.hexdigest())
+')" || return 1
+    [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s\n' "$digest"
   else
     find "$(ca_root)" -type f -not -path '*/.git/*' -not -path '*/.coding-agent/*' -print0 2>/dev/null \
       | sort -z | xargs -0 cat 2>/dev/null | shasum -a 256 | cut -d' ' -f1
@@ -164,11 +191,11 @@ ca_tree_sha() {
 }
 
 # Test and review results also belong to one agreed version of the feature.
-evidence_match() { # kind  [tree_sha]
+evidence_match() { # kind [tree_sha [intent_sha]]
   local ev kind tree intent
-  ev="$(ca_evidence)"; kind="$1"; tree="${2:-$(ca_tree_sha)}"
+  ev="$(ca_evidence)"; kind="$1"; tree="${2:-$(ca_tree_sha)}" || return 1
   [ -f "$ev" ] || return 1
-  intent="$(ca_intent_sha)" || return 1
+  intent="${3:-$(ca_intent_sha)}" || return 1
   grep -F "\"kind\":\"$kind\"" "$ev" | grep -F "\"tree_sha\":\"$tree\"" \
     | grep -F "\"intent_sha\":\"$intent\"" | tail -1 | grep -F '"exit":0,'
 }

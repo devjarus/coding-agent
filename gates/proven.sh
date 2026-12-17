@@ -28,7 +28,7 @@ if intent_touches ui && ! echo "$tiers" | grep -qx 'e2e'; then
   gate_result block "intent touches ui — declare an \`e2e\` tier that drives the live path (unit green is not a reachable feature)"
 fi
 
-cur="$(ca_tree_sha)"
+cur="$(ca_tree_sha)" || gate_result block "cannot hash current tree"
 intent_sha="$(ca_intent_sha)" || gate_result block "cannot read intent"
 missing=""
 missing_commands=""
@@ -52,5 +52,5 @@ untested="$(conventions_without_tests)"
   || gate_result block "convention(s) in product.md with no enforcing test:$untested — write a contract test that discovers every instance from the code (all routes, all models) and asserts the rule, then end the line with \`test: <path>\`"
 
 [ -z "$missing" ] \
-  && gate_result pass "all declared tiers green at current tree (${cur:0:8}): $(echo "$tiers" | tr '\n' ' ')" \
+  && gate_result pass "all declared tiers green at current tree (${cur:0:8}): $(echo "$tiers" | tr '\n' ' ')" "$cur" "$intent_sha" \
   || gate_result block "no passing test at current tree (${cur:0:8}) for tier(s):$missing"

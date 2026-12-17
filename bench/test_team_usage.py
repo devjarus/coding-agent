@@ -91,6 +91,13 @@ class TeamUsage(unittest.TestCase):
                 if name == 'csv_xml' and fault == 'later':
                     rows.extend([event(14, 'event_msg', type='task_started'),
                                  event(15, 'event_msg', type='task_complete')])
+                if name == 'reviewer' and fault in ('delta', 'empty-delta', 'wrong-turn'):
+                    rows.append(event(19, 'event_msg', type='task_started', turn_id='second'))
+                    if fault != 'empty-delta':
+                        rows.append(event(19, 'token_usage_record', thread_id=ident, response_id='delta',
+                                          model=model, usage=usage(1), thread_token_usage=usage(3),
+                                          turn_id='wrong' if fault == 'wrong-turn' else 'second'))
+                    rows.append(event(20, 'event_msg', type='task_complete', turn_id='second'))
                 write(day / f'rollout-2026-12-17T12-00-{start:02d}-{ident}.jsonl',
                       sorted(rows, key=lambda row: row['timestamp']))
             stream.append(dict(type='turn.completed', usage=usage(2)))
@@ -110,6 +117,16 @@ class TeamUsage(unittest.TestCase):
             result = self.inspect(arm)
             self.assertTrue(result['verified'], result['issues'])
             self.assertAlmostEqual(result['credits'], count * 0.604)
+
+    def test_delta_review_requires_a_complete_priced_turn_on_the_reviewer(self):
+        result = self.inspect(fault='delta')
+        self.assertTrue(result['verified'], result['issues'])
+        review = next(r for r in result['roles'] if r['name'] == 'reviewer')
+        self.assertEqual(review['review_starts'], [review['start'], review['start'] + 4])
+        self.assertEqual(review['requests'], 3)
+        self.assertAlmostEqual(review['credits'], 0.906)
+        for bad in ('empty-delta', 'wrong-turn'):
+            self.assertFalse(self.inspect(fault=bad)['verified'])
 
     def test_changed_topology_model_or_timing(self):
         for fault in ('parent', 'model', 'serial', 'early', 'later'):

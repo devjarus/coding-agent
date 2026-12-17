@@ -5,6 +5,30 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.13] — 2026-12-16 — Reduce coordinator work
+
+### Changed
+
+- Hash Git working files in one process per scan. Keep the independent
+  before and after checks, including on a repeated proof.
+- Show the base and verified tree and intent together when review is next.
+  Batch startup reads and use the new agreement directly on a scope change.
+- Check staged content once in the pre-commit sequence. Keep the direct
+  fallback for managed hooks and the separate checks after commit.
+
+### Added
+
+- Run the two-stage SQLite booking project with the Codex team benchmark.
+  Replay upgrades and check the submitted tests against behavioral changes
+  offline. Compare plugin versions with the same runner.
+
+### Fixed
+
+- Hash a file literally named `-` and reject unsuccessful Git tree scans.
+  Check review freshness for code paths containing spaces or newlines.
+- Recognize an independent reviewer's follow-up after a fix in the
+  benchmark. Require fresh proof before the return and a verdict afterward.
+
 ## [8.0.0-rc.12] — 2026-12-16 — Restore independent review in Codex evals
 
 ### Fixed

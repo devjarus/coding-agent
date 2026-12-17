@@ -143,6 +143,10 @@ byte-identical content, but changes when source changes. This lets gates reject 
 green result from an older tree. `intent_sha` binds proof to the feature's
 intent, including agreement and revision markers. The goal link sits outside
 that section. Updating a priority or handoff preserves verification.
+Each Git scan hashes the sorted path list in one isolated Python process.
+It preserves the previous per-file digest format and fails on read errors.
+The literal filename `-` now contributes its own bytes. No digest is cached
+between calls or across a command that can modify files.
 
 For `kind=test`, `record.sh` accepts only the exact command declared as
 `test-command-<tier>` in the frozen intent. For each declared tier, `proven?`
@@ -217,7 +221,9 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   close checks directly. If close fails, inspect HEAD and retry only the
   remaining work.
 - Calls `ledger.sh`, `record.sh` and the gates. Brief next-action hints stop
-  at the first block. `verdict` also reports the review gate. `next` checks all
+  at the first block. If review is next, the lead receives the verified
+  hashes from the proof gate and the feature's base. `verdict` also reports
+  the review gate. `next` checks all
   eight gates, and `close` verifies the applicable gates before reporting a
   shipped outcome.
 
