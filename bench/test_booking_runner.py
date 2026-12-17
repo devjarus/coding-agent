@@ -21,7 +21,7 @@ class BookingRunner(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
 
     def test_booking_brief_selects_roles_and_phase(self):
-        for arm in runner.TEAMS:
+        for arm in runner.FIXED_TEAMS:
             for phase in runner.PHASES:
                 with self.subTest(arm=arm, phase=phase):
                     brief = runner.prompt(arm, ('booking',), phase, self.root, 'lead-model',

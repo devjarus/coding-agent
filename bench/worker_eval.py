@@ -25,7 +25,8 @@ from worker_grade import (BOOKING, TASK, FORMATS, FULFILLMENT, FULFILLMENT_FILES
 
 WIDTH = {'native': 1, 'rules': 1, 'worker1': 1, 'worker2': 2, 'worker4': 4, 'pipeline': 1}
 DEFAULT_ARMS = list(WIDTH)
-TEAMS = ('solo', 'team', 'mixed')
+FIXED_TEAMS = ('solo', 'team', 'mixed')
+TEAMS = (*FIXED_TEAMS, 'auto')
 FLOW = ('pipeline', *TEAMS)
 WIDTH.update(dict.fromkeys(TEAMS, 1))  # One CLI parent. Children are measured from the host trace.
 COUNTERS = ('input_tokens', 'cached_input_tokens', 'output_tokens', 'cost_usd', 'turns',
@@ -57,7 +58,20 @@ def instructions(arm):
 
 
 def staffing(arm, model, worker_model, task=TASK, phase=None, workers=4):
-    if arm == 'solo':
+    if arm == 'auto':
+        permission = (f'For both requests I authorize {worker_model} as an option for routine coding workers. '
+                      f'Record --worker-model {worker_model} at initial start, even if unused. You may choose '
+                      'the lead model instead. Select the chosen model explicitly for each worker spawn.'
+                      if worker_model else 'All workers must inherit the lead model.')
+        build = ('Start this project with --lane deep --mode fast even when building directly. '
+                 f'Decide whether parallel work saves time for this request. Choose zero to {workers} '
+                 'fresh coding workers. Explain the split briefly. Own integration, unassigned components and '
+                 'post-review repairs. Use one round of spawn_agent with fork_turns=none. Assign independent '
+                 'components with their tests. Each task_name must be its component name or names joined '
+                 'by underscores, using only stock, routes, billing, outbox with no repeated ownership. '
+                 'Pass the worker role, implementation skill and contract paths. Start all assigned workers '
+                 'before waiting. Integrate once. Reuse the same reviewer for repairs. ' + permission)
+    elif arm == 'solo':
         subject = {BOOKING: 'the booking engine', FULFILLMENT: 'all four components and the integration',
                    TASK: 'all four formats'}[task]
         build = f'Use the standard lane. Implement {subject} yourself as lead.'
@@ -89,7 +103,8 @@ def staffing(arm, model, worker_model, task=TASK, phase=None, workers=4):
                  f'{examples} to {count} fresh coding workers via native spawn_agent with fork_turns=none. '
                  f'{assignment} '
                  'Give each the worker role and implementation skill. Integrate their results once.')
-    return (f'For this request, keep {model} as lead. {build} Use the same staffing on a follow-up. '
+    continuity = 'Reassess the split on follow-up.' if arm == 'auto' else 'Use the same staffing on a follow-up.'
+    return (f'For this request, keep {model} as lead. {build} {continuity} '
             'If a feature is already active, prepare and steer it with this request. '
             'After integrated proof, spawn a fresh, read-only independent agent with task_name reviewer '
             f'and fork_turns=none on the lead model {model}. Use the reviewer role and record its actual '
@@ -119,9 +134,12 @@ def prompt(arm, group, phase, plugin, model=None, worker_model=None, task=TASK, 
                       'test_<module>.py files at the root. Keep databases and temporary output outside the repo. '
                       'Follow the agreed API contracts as written, including independent tests of each public result. '
                       'If review finds a defect, the lead repairs it, reproves and returns to the same reviewer.')
+    brief = (task / phase).read_text()
+    if arm == 'auto':
+        brief = brief.replace('lead owns only the integration', 'lead owns the integration')
     return (policy + '\nWork only in this scratch repository. No network, installs, staging, commits, pushes or '
             'deployment. Use Python 3 and leave changes for integration.\n' + assignment +
-            '\n\n' + (task / phase).read_text())
+            '\n\n' + brief)
 
 
 def command(host, model, arm, plugin, scratch, task=TASK):
@@ -403,7 +421,7 @@ def widen_snapshot(plugin):
     for name, old, new in (
         ('agents/conductor.md', 'two optional agents', 'four optional agents'),
         ('skills/general/delivery-pipeline/rules/dispatch.md', 'two concurrent workers', 'four concurrent workers'),
-        ('skills/general/delivery-pipeline/rules/dispatch.md', 'Start both', 'Start all four'),
+        ('skills/general/delivery-pipeline/rules/dispatch.md', 'Start both', 'Start all assigned workers'),
         ('lib/ca.sh', 'two parallel workers', 'four parallel workers'),
     ):
         target = plugin / name
@@ -413,24 +431,35 @@ def widen_snapshot(plugin):
         target.write_text(content.replace(old, new))
 
 
-def main():
+def fixture_digest(task):
+    inputs = [task / p for p in PHASES]
+    if task == TASK:
+        inputs.insert(0, task / 'seed')
+    if task == FULFILLMENT:
+        inputs.extend([task / 'specs', task / 'mutations.py'])
+    return digest(*inputs)
+
+
+def main(argv=None, *, on_complete=None):
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--host', choices=['codex', 'claude'], default='codex')
     ap.add_argument('--task', choices=TASKS, default='exports')
-    ap.add_argument('--workers', type=int, choices=(2, 4), help='Fulfillment only. Defaults to a four-worker experiment.')
+    ap.add_argument('--workers', type=int, choices=(2, 4), help='Fulfillment width. A ceiling for auto (default 2).')
     ap.add_argument('--plugin-root', default=str(ROOT), help='Trusted checkout for the pipeline snapshot')
     ap.add_argument('--model', required=True)
     ap.add_argument('--arms', nargs='+', choices=WIDTH, default=DEFAULT_ARMS)
-    ap.add_argument('--worker-model', help='Explicit lower-cost coding model for the mixed arm only')
+    ap.add_argument('--worker-model', help='Explicit lower-cost coding model for mixed or auto')
     ap.add_argument('--reps', type=int, default=1)
     ap.add_argument('--timeout', type=int, default=360)
     ap.add_argument('--live', action='store_true', help='Execute model sessions and use quota. Default only prints plan.')
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     task = TASKS[args.task]
+    if 'auto' in args.arms and task != FULFILLMENT:
+        ap.error('auto requires the fulfillment task')
     if task == FULFILLMENT:
         if set(args.arms) - set(TEAMS):
-            ap.error('fulfillment requires explicit --arms chosen from solo, team, mixed')
-        args.workers = args.workers or 4
+            ap.error('fulfillment requires explicit --arms chosen from solo, team, mixed, auto')
+        args.workers = args.workers or (2 if 'auto' in args.arms else 4)
     elif args.workers is not None:
         ap.error('--workers is only for fulfillment')
     if task == BOOKING and set(args.arms) - {'native', 'rules', *TEAMS}:
@@ -440,19 +469,22 @@ def main():
     if set(TEAMS).intersection(args.arms):
         if args.host != 'codex' or not re.fullmatch(r'[\w.-]+', args.model):
             ap.error('team comparisons require Codex and an explicit lead model ID')
-    if 'mixed' in args.arms:
+    if 'mixed' in args.arms or ('auto' in args.arms and args.worker_model is not None):
         if not re.fullmatch(r'[\w.-]+', args.worker_model or '') or args.worker_model == args.model:
-            ap.error('mixed requires a distinct, explicitly authorized --worker-model ID')
-    elif args.worker_model:
-        ap.error('use --worker-model only with --arms mixed')
+            ap.error('select a distinct, explicitly authorized --worker-model ID')
+    elif args.worker_model is not None:
+        ap.error('use --worker-model only with mixed or auto')
     if len(set(args.arms)) != len(args.arms) or args.reps < 1 or args.timeout < 1:
         ap.error('use unique arms and positive reps and timeout')
     count = sum(WIDTH[a] for a in args.arms) * len(PHASES) * args.reps
     print(args.host, args.model, args.arms, count, 'host sessions before any pipeline delegation', flush=True)
     if set(TEAMS).intersection(args.arms):
         children = sum(1 if arm == 'solo' else 1 + (args.workers or 2) for arm in args.arms if arm in TEAMS)
+        if 'auto' in args.arms:
+            print('up to', end=' ')
         print(children * len(PHASES) * args.reps, 'requested team child sessions. Codex retains these threads.',
-              'Worker override:', args.worker_model or 'none', flush=True)
+              'Optional in auto:' if 'auto' in args.arms else 'Worker override:', args.worker_model or 'none',
+              flush=True)
     if not args.live:
         return 0
     for key in list(os.environ):
@@ -478,14 +510,8 @@ def main():
         if task == FULFILLMENT and args.workers == 4:
             widen_snapshot(plugin)
     host_version = subprocess.check_output([args.host, '--version'], text=True).strip()
-    inputs = [task / p for p in PHASES]
-    if task == TASK:
-        inputs.insert(0, task / 'seed')
-    if task == FULFILLMENT:
-        inputs.append(task / 'specs')
-        inputs.append(task / 'mutations.py')
     save(root / 'plan.json', dict(vars(args), host_version=host_version, suite=suite_id(task),
-                                  fixture=digest(*inputs),
+                                  fixture=fixture_digest(task),
                                   runner=digest(Path(__file__), HERE / 'session_metrics.py', HERE / 'worker_grade.py',
                                                 HERE / 'team_usage.py', HERE / 'credit_estimate.py',
                                                 HERE / 'accounting.py', ROOT / 'scripts/deps_sandbox.py',
@@ -498,7 +524,8 @@ def main():
         offset = rep % len(args.arms)
         for arm in args.arms[offset:] + args.arms[:offset]:
             outcomes.append(trial(args, arm, rep + 1, root / f'{arm}-{rep + 1}', plugin))
-    return int(not all(map(successful, outcomes)))
+    supplemental = on_complete(root) if on_complete else True
+    return int(not (all(map(successful, outcomes)) and supplemental))
 
 
 if __name__ == '__main__':

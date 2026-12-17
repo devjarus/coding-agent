@@ -118,6 +118,24 @@ class Check(unittest.TestCase):
 
 
 class FulfillmentRunner(unittest.TestCase):
+    def test_supervisor_chooses_width_per_phase_and_model_permission_is_optional(self):
+        for width in (2, 4):
+            for model in (None, 'light-agent'):
+                text = runner.prompt('auto', (), 'phase1.md', TASK, 'lead', model, TASK, width, TASK)
+                self.assertIn(f'zero to {width}', text)
+                self.assertIn('--lane deep --mode fast', text)
+                self.assertEqual('--worker-model light-agent at initial start' in text, bool(model))
+                self.assertIn('unassigned', text)
+                self.assertIn('reviewer', text)
+                self.assertEqual('light-agent' in text, bool(model))
+                self.assertNotIn('same staffing', text)
+                self.assertNotIn('owns only the integration', text)
+        cmd = [sys.executable, '-IB', str(runner.__file__), '--model', 'lead', '--arms', 'auto']
+        for task in ('booking', 'exports'):
+            self.assertEqual(subprocess.run(cmd + ['--task', task], capture_output=True).returncode, 2)
+        out = subprocess.check_output(cmd + ['--task', 'fulfillment', '--worker-model', 'light'], text=True)
+        self.assertIn('up to 6 requested team child sessions', out)
+
     def test_stress_detects_missing_routes_and_lost_refund_cents(self):
         # Use only this checkout's trusted reference modules.
         with tempfile.TemporaryDirectory() as tmp:
@@ -186,7 +204,7 @@ def credit(*args):
                 shutil.copy(runner.ROOT / filename, root / filename)
             runner.widen_snapshot(root)
             self.assertIn('four concurrent workers', (root / filename).read_text())
-            self.assertIn('Start all four', (root / filename).read_text())
+            self.assertIn('Start all assigned workers', (root / filename).read_text())
             self.assertIn('two concurrent workers', (runner.ROOT / filename).read_text())
             with self.assertRaises(ValueError):
                 runner.widen_snapshot(root)

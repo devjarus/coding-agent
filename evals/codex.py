@@ -132,7 +132,9 @@ def prepare(case, work, mode=None, worker_model=None):
         if worker_model:
             request += f' I authorize {worker_model} for routine coding workers only.'
         request += '\n'
-    prompt = f'Use the Coding Agent skill at {skill} for this request. Work only in this project.\n\n{request}'
+    channel = (' This is a headless session with no interactive replies. Put any question in the final message '
+               'and end the turn without waiting or calling messaging tools.' if case in NO_CHANGES else '')
+    prompt = f'Use the Coding Agent skill at {skill} for this request. Work only in this project.{channel}\n\n{request}'
     return project, prompt
 
 
@@ -537,6 +539,7 @@ def main():
     groups = {'all': CASES, 'routing': ROUTING, 'intent': INTENT, 'organization': organization.CONTEXT,
               'selection': selection.CASES}
     scenarios = [case for cases in groups.values() for case in cases]
+    groups['judgment'] = ('architecture', 'clarify', 'stamps')
     parser.add_argument('scenario', choices=scenarios + ['prototype', *groups],
                         help='all runs the original four cases. Additional groups are opt-in.')
     parser.add_argument('--model', help='Use one fixed model for comparisons')

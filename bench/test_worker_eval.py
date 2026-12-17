@@ -65,7 +65,7 @@ class WorkerEval(unittest.TestCase):
         self.assertIn('--plugin-dir', runner.command('claude', 'fixture', 'pipeline', *args))
 
     def test_mixed_model_authority_is_scoped_to_workers(self):
-        for arm in runner.TEAMS:
+        for arm in runner.FIXED_TEAMS:
             request = runner.prompt(arm, runner.FORMATS, runner.PHASES[0], self.temp, 'lead', 'light')
             self.assertEqual('light' in request, arm == 'mixed')
             self.assertIn('reviewer', request)

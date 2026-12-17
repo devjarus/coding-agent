@@ -5,6 +5,24 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.15] — 2026-12-16 — Benchmark supervisor decisions
+
+### Added
+
+- Run an offline check, preview a live plan or replay saved delivery trials
+  with `bench/check.py`. Measure application latency and five engineering
+  decisions separately from time to deliver, credits and acceptance checks.
+- Let the benchmark supervisor decide whether to delegate, group disjoint
+  work and choose among authorized models on each request. Verify actual
+  assignments and review order. The installed worker limits stay the same.
+- Group architecture, clarification and package-provenance evals under
+  `judgment`, preserving the checks that require a human reader.
+
+### Fixed
+
+- Tell headless advice cases to return questions without waiting for input.
+  Reject mismatched fulfillment fixtures and inconsistent replay timings.
+
 ## [8.0.0-rc.14] — 2026-12-16 — Measure independent work in parallel
 
 ### Added

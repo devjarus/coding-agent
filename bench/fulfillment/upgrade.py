@@ -10,6 +10,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 from worker_grade import FULFILLMENT_FILES, bounded
 
 PHASES = ('phase1', 'phase2')
+EXTRAS = ('stress', 'performance', 'judgment')
 MODULES = sorted(name for name in FULFILLMENT_FILES if not name.startswith('test_'))
 
 PROBE = """
@@ -60,7 +61,7 @@ def stage(trial, root, phase):
 def sandbox_checks(root, phase):
     proc = bounded([sys.executable, '-IB', str(HERE), '--sandbox', str(root), phase],
                    60, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    marker = '@@stress@@' if phase == 'stress' else '@@upgrade@@'
+    marker = '@@' + (phase if phase in EXTRAS else 'upgrade') + '@@'
     if proc.returncode or marker not in proc.stdout:
         raise RuntimeError(proc.stderr[-450:] or 'missing check results')
     return json.loads(proc.stdout.rsplit(marker, 1)[1])
@@ -104,7 +105,8 @@ if __name__ == '__main__':
         sys.path.insert(0, str(HERE.parents[2] / 'scripts'))
         from deps_sandbox import run
         root = Path(sys.argv[2])
-        code = HERE.with_name('stress.py').read_text() if sys.argv[3] == 'stress' else PROBE
+        name = sys.argv[3]
+        code = HERE.with_name(name + '.py').read_text() if name in EXTRAS else PROBE
         sys.exit(run(['/usr/bin/python3', '-IB', '-c', code, sys.argv[3]], root,
                      [root / phase for phase in PHASES if (root / phase).is_dir()],
                      dict(PATH='/usr/bin:/bin', LANG='en_US.UTF-8', PYTHONDONTWRITEBYTECODE='1')))

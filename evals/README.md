@@ -106,6 +106,16 @@ declared tier, and the real framing, proof and review gates on the final
 tree. Use [the three-session exercise](../bench/redesign/README.md) for one
 continuous library project.
 
+### Engineering judgment
+
+`python3 evals/codex.py judgment --model LEAD` uses quota for three
+fresh decisions. It checks the C4 architecture against source, asks the
+agent to handle a missing grace-period rule and presents a driver with a
+mismatched digest. Review the saved answers and traces for `clarify` and
+`stamps`. A pending human check stays `unverified` and exits nonzero.
+The [quick benchmark](../bench/parallel/README.md#one-command-benchmarks)
+separately tests design decisions in executable code.
+
 ### Intent translation
 
 Run `python3 evals/codex.py intent --keep` for three optional sessions, or

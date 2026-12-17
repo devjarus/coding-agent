@@ -32,7 +32,7 @@ def write(path, rows):
 
 
 class TeamUsage(unittest.TestCase):
-    def inspect(self, arm='mixed', fault=None, *, width=None):
+    def inspect(self, arm='mixed', fault=None, *, width=None, assigned=None, worker=WORKER, models=None):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp).resolve()
             project = root / (arm + '-1') / 'integrated'
@@ -45,12 +45,17 @@ class TeamUsage(unittest.TestCase):
             stream = [dict(type='thread.started', thread_id=main), dict(type='turn.started')]
             calls = []
             builders = FULFILLMENT[width] if width else ('csv_xml', 'json_html')
+            if assigned is not None:
+                builders = assigned
             roles = [(name, i+2, i+8) for i, name in enumerate(builders)] if arm != 'solo' else []
-            roles.extend([('reviewer', 15, 18), ('lead', 0, 20)])
+            if fault != 'no-review':
+                roles.append(('reviewer', 15, 18))
+            roles.append(('lead', 0, 20))
             for name, start, end in roles:
                 child = name != 'lead'
                 ident = str(uuid4()) if child else main
                 model = WORKER if arm == 'mixed' and name in builders else LEAD
+                model = (models or {}).get(name, model)
                 if fault == 'three-only' and name == 'outbox':
                     start, end = 8, 12  # Starts exactly as stock finishes.
                 if fault == 'outbox-active' and name == 'reviewer':
@@ -109,7 +114,42 @@ class TeamUsage(unittest.TestCase):
             stream.append(dict(type='turn.completed', usage=usage(2)))
             write(events, stream)
             options = {'builders': fulfillment_builders(width)} if width else {}
-            return inspect_phase(events, arm, LEAD, WORKER, sessions=sessions, **options)
+            return inspect_phase(events, arm, LEAD, worker, sessions=sessions, **options)
+
+    def test_auto_lead_retains_some_or_all_components(self):
+        for assigned in ((), ('outbox_routes_billing',)):
+            result = self.inspect('auto', width=2, assigned=assigned, worker=None)
+            self.assertTrue(result['verified'], result['issues'])
+            self.assertIsNone(result['overlap_s'])
+            self.assertAlmostEqual(result['credits'], (2 + len(assigned)) * 0.604)
+
+    def test_auto_combines_models_with_disjoint_groups_in_any_order(self):
+        models = {'routes_stock': WORKER, 'outbox': WORKER}
+        result = self.inspect('auto', width=4, assigned=('routes_stock', 'billing', 'outbox'), models=models)
+        self.assertTrue(result['verified'], result['issues'])
+        self.assertEqual(result['overlap_s'], 4)
+        self.assertAlmostEqual(result['credits'], 3 * 0.604 + 2 * 0.0076)
+        self.assertTrue(self.inspect('auto', width=2, assigned=('outbox_stock', 'billing_routes'))['verified'])
+
+    def test_auto_requires_fulfillment_and_valid_component_ownership(self):
+        self.assertFalse(self.inspect('auto', assigned=())['verified'])
+        for assigned in (('stock', 'routes', 'billing'), ('stock_unknown',), ('routes_routes',),
+                         ('stock_routes', 'routes_billing'), ('outbox_',), ('researcher',)):
+            with self.subTest(assigned=assigned):
+                result = self.inspect('auto', width=2, assigned=assigned)
+                self.assertFalse(result['verified'])
+                self.assertTrue(result['issues'])
+
+    def test_auto_limits_models_and_enforces_independent_review(self):
+        for models, worker in (({'stock': WORKER}, None), ({'stock': 'gpt-6-sol'}, WORKER),
+                               ({'reviewer': WORKER}, WORKER), ({'lead': WORKER}, WORKER)):
+            with self.subTest(models=models, worker=worker):
+                result = self.inspect('auto', width=2, assigned=('stock',), models=models, worker=worker)
+                self.assertFalse(result['verified'])
+                self.assertIn('unexpected model for ' + next(iter(models)), result['issues'])
+        self.assertFalse(self.inspect('auto', 'no-review', width=2, assigned=())['verified'])
+        self.assertFalse(self.inspect('auto', 'early', width=2, assigned=('routes',))['verified'])
+        self.assertFalse(self.inspect('auto', 'three-only', width=4)['verified'])
 
     def test_fulfillment_pairs_and_four_workers(self):
         for width, overlap in ((2, 5), (4, 3)):

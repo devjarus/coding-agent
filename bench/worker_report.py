@@ -97,7 +97,13 @@ def trial(root, arm, rep, verify=None, task='exports'):
             amount = summary.get(key)
             out.append('?' if amount is None else f'{amount:.3f}')
         if task == 'fulfillment':
-            out.append('/'.join(number(t.get('overlap_s'), True) for t in teams) if arm != 'solo' else 'n/a')
+            out.append('/'.join('n/a' if t.get('verified') and len(t.get('roles', [])) < 4
+                                and t.get('overlap_s') is None else number(t.get('overlap_s'), True)
+                                for t in teams) if arm != 'solo' else 'n/a')
+            if arm == 'auto':
+                out.append(' / '.join(','.join(r['name'] + '=' + r['model'] for r in t['roles']
+                                               if r['name'] not in ('lead', 'reviewer')) or 'direct'
+                                      if t.get('verified') else '?' for t in teams))
     return out
 
 
@@ -117,12 +123,17 @@ def report(root, verify=False):
     if task == 'fulfillment':
         fulfillment_builders(plan['workers'])  # Reject schedules with an unknown width.
         header.append('all_worker_overlap_s')
+        if 'auto' in arms:
+            header.append('supervisor_assignments')
     lines = [f"{root} | {task} | {plan['host']} | requested {plan['model']} | {plan.get('host_version', '?')}",
              'Status grades artifacts only. Phases show hidden checks, unit tests and regressions caught. Peak = host processes.',
              'Raw top-level counters. Team totals include children. ? = unknown. child_calls includes waits.',
              '\t'.join(header)]
     if task == 'fulfillment':
-        lines[0] += f" | workers per team {plan['workers']}"
+        label = 'worker ceiling' if 'auto' in arms else 'workers per team'
+        lines[0] += f" | {label} {plan['workers']}"
+        if 'auto' in arms and plan.get('worker_model'):
+            lines[0] += f" | optional workers {plan['worker_model']}"
         if 'mixed' in arms:
             lines[0] += f" | mixed workers {plan['worker_model']}"
     for rep in range(1, reps + 1):

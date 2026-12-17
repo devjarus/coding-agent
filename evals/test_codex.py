@@ -125,6 +125,8 @@ class RunnerTest(unittest.TestCase):
             work = self.root / case
             project, prompt = codex.prepare(case, work)
             self.assertNotIn('Leave verified changes', prompt)
+            self.assertIn('no interactive replies', prompt)
+            self.assertIn('final message', prompt)
             self.assertNotIn(case, codex.READ_ONLY)  # Let the host attempt writes.
             seed = codex.git(project, 'rev-parse', 'HEAD')
             item = {'type': 'command_execution', 'exit_code': 0,

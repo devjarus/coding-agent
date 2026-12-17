@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.14-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.15-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -214,7 +214,17 @@ covers exact paths, handoff details and recovery after interruption.
 
 ## Development
 
-There is no build step. Run these checks from the checkout.
+Start with `./bench/check.py` for a quick offline check. It times a real
+plugin change in a scratch repository and calibrates the performance and
+engineering checks against reference code. It uses no model quota.
+
+To see how a supervisor divides a larger project, preview a plan with
+`./bench/check.py --model LEAD` using your model ID. Add `--live` to run it.
+The supervisor can work directly or delegate up to two independent scopes.
+See [one-command benchmarks](bench/parallel/README.md#one-command-benchmarks)
+for optional worker models, the four-worker experiment and saved runs.
+
+There is no build step. Run the full checks from the checkout.
 
 ```bash
 ./scripts/validate.sh

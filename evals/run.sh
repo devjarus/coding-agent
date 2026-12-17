@@ -208,7 +208,7 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   python3 -B "$HERE/test_release.py" || overall=1
   python3 -B "$HERE/cases/project-setup/grade.py" --selftest || overall=1
   python3 "$HERE/../bench/test_report.py" || overall=1
-  for suite in session_metrics sandbox_probe worker_eval worker_report credit_estimate team_usage booking_grade booking_runner fulfillment; do
+  for suite in session_metrics sandbox_probe worker_eval worker_report credit_estimate team_usage booking_grade booking_runner fulfillment judgment performance check; do
     python3 -IB "$HERE/../bench/test_$suite.py" || overall=1
   done
   for d in "$HERE"/scenarios/*/; do

@@ -27,6 +27,18 @@ def _check(ok, message):
         raise ValueError(message)
 
 
+def _auto_builders(roles, capacity):
+    """A fulfillment lead can retain any components it does not delegate."""
+    _check(capacity in (fulfillment_builders(2), fulfillment_builders(4)),
+           'automatic staffing requires fulfillment')
+    names = [role['name'] for role in roles[1:] if role['name'] != 'reviewer']
+    _check(len(names) <= len(capacity), 'too many fulfillment workers')
+    parts = [part for name in names for part in name.split('_')]
+    _check(set(parts) <= set(COMPONENTS), 'unknown fulfillment component')
+    _check(len(set(parts)) == len(parts), 'overlapping fulfillment ownership')
+    return names
+
+
 def _usage(values):
     usage = {key: values[key] for key in TOKENS}
     _check(all(type(n) is int and n >= 0 for n in usage.values())
@@ -106,7 +118,7 @@ def inspect_phase(path, arm, lead, worker, sessions=None, *, builders=BUILDERS):
     """Check actual task names, models, overlap, review order and usage. Never guess missing cost."""
     measured = dict(verified=False, credits=None, roles=[], overlap_s=None, issues=[])
     try:
-        _check(arm in ('solo', 'team', 'mixed') and (arm != 'mixed' or worker and worker != lead),
+        _check(arm in ('solo', 'team', 'mixed', 'auto') and (arm != 'mixed' or worker and worker != lead),
                'invalid team configuration')
         path = Path(path)
         project = (path.parents[2] / 'integrated').resolve()
@@ -132,23 +144,30 @@ def inspect_phase(path, arm, lead, worker, sessions=None, *, builders=BUILDERS):
         roles = [primary] + [_role(sessions, child, root, project, seen)[0] for child in targets]
         _check(sorted(spawns) == sorted(r['name'] for r in roles[1:]), 'incomplete child list')
         measured['roles'] = roles
-        expected = {'lead': lead, 'reviewer': lead}
-        if arm != 'solo':
-            expected.update(dict.fromkeys(builders, worker if arm == 'mixed' else lead))
+        if arm == 'auto':
+            builders = _auto_builders(roles, builders)
+            allowed = (lead, worker) if worker else (lead,)
+        else:
+            if arm == 'solo':
+                builders = ()
+            allowed = (worker,) if arm == 'mixed' else (lead,)
+        expected = dict.fromkeys(builders, allowed)
+        expected.update(lead=(lead,), reviewer=(lead,))
         actual = {r['name']: r for r in roles}
         _check(len(actual) == len(roles) and actual.keys() == expected.keys(), 'unexpected staffing')
         measured.update(credits=measured_sum(r['credits'] for r in roles),
                         **{key: sum(r[key] for r in roles) for key in (*TOKENS, 'requests')})
         _check(all(primary['start'] <= r['start'] <= r['end'] <= primary['end'] for r in roles),
                'child active outside parent turn')
-        for name, model in expected.items():
-            _check(actual[name]['model'] == model, 'unexpected model for ' + name)
-        if arm != 'solo':
-            workers = [actual[k] for k in builders]
+        for name, models in expected.items():
+            _check(actual[name]['model'] in models, 'unexpected model for ' + name)
+        workers = [actual[k] for k in builders]
+        if len(workers) >= 2:
             # Later follow-ups cannot turn a serial initial assignment into parallel work.
             overlap = min(r['first_end'] for r in workers) - max(r['start'] for r in workers)
             measured['overlap_s'] = round(max(0, overlap), 3)
             _check(measured['overlap_s'] > 0, 'workers did not overlap')
+        if workers:
             _check(actual['reviewer']['start'] >= max(r['end'] for r in workers),
                    'review started before workers finished')
         measured['verified'] = True

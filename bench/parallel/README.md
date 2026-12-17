@@ -4,6 +4,68 @@ Use one two-request job to separate the cost of additional builders from
 the cost of the delivery workflow. This is an experiment. It changes no
 plugin defaults, roles, model routing or permissions.
 
+## One-command benchmarks
+
+Run from the checkout on macOS or Linux with the existing offline sandbox
+available. The first command needs no login. For a live run use a Codex
+CLI with per-response model and token records, and replace `LEAD` and
+`LIGHT` with authorized model IDs.
+
+```bash
+./bench/check.py
+./bench/check.py --model LEAD
+./bench/check.py --model LEAD --live
+./bench/check.py --model LEAD --worker-model LIGHT --workers 4 --arms auto solo mixed --live
+./bench/check.py --replay /path/from/Results
+```
+
+| Choice | What runs |
+|---|---|
+| No arguments | Time plugin startup and proof, check red, green and stale evidence, then calibrate design and API timing on trusted reference code. |
+| Model without `--live` | Show the maximum session count. No model runs. |
+| `--live` | Build and extend the [fulfillment service](#fulfillment-service). Grade both phases and run the additional probes. Uses quota. |
+| `--replay` | Regrade one or more saved results directories and recheck the linked CLI records, unit proof and independent review. Use your own trusted runs. No new model calls. |
+
+The default `auto` arm lets the supervisor choose zero to two coding
+workers for each request. It can group independent components and keep
+others. The supervisor owns integration, shared decisions, proof and repairs.
+Review is separate. `--workers 4` raises the ceiling in the private benchmark
+copy. `--worker-model LIGHT` lets the supervisor choose either LIGHT or
+the lead model in `auto`. It does not cap spending. In `mixed`, every
+coding worker must use LIGHT. The `solo`, `team` and `mixed` arms use
+fixed staffing. Add `--reps 3` to repeat a comparison in rotating order.
+
+For example, the three-arm four-worker command above can start up to
+28 sessions across two stages. The supervisor's ability to choose a
+split is evaluated within a given set of components and an agreed API.
+The checks verify declared disjoint component names, actual model usage,
+overlap for two or more workers, and a separate reviewer after proof.
+They cannot establish which person or process authored every line.
+
+The quick runner checks for Codex CLI 0.163.0 before a live run because
+that build lacks the required usage records. On macOS it tries the Codex
+CLI bundled in ChatGPT if available. The selected executable is printed.
+Only this run's PATH changes. Keep the results directory and local Codex
+records private. Missing records prevent verification.
+
+### Reading the measurements
+
+- **Delivery speed** is elapsed time through independent review, excluding
+  supplemental grading. Replays retain those original timings and model costs.
+- **Quality** covers hidden checks, submitted tests, fault detection,
+  preserved orders, stress cases and proof on the reviewed code.
+- **API performance** is the median time of 11 correct calls after three
+  warmups. One call ranks five routes across 384 departures. Another prices
+  120 lines and applies a partial return. Compare the same machine under
+  similar load. A wrong answer invalidates a timing. There is no universal
+  latency threshold.
+- **Engineering decisions** cover direct imports across component boundaries,
+  substituting route and pricing policies, rejecting overspending before
+  writes and preserving an earlier hold when publishing a retry fails.
+  The retry outage is an extra robustness check. Use the
+  [judgment cases](../../evals/README.md#engineering-judgment) for ambiguous
+  requirements and reasoning about sources.
+
 ## Run it
 
 From the plugin checkout, start with the free checks and plan.

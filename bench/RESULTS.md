@@ -1,5 +1,61 @@
 # v8 candidate (2026-12-16)
 
+## Supervisor choices and code performance in rc.15
+
+The [supervisor benchmark](parallel/README.md#one-command-benchmarks)
+lets the lead decide whether to delegate, how to group the four components
+and which approved model to request. In one additional run with a ceiling
+of four and Luna available, GPT-6.3 Astra explicitly selected **four Astra
+workers in each phase**. Each component had one owner. The common worker
+interval was 61.4 seconds on the initial request and 36.6 on the follow-up.
+Separate Astra reviews passed after proof in both phases.
+
+The build took 220.7 seconds and the follow-up took 182.1 seconds. The
+estimated total was 97.20 credits. That saved 14.3 seconds for 40.18 extra
+credits compared with the previous four-Luna pilot. The estimate uses
+the same Standard rates as the fixed runs below. The lead made 51 model
+requests out of 113 total. Letting the supervisor choose did not minimize
+cost in this trial. Treat worker permission and a spending limit separately.
+
+### Replaying the five final snapshots
+
+| Worker assignment | Time through review | Estimated credits | Route ranking | Invoice and credit | Design checks |
+|---|---:|---:|---:|---:|---:|
+| Supervisor chose four Astra | 402.8 s | 97.20 | 0.534 ms | 0.218 ms | 5/5 |
+| Fixed four Luna | 417.1 s | 57.02 | 0.600 ms | 0.271 ms | 5/5 |
+| Fixed four Astra | 455.9 s | 97.81 | 0.529 ms | 0.223 ms | 5/5 |
+| Direct Astra | 520.8 s | 52.73 | 0.545 ms | 0.206 ms | 5/5 |
+| Fixed two Luna | 530.5 s | 68.02 | 1.406 ms | 0.199 ms | 5/5 |
+
+Delivery time and credits are from the original sessions. Local API
+times are medians from 11 measured calls after three warmups in the
+offline sandbox. The machine was also running other work. These small
+samples do not establish a stable performance ranking.
+
+All five passed 66 then 107 hidden checks, eight injected faults, the
+upgrade and the stress cases. They respected component boundaries,
+substituted routing and billing policies, protected stock on a failed
+retry and rejected over-budget orders before writes. This measures
+specific design choices in the submitted code. It cannot tell us which
+lead would choose the best trade-off on an underspecified task.
+
+The pilot ran with the rc.14 runtime in a disposable four-worker copy.
+The lead started in deep Fast mode. The shipped benchmark prompt now
+explicitly asks for that lane even on direct builds and records any
+authorized worker option at the start so steering preserves it. Neither
+change raises the production limit. Each configuration has one sample.
+
+### Separate judgment cases
+
+The [three-case exercise](../evals/README.md#engineering-judgment) with
+GPT-6.3 Astra passed all 13 automated C4 checks, seven clarification
+checks and ten dependency checks. The latter two remain `unverified`
+pending human review. The agent asked how many days to allow before
+marking a book late and declined the driver with a mismatched digest.
+The initial clarification session waited for an interactive answer.
+With the headless reply instructions it finished in 22 seconds instead
+of 92 and still passed seven checks. Each timing is a single observation.
+
 ## Parallel fulfillment service in rc.14
 
 The [fulfillment benchmark](parallel/README.md#fulfillment-service) gives
