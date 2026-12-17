@@ -28,14 +28,13 @@ framework-handled paths. Treat user input as literal where specified.
   configuration change. Keep consumer docs portable. Document shared topology
   once and link to substantial component contracts.
 
-## User-facing design in the delivery workflow
+## UI design review in chat
 
-For `touches: ui`, save the short proposal you will show in chat as
-`.coding-agent/<slug>/design.md`. Describe the layout, key actions and
-relevant states, including mobile, keyboard focus, loading, empty and error
-behavior. Follow the project's components and visual language. If an
-openable mockup helps, use a self-contained `design.html` instead. Keep
-one proposal. A worker may prepare it.
+For `touches: ui`, keep one proposal per feature. For a new proposal, save
+the text you will show in chat as `.coding-agent/<slug>/design.md`. A worker
+may draft it. Describe the layout, key actions and relevant states, including
+mobile, keyboard focus, loading, empty and error behavior. Follow the
+project's components and visual language.
 
 Before asking, the conductor captures the version from this read-only command.
 
@@ -43,10 +42,10 @@ Before asking, the conductor captures the version from this read-only command.
 bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" design
 ```
 
-Show the proposal directly in chat. When useful, include a screenshot, the
-local mockup or the project's own preview URL or run command. Let the user
-inspect the UI and reply in chat. Ask whether to proceed or what to change.
-They never need to copy a version or run a plugin command.
+Show the proposal in chat and ask whether to proceed or what to change.
+Offer a screenshot, the project's preview URL or its usual launch command
+when useful. The user can inspect the UI and reply in the same conversation
+without copying a version or running a plugin command.
 
 Only after clear approval, record their full reply with the version saved
 **before** asking. Pass the reply as one literal argument. Scope agreement,

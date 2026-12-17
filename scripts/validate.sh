@@ -297,7 +297,12 @@ root = pathlib.Path(sys.argv[1])
 files = [root / n for n in ("README.md", "ARCHITECTURE.md", "AGENTS.md", "CONTRIBUTING.md",
                             "roadmap.md", "bench/README.md", "evals/README.md", "bench/RESULTS.md")]
 files += sorted((root / "docs").rglob("*.md"))
+prompts = [p for folder in ("agents", "skills") for p in (root / folder).rglob("*.md")]
+old_review = re.compile(r"design-review(?:-server\.py|\.sh|\.html)|approval\s+screens?\b|#77-design-review-surface", re.I)
 bad = []
+for path in files + prompts:
+    if path.is_file() and old_review.search(path.read_text(encoding="utf-8")):
+        bad.append(f"{path.relative_to(root)} references the retired design review app")
 for path in files:
     if not path.is_file():
         bad.append(f"Missing {path.relative_to(root)}")

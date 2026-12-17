@@ -346,10 +346,10 @@ checks the implementation against that proposal. A new chat approval for a
 different version makes an older `reviewed-design:` stale even if the code
 is unchanged.
 
-For a feature without a chat decision, the gate still accepts an existing
-`design-verdict.json` approval with zero open comments, unchanged
-`design.html` and a successful browser verification record. No review
-server is needed.
+**Resuming an older feature.** Until the first chat decision, the gate
+accepts a prior `design-verdict.json` approval only with zero open comments,
+an unchanged `design.html` and its successful verification record. New
+proposals use `design.md`.
 
 ### 7.8 Skills and templates
 
@@ -438,7 +438,7 @@ for open decisions.
 ## 10. Intentional constraints
 
 - Markdown prompts, Bash scripts and Python standard-library helpers.
-- No database, bundled review server or build step.
+- No database or build step.
 - Three runtime primitives only: ledger, evidence, gate.
 - Prompts guide judgment. Gates enforce mechanically verifiable claims.
 - Coordinator state stays local. Product code and portable docs remain ordinary

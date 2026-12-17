@@ -258,13 +258,16 @@ When `touches:` includes `ui`, the user approves the proposal directly in
 chat. For a closer look, the conductor can share a screenshot, show the
 running app or give the project's usual launch command.
 
-1. Save one proposal in the feature directory. Use `design.md` for the
-   description shown in chat or `design.html` for a local preview.
+1. Save the text you will show in chat as `design.md` in the feature
+   directory. On resume, use the existing proposal. Keep only one.
 2. Run `ca design` before asking. Keep the returned [version](../../ARCHITECTURE.md#77-design-review-in-chat)
    and present that proposal in chat. Opening a preview leaves approval pending.
 3. After a clear yes, run `ca approve design --version <shown-version> --answer "<their words>"`.
    If the user requests changes or the version is stale, show the updated
    proposal and ask again. Never apply an earlier reply to a new version.
+
+For example, “Show me the mobile layout” keeps the decision open. After
+seeing it, the user can say “Use this layout” to approve that version.
 
 Only if the user explicitly declines review, record their words with
 `ca waive design --answer "<their words>"`. Both paths still require

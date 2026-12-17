@@ -21,7 +21,7 @@ testing and review, create the requested output directly. Prefer a runnable
 artifact with sample data. Respect existing files, permissions and project
 rules. Keep drafts separate from active delivery work.
 
-Skip setup, planning artifacts, tests, reviewers and approval screens. Run
+Skip setup, planning artifacts, tests, code review and design review. Run
 only what is needed to produce or show the requested output. Do not stage,
 commit, publish, deploy or record approval. Return the artifact or its path,
 how to open it and a short “Prototype · unverified” label. Stop here.
