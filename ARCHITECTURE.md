@@ -299,7 +299,10 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   compares any `reviewed-tree:` header with the current tree hash. A revised
   or repeatedly frozen intent requires the reviewer's
   matching `reviewed-intent:` as well. Legacy receipts without the intent
-  digest need fresh proof and review.
+  digest need fresh proof and review. For a recorded verdict, each tier's
+  last result before the verdict must match its frozen command and pass.
+  Evidence IDs follow append order, so a later successful retest neither
+  repairs a premature review nor expires a valid one on unchanged work.
 
 ### 7.6 `hooks/`
 

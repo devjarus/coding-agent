@@ -103,7 +103,7 @@ route() { # gate reason lane -> one line of advice
     reviewed)
       case "$why" in
         *"reviewed-tree"*|*"reviewed-intent"*|*"reviewed-design"*) echo "obtain an independent delta review on the current code, intent and applicable design, transcribe findings and hashes, then ca verdict" ;;
-        *"no review.md"*|*"quick lane"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
+        *"no review.md"*|*"quick lane"*|*"verdict predates"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
         *"blocking finding"*) echo "fix the blocking findings, obtain an independent re-review, update review.md and run ca verdict" ;;
         *"no verdict"*) echo "ca verdict" ;;
         *) echo "correct the format of the independent findings in review.md, then ca verdict" ;;

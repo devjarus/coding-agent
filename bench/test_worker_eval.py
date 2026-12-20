@@ -176,7 +176,7 @@ class WorkerEval(unittest.TestCase):
         (feature / 'ledger.md').write_text('## intent\n' + text)
         files = {'exports.py': b'# fixture'}
         sha = lambda b: hashlib.sha256(b).hexdigest()
-        entry = dict(kind='test', tier='unit', cmd=grader.UNIT_COMMAND, exit=0,
+        entry = dict(id=1, kind='test', tier='unit', cmd=grader.UNIT_COMMAND, exit=0,
                      tree_sha=sha(('000 ' + sha(files['exports.py']) + '  exports.py\n').encode()),
                      intent_sha=sha(text.encode()))
         record = feature / 'evidence.jsonl'
@@ -184,14 +184,16 @@ class WorkerEval(unittest.TestCase):
         record.write_text(line())
         self.assertEqual(grader.pipeline_receipts(self.temp, files, seed), (entry['intent_sha'], 'block'))
         (feature / 'review.md').write_text('## findings\n')
-        record.write_text(line() + line(kind='review'))
+        record.write_text(line(kind='review') + line(id=2))
+        self.assertEqual(grader.pipeline_receipts(self.temp, files, seed), (entry['intent_sha'], 'block'))
+        record.write_text(line() + line(id=2, kind='review'))
         self.assertEqual(grader.pipeline_receipts(self.temp, files, seed), (entry['intent_sha'], 'pass'))
-        record.write_text(line(at='2026-12-17T00:00:10Z') + line(kind='review', at='2026-12-17T00:00:14Z'))
+        record.write_text(line(at='2026-12-17T00:00:10Z') + line(id=2, kind='review', at='2026-12-17T00:00:14Z'))
         for start, end, expected in [(10.9, 14.2, 'pass'), (9, 12, 'block'), (12, 15, 'block')]:
             reviewer = dict(start=1797465600 + start, end=1797465600 + end)
             self.assertEqual(grader.pipeline_receipts(self.temp, files, seed, reviewer)[1], expected)
         self.assertIsNone(grader.pipeline_receipts(self.temp, {'exports.py': b'changed'}, seed)[0])
-        for data in (line(cmd='true'), line(intent_sha='stale'), line() + line(exit=1)):
+        for data in (line(cmd='true'), line(intent_sha='stale'), line() + line(id=2, exit=1)):
             record.write_text(data)
             self.assertIsNone(grader.pipeline_receipts(self.temp, files, seed)[0])
 

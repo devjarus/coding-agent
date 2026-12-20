@@ -190,12 +190,15 @@ evidence_match() { # kind [tree_sha [intent_sha]]
 
 # A revision can change the verification contract without changing the tree.
 # Match record.sh's JSON encoding even for quotes, pipes and regex characters.
-evidence_match_tier() { # kind tier tree_sha command [intent_sha]
+evidence_match_tier() { # kind tier tree_sha command [intent_sha [before_id]]
   local ev intent
   ev="$(ca_evidence)"
   [ -f "$ev" ] && [ -n "$4" ] || return 1
   intent="${5:-$(ca_intent_sha)}"; [ -n "$intent" ] || return 1
-  grep -F "\"kind\":\"$1\"" "$ev" | grep -F "\"tier\":\"$2\"" \
+  # record.sh assigns the line number as the ID under its append lock.
+  # Select the latest matching result as of the requested evidence boundary.
+  awk -v before="${6:-0}" '!before || NR < before' "$ev" \
+    | grep -F "\"kind\":\"$1\"" | grep -F "\"tier\":\"$2\"" \
     | grep -F "\"tree_sha\":\"$3\"" | grep -F "\"intent_sha\":\"$intent\"" | tail -1 \
     | grep -F "\"cmd\":$(json_str "$4")," | grep -F '"exit":0,'
 }

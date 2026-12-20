@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.24-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.25-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -108,7 +108,8 @@ result. Roles inherit the selected model. Optional [local caller research](docs/
 is off by default.
 
 The [eight gates](docs/concepts/workflow.md) bind tests and reviews to the
-current source and agreed scope. Only a measured low-risk change qualifies
+current source and agreed scope. All required tests must pass before the
+review verdict. Only a measured low-risk change qualifies
 for a review skip. Human approval is required for irreversible decisions,
 design sign-off or waiver, destructive actions, deployment and push.
 

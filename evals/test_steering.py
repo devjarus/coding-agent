@@ -52,11 +52,27 @@ class Steering(unittest.TestCase):
     def start(self, *args, frame=FRAME):
         return self.ca('start', 'export', *args, '--answer', 'Fixture with CSV', stdin=frame)
 
-    def review(self):
+    def write_review(self):
         stamp = self.call('bash', '-c', 'source "$1/gates/lib.sh"; echo "reviewed-tree: $(ca_tree_sha)"; '
                           'echo "reviewed-intent: $(ca_intent_sha)"', '_', ROOT)
         (self.state / 'export/review.md').write_text('# fixture review\n' + stamp + '\n## findings\n')
+
+    def review(self):
+        self.write_review()
         self.ca('verdict')
+        self.gate('reviewed', 'pass')
+
+    def test_review_requires_prior_proof(self):
+        self.start('--lane', 'standard', frame=FRAME.replace(
+            'tiers: unit', 'tiers: unit, integration\ntest-command-integration: test -s formats'))
+        self.call('bash', ROOT / 'lib/record.sh', 'grep -qx csv formats', 'test', 'unit')
+        self.write_review()
+        self.ca('verdict')
+        self.ca('prove')
+        self.gate('proven', 'pass')
+        self.gate('reviewed', 'block')
+        self.review()
+        self.ca('prove')
         self.gate('reviewed', 'pass')
 
     def test_steering_on_identical_files_and_command(self):

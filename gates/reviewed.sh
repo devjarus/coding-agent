@@ -87,6 +87,14 @@ malformed="$(echo "$body" | grep -E '\[(blocking|advisory)\]' | grep -cvE '^- \[
 [ "$blocking" -eq 0 ] \
   || gate_result block "$blocking blocking finding(s) in review.md — dispatch a scoped build, then re-review"
 
-evidence_match review "$cur" "$scope" >/dev/null \
-  && gate_result pass "reviewed clean at current tree (${cur:0:8}), 0 blocking findings" \
+verdict="$(evidence_match review "$cur" "$scope")" \
   || gate_result block "review.md is clean but no verdict recorded at this tree — record it (kind=review)"
+# Later proof cannot validate a premature review. A successful retest of the
+# same tree should not invalidate a verdict that already followed every tier.
+before="$(printf '%s\n' "$verdict" | sed -nE 's/^\{"id":([1-9][0-9]*),.*/\1/p')"
+[ -n "$before" ] || gate_result block "cannot determine review evidence order"
+while IFS= read -r tier; do
+  evidence_match_tier test "$tier" "$cur" "$(declared_test_command "$tier")" "$scope" "$before" >/dev/null \
+    || gate_result block "verdict predates passing proof for $tier — obtain a fresh independent review"
+done <<< "$(declared_tiers)"
+gate_result pass "reviewed clean at current tree (${cur:0:8}), 0 blocking findings"
