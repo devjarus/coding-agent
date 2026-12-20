@@ -295,14 +295,22 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   and intent. [Visual approval](#77-design-review-in-chat) has its own scope.
 - `reviewed?` lets the quick lane skip review only while the diff since the
   recorded `base` is ≤ 150 lines, there is no existing `review.md` and the
-  intent requires no UI, consequential decision or deployment. The gate
-  compares any `reviewed-tree:` header with the current tree hash. A revised
-  or repeatedly frozen intent requires the reviewer's
-  matching `reviewed-intent:` as well. Legacy receipts without the intent
+  intent requires no UI, consequential decision or deployment. New
+  `ca verdict` records use the `identities` review tier. The gate requires
+  matching `reviewed-tree:` and `reviewed-intent:` headers for those records,
+  even on the first freeze. For legacy records the gate checks the headers
+  when present and requires the intent header after a revision or repeated
+  freeze. Legacy receipts without the intent
   digest need fresh proof and review. For a recorded verdict, each tier's
   last result before the verdict must match its frozen command and pass.
   Evidence IDs follow append order, so a later successful retest neither
   repairs a premature review nor expires a valid one on unchanged work.
+  A failed retest of a required tier on the same tree and intent invalidates
+  the verdict. After recovery, obtain an independent review again and
+  update `review.md`. When proof order blocks the previous verdict and
+  the evidence file is newer than the transcript, `ca verdict` refuses
+  to reissue it. This check catches accidental reuse. The conductor still
+  verifies who reviewed the submission.
 
 ### 7.6 `hooks/`
 

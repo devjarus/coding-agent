@@ -383,7 +383,17 @@ PY
     # changed after review.md was written needs a delta re-review first.
     stale="$(newer_than_review "$rv")" || die "cannot list changes since review"
     [ -z "$stale" ] || die "code changed after the review (${stale//$'\n'/ }) — dispatch a delta re-review, then ca verdict"
-    bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review >/dev/null
+    # Do not renew an out-of-order verdict from the untouched transcript.
+    # Check the existing verdict first so a green repeat alone stays valid.
+    if [ "$(ca_evidence)" -nt "$rv" ]; then
+      read -r st _ _ why < <(gate_summary "$(gate_line reviewed)")
+      case "$st:$why" in
+        "block:verdict predates"*) die "$why and update review.md before recording a verdict" ;;
+        error:*) die "cannot check the previous review" ;;
+      esac
+    fi
+    # Distinguish new transcripts from legacy receipts with optional headers.
+    bash "$R" "test \$(grep -c '^- \\[blocking\\]' $rv) -eq 0" review identities >/dev/null
     show_next --brief reviewed ;;
 
   design)

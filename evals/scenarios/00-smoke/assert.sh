@@ -353,10 +353,12 @@ ev_assert "a log entry alone cannot pass" test "$(ev_gate designed)" = block
 mv "$UI/receipts" "$UI/evidence.jsonl"
 handoff="$(bash "$CA" prove)"
 ev_assert "review handoff identifies the approved design" grep -Fq "design=$shown " <<< "$handoff"
-printf '# review\n\n## findings\n' > "$UI/review.md"
+ui_review="$(printf 'reviewed-tree: %s\nreviewed-intent: %s' \
+  "$(ev_tree_sha)" "$(source "$EV_PLUGIN_ROOT/gates/lib.sh"; ca_intent_sha)")"
+printf '# review\n%s\n\n## findings\n' "$ui_review" > "$UI/review.md"
 bash "$CA" verdict >/dev/null
 ev_assert "UI review must cover the approved version" test "$(ev_gate reviewed)" = block
-printf '# review\nreviewed-design: %s\n\n## findings\n' "$shown" > "$UI/review.md"
+printf '# review\n%s\nreviewed-design: %s\n\n## findings\n' "$ui_review" "$shown" > "$UI/review.md"
 bash "$CA" verdict >/dev/null
 ev_assert "the matching UI review counts" test "$(ev_gate reviewed)" = pass
 mv "$UI/design.md" "$UI/design.html"
@@ -489,6 +491,10 @@ ev_assert "ca next names the next step"          grep -q '^NEXT: close' <<< "$(b
 # a verdict vouches only for code the reviewer saw
 reviewed_intent="$(bash -c 'source "$1/gates/lib.sh"; ca_intent_sha' _ "$EV_PLUGIN_ROOT")"
 printf '# review\nreviewed-intent: %s\n\n## findings\n\n' "$reviewed_intent" > .coding-agent/smoke-quick/review.md
+trace_ca verdict >/dev/null
+ev_assert "new verdict cannot omit the reviewed tree" test "$(ev_gate reviewed)" = block
+printf '# review\nreviewed-tree: %s\nreviewed-intent: %s\n\n## findings\n\n' \
+  "$(ev_tree_sha)" "$reviewed_intent" > .coding-agent/smoke-quick/review.md
 verdict_output="$(trace_ca verdict)"
 ev_assert "ca verdict evaluates reviewed once" test "$(grep -c '^reviewed.sh$' .coding-agent/gate-calls)" -eq 1
 ev_assert "verdict prints the review result" python3 -c 'import json,sys; r=json.loads(sys.stdin.readline()); sys.exit(r["gate"]!="reviewed" or r["status"]!="pass")' <<< "$verdict_output"
@@ -535,7 +541,10 @@ ev_assert "green hands off the verified review identities" grep -Fxq "$expected"
 ev_assert "handoff needs no extra gate pass" test "$(gate_calls)" = "framed architected designed proven reviewed"
 ev_assert "resume recovers the same review handoff" grep -Fxq "$expected" <<< "$(bash "$CA" next)"
 review=.coding-agent/smoke-rollout/review.md
-write_review() { printf '# review\n\nreviewed-tree: %s\n\n## findings\n\n' "$1" > "$review"; }
+printf '# review\nreviewed-tree: %s\n\n## findings\n' "$new_tree" > "$review"
+trace_ca verdict >/dev/null
+ev_assert "new verdict cannot omit the reviewed intent" test "$(ev_gate reviewed)" = block
+write_review() { printf '# review\n\nreviewed-tree: %s\nreviewed-intent: %s\n\n## findings\n\n' "$1" "$scope" > "$review"; }
 # The conductor can transcribe old findings *after* an edit, fooling an mtime check.
 write_review "$old_tree"
 stale_output="$(bash "$CA" verdict)"

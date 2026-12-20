@@ -5,6 +5,18 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.26] — 2026-12-20 — Preserve review identities and expire failed retests
+
+### Fixed
+
+- Require both tree and intent hashes in reviews recorded by `ca verdict`,
+  including the first agreement. Existing receipts retain their previous
+  header requirements.
+- Invalidate the review when a required test fails after the verdict.
+  Passing the test again restores proof. A fresh review is still required.
+  Refuse to reissue an out-of-order verdict from an older transcript.
+  Repeating only successful tests preserves the verdict.
+
 ## [8.0.0-rc.25] — 2026-12-19 — Check proof order at review
 
 ### Fixed

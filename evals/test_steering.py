@@ -75,6 +75,54 @@ class Steering(unittest.TestCase):
         self.ca('prove')
         self.gate('reviewed', 'pass')
 
+    def test_new_verdict_requires_both_review_identities_on_first_freeze(self):
+        self.start('--lane', 'standard')
+        self.ca('prove')
+        self.write_review()
+        review = self.state / 'export/review.md'
+        complete = review.read_text()
+        for header in ('reviewed-tree:', 'reviewed-intent:', 'reviewed-'):
+            with self.subTest(header=header):
+                review.write_text(''.join(line for line in complete.splitlines(True)
+                                          if not line.startswith(header)))
+                result = self.ca('verdict')
+                self.assertIn('NEXT: reviewed?', result)
+                self.assertIn('independent', result)
+                self.gate('reviewed', 'block')
+        self.review()
+        # Editing the transcript cannot turn a new verdict into a legacy one.
+        review.write_text('## findings\n')
+        self.gate('reviewed', 'block')
+
+    def test_review_expires_after_a_failed_retest_even_if_the_next_run_passes(self):
+        # A transient dependency failure changes neither the tree nor the agreement.
+        self.start('--lane', 'standard', frame=FRAME.replace(
+            'tiers: unit', 'tiers: unit, integration\ntest-command-integration: test -s "$HOME/service"'))
+        service = self.repo.parent / 'service'
+        service.write_text('ready')
+        self.ca('prove')
+        self.review()
+        service.write_text('')
+        self.ca('prove', ok=False)
+        self.gate('proven', 'block')
+        service.write_text('ready')
+        recovery = self.ca('prove')
+        self.gate('proven', 'pass')
+        self.gate('reviewed', 'block')
+        self.assertIn('NEXT: reviewed? — dispatch an independent reviewer', recovery)
+        # Rerunning the command on the old transcript is not a new review.
+        receipts = self.state / 'export/evidence.jsonl'
+        before = receipts.read_bytes()
+        self.ca('verdict', ok=False)
+        self.assertEqual(receipts.read_bytes(), before)
+        self.gate('reviewed', 'block')
+        self.review()
+        self.ca('prove')
+        self.gate('reviewed', 'pass')
+        # Repeated green proof alone requires no new review.
+        self.ca('verdict')
+        self.gate('reviewed', 'pass')
+
     def test_steering_on_identical_files_and_command(self):
         self.start()
         self.ca('prove')

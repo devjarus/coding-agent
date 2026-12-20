@@ -41,15 +41,18 @@ if [ -n "$design" ]; then
   ' || gate_result block "reviewed-design is missing or stale — review the current UI against the approved proposal"
 fi
 
-# A previous review is stale even on identical files when the user steers.
-# A first, unrevised frame still accepts existing review templates.
-required=0
+# New ca verdict receipts require both reviewer identities. Legacy receipts
+# still need the intent stamp after steering, even on identical files.
+verdict="$(evidence_match review "$cur" "$scope")" || verdict=""
+identities=0
+case "$verdict" in *'"tier":"identities",'*) identities=1 ;; esac
+required="$identities"
 if ledger_section "$(ca_ledger)" intent | awk '/^> revision @/{rev=1} /^> frozen: agreed @/{n++} END{exit !(rev || n>1)}'; then
   required=1
 fi
 strip_comments < "$review" | awk -v sha="$scope" -v required="$required" '
   /^[[:space:]]*reviewed-intent:/ {
-    if (++seen > 1 || NF != 2 || $2 != sha) bad=1
+    if (++seen > 1 || NF != 2 || $1 != "reviewed-intent:" || $2 != sha) bad=1
   }
   END {exit (bad || (required && !seen))}
 ' || gate_result block "reviewed-intent is missing or stale — obtain an independent delta review"
@@ -57,12 +60,12 @@ strip_comments < "$review" | awk -v sha="$scope" -v required="$required" '
 # A conductor can transcribe an old review after an edit. Re-recording a green
 # verdict must not refresh the tree the reviewer saw. Legacy files may omit
 # the header. If present, require one complete, matching value.
-strip_comments < "$review" | awk -v sha="$cur" '
+strip_comments < "$review" | awk -v sha="$cur" -v required="$identities" '
   /^[[:space:]]*reviewed-tree:/ {
     if (++seen > 1 || NF != 2 || $1 != "reviewed-tree:" || $2 != sha) bad=1
   }
-  END {exit bad}
-' || gate_result block "reviewed-tree is stale or invalid — obtain an independent delta review"
+  END {exit (bad || (required && !seen))}
+' || gate_result block "reviewed-tree is missing, stale or invalid — obtain an independent delta review"
 
 # The artifact must be shaped like the template, or its finding count is a lie.
 grep -q '^## findings' "$review" \
@@ -87,7 +90,7 @@ malformed="$(echo "$body" | grep -E '\[(blocking|advisory)\]' | grep -cvE '^- \[
 [ "$blocking" -eq 0 ] \
   || gate_result block "$blocking blocking finding(s) in review.md — dispatch a scoped build, then re-review"
 
-verdict="$(evidence_match review "$cur" "$scope")" \
+[ -n "$verdict" ] \
   || gate_result block "review.md is clean but no verdict recorded at this tree — record it (kind=review)"
 # Later proof cannot validate a premature review. A successful retest of the
 # same tree should not invalidate a verdict that already followed every tier.
@@ -95,6 +98,6 @@ before="$(printf '%s\n' "$verdict" | sed -nE 's/^\{"id":([1-9][0-9]*),.*/\1/p')"
 [ -n "$before" ] || gate_result block "cannot determine review evidence order"
 while IFS= read -r tier; do
   evidence_match_tier test "$tier" "$cur" "$(declared_test_command "$tier")" "$scope" "$before" >/dev/null \
-    || gate_result block "verdict predates passing proof for $tier — obtain a fresh independent review"
+    || gate_result block "verdict predates passing proof or a failed retest for $tier — obtain a fresh independent review"
 done <<< "$(declared_tiers)"
 gate_result pass "reviewed clean at current tree (${cur:0:8}), 0 blocking findings"
