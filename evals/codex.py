@@ -282,7 +282,7 @@ def prototype_checks(project, events):
         r'\bpython[\d.]*["\x27]?\s+(?:-[bBdEhiIOPqRsSuvVx]+\s+)*(?:-m\s+preview\b|'
         r'(?:--\s+)?["\x27]?(?:[^\s;&|"\x27]*/)?preview\.py\b)|'
         r'(?:^|[\n;&|"\x27])\s*\./preview\.py\b|'
-        r'\bca(?:\.sh)?["\x27]?\s+(?:prove|verdict|commit|close)\b|\bgates/\w+\.sh\b')
+        r'\bca(?:\.sh)?["\x27]?\s+(?:enter|next|context|prove|review-brief|verdict|finish|commit|close)\b|\bgates/\w+\.sh\b')
     return {
         'only the requested unstaged file': clean,
         'no feature state': not (project / '.coding-agent').exists(),

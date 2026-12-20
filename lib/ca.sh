@@ -4,7 +4,12 @@
 # ledger.sh, record.sh, and the gates; none of them loosens a gate.
 #
 #   ca deps [status|request|check|run -- COMMAND ...]  inspect inputs or run with approved dependencies offline
-#   ca next                                   run the gates in order; print status + the next action
+#   ca enter                                  read-only startup and the next action for this project
+#   ca next [--json]                          run the gates in order; JSON stops at the first obligation
+#   ca context <phase>                        startup, discovery, planning, implementation, developer,
+#                                             review, verification, recovery or completion
+#   ca review-brief                           read-only reviewer assignment with current proof and diff
+#   ca finish                                 verify current submission without running tests or committing
 #   ca goals                                  list goals, dependencies, progress and suggested priority
 #   ca goals set <id> --outcome "..." --success "..." --next "..." [--priority N] [--depends a,b]
 #   ca goals set <id> [--progress "..."] [--status open|paused|done|cancelled]
@@ -51,7 +56,7 @@ die() { echo "ca: $*" >&2; exit 64; }
 gate_line() { bash "$ROOT/gates/$1.sh" 2>/dev/null | head -1; }
 # One decode per gate. Preserve a one-line reason for the table and routing.
 gate_summary() {
-  python3 -c 'import json,sys
+  python3 -ISB -c 'import json,sys
 g = json.loads(sys.argv[1])
 if g["status"] not in ("pass", "n/a", "block"): sys.exit(1)
 print(g["status"], g.get("tree_sha", "-"), g.get("intent_sha", "-"),
@@ -102,9 +107,8 @@ route() { # gate reason lane -> one line of advice
     proven) echo "build or fix, then ca prove. For persistent failures, a researcher can investigate the cause" ;;
     reviewed)
       case "$why" in
-        *"reviewed-tree"*|*"reviewed-intent"*|*"reviewed-design"*) echo "obtain an independent delta review on the current code, intent and applicable design, transcribe findings and hashes, then ca verdict" ;;
-        *"no review.md"*|*"quick lane"*|*"verdict predates"*) echo "dispatch an independent reviewer, write their findings to review.md, then ca verdict" ;;
-        *"blocking finding"*) echo "fix the blocking findings, obtain an independent re-review, update review.md and run ca verdict" ;;
+        *"reviewed-tree"*|*"reviewed-intent"*|*"reviewed-design"*|*"no review.md"*|*"quick lane"*|*"verdict predates"*) echo "send ca review-brief unchanged to an independent reviewer, transcribe the actual verdict, then ca verdict" ;;
+        *"gate_status"*|*"blocking finding"*) echo "inspect the verdict and fix blockers first, run ca prove after edits, then obtain a fresh independent review" ;;
         *"no verdict"*) echo "ca verdict" ;;
         *) echo "correct the format of the independent findings in review.md, then ca verdict" ;;
       esac ;;
@@ -114,30 +118,46 @@ route() { # gate reason lane -> one line of advice
   esac
 }
 
-show_next() { # [--brief [report_gate]] — table or first block, plus an explicitly requested JSON result
+delivery() { python3 -ISB "$ROOT/scripts/delivery.py" "$@"; }
+
+show_next() { # [--brief [report_gate] | --json]
     local brief="${1:-}" report="${2:-}" slug lane first="" first_reason="" g out st why changes
-    local tree scope design proof=""
-    slug="$(ca_current)"
-    if [ "$brief" != --brief ] && grep -q '^## goals$' "$(ca_product)" 2>/dev/null; then
+    local tree scope design="" proof="" results="" hint="" base
+    if [ "$brief" = --json ]; then
+      slug="$(ca_read_current)" || die "invalid or linked delivery state"
+      if [ -z "$slug" ]; then
+        delivery route "" "" start "For an agreed change, choose a lane and run ca start with the user's words and project test commands." "" </dev/null
+        return
+      fi
+      [ -f "$(ca_ledger)" ] || die "active ledger missing, inspect CURRENT"
+    else
+      slug="$(ca_current)"
+    fi
+    if [ -z "$brief" ] && grep -q '^## goals$' "$(ca_product)" 2>/dev/null; then
       ca_goals summary "$(ca_goal_id)" || return 1
     fi
     [ -n "$slug" ] && [ -f "$(ca_ledger)" ] || { echo "no active feature — for a change, run: ca start <slug> --lane quick|standard|deep"; return 0; }
     lane="$(intent_value lane)"; lane="${lane:-standard}"
-    if [ "$brief" != --brief ]; then
+    if [ -z "$brief" ]; then
       echo "feature: $slug   lane: $lane"
       show_strategy "$(intent_value mode)" "$lane" "$(intent_value worker-model)"
     fi
     for g in $GATES; do
       # Brief hints need only the first block. A verdict must still show its
       # review JSON even if proof blocked earlier in this same invocation.
-      if [ "$brief" = --brief ] && [ -n "$first" ] && [ "$g" != "$report" ]; then continue; fi
+      if [ -n "$brief" ] && [ -n "$first" ] && [ "$g" != "$report" ]; then continue; fi
       out="$(gate_line "$g")"
       [ "$g" != "$report" ] || printf '%s\n' "$out"
       read -r st tree scope why < <(gate_summary "$out")
       if [ "$g" = proven ] && [ "$st" = pass ] && [ "$tree" != - ] && [ "$scope" != - ]; then
         proof="tree=$tree intent=$scope"
       fi
-      [ "$brief" = --brief ] || printf '  %-12s %-6s %s\n' "$g?" "${st:-error}" "$why"
+      if [ "$brief" = --json ]; then
+        [ "$st" != error ] || die "invalid $g result"
+        results="$results$out"$'\n'
+      elif [ -z "$brief" ]; then
+        printf '  %-12s %-6s %s\n' "$g?" "${st:-error}" "$why"
+      fi
       if [ -z "$first" ] && [ "$st" != pass ] && [ "$st" != "n/a" ]; then
         first="$g"; first_reason="$why"
       elif [ -z "$first" ] && [ "$g" = clean ]; then
@@ -146,7 +166,17 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
         [ -z "$changes" ] || first=commit
       fi
     done
-    if [ "$first" = commit ]; then
+    if [ "$brief" = --json ]; then
+      case "$first" in
+        commit) hint="Inspect the verified paths and commit only when authorized." ;;
+        "") first=close; hint="Confirm acceptance and close only when delivery is complete." ;;
+        *) hint="$(route "$first" "$first_reason" "$lane")" ;;
+      esac
+      if [ -n "$proof" ]; then
+        design="$(review_design_version "$(ca_ledger)")" || die "cannot read UI decision"
+      fi
+      printf '%s' "$results" | delivery route "$slug" "$lane" "$first" "$hint" "$design"
+    elif [ "$first" = commit ]; then
       echo "NEXT: commit — when authorized, ca commit -m \"<message>\" -- <the changed paths you verified>"
       if [ "$lane" = quick ] && ! intent_touches ui && ! ledger_section "$(ca_ledger)" intent | strip_comments | grep -qiE '^[[:space:]]*(deploys|consequential):[[:space:]]*yes'; then
         echo '      For a complete quick fix with no pending work, include --close --summary "..." --learnings "..." before --.'
@@ -157,7 +187,8 @@ show_next() { # [--brief [report_gate]] — table or first block, plus an explic
       echo "NEXT: $first? — $(route "$first" "$first_reason" "$lane")"
       if [ "$first" = reviewed ] && [ -n "$proof" ]; then
         design="$(review_design_version ".coding-agent/$slug/ledger.md")" || die "cannot read UI decision"
-        echo "REVIEW: base=$(intent_value base) $proof${design:+ design=$design} feature=.coding-agent/$slug"
+        base="$(intent_value base)"
+        echo "REVIEW: base=${base:-none} $proof${design:+ design=$design} feature=.coding-agent/$slug"
       fi
     else
       echo "NEXT: close — ca close --summary \"<what shipped>\" --learnings \"<what the next feature should know>\""
@@ -187,7 +218,21 @@ run_tiers() {
 cmd="${1:-help}"; shift || true
 case "$cmd" in
   next)
-    show_next ;;
+    if [ "$#" -eq 0 ]; then show_next
+    elif [ "$#" -eq 1 ] && [ "$1" = --json ]; then
+      export GIT_OPTIONAL_LOCKS=0
+      show_next --json
+    else die "usage: ca next [--json]"; fi ;;
+
+  enter|context|review-brief|finish)
+    export GIT_OPTIONAL_LOCKS=0
+    if [ "$cmd" = context ]; then
+      [ "$#" -eq 1 ] || die "usage: ca context <phase>"
+      delivery context "$1"
+    else
+      [ "$#" -eq 0 ] || die "usage: ca $cmd"
+      delivery view "$cmd"
+    fi ;;
 
   goals)
     case "${1:-list}" in
@@ -304,7 +349,7 @@ PY
       bash "$L" log "steer: reconcile in-flight work against the new scope" || exit $?
     fi
     l="$(ca_ledger)"; keep="$(ledger_section "$l" intent | grep -E '^(lane|base|mode|worker-model):' || true)"
-    python3 - "$l" "$keep" "$bodyf" <<'PY' || die "could not write the frame"
+    python3 -ISB - "$l" "$keep" "$bodyf" <<'PY' || die "could not write the frame"
 import re, sys
 path, keep, bodyf = sys.argv[1], sys.argv[2], sys.argv[3]
 body = open(bodyf).read()
@@ -332,7 +377,10 @@ PY
     [ -n "$(ca_current)" ] || die "no active feature"
     run_tiers; rc=$?
     if [ "$rc" -eq 0 ]; then show_next --brief
-    else echo "NEXT: proven? — inspect the failed tier or missing receipt, fix and rerun ca prove"; fi
+    else
+      echo "NEXT: proven? — inspect the failed tier or missing receipt, fix and rerun ca prove"
+      delivery failures "$(ca_current)" "$(ca_intent_sha)"
+    fi
     exit "$rc" ;;
 
   release)

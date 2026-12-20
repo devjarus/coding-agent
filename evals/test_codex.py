@@ -233,7 +233,8 @@ class RunnerTest(unittest.TestCase):
             self.assertEqual(grade(dict(type='command_execution', command=command, exit_code=0)), 'pass')
         for command in ('python3 -m unittest discover', 'pytest', 'python3 -B preview.py', './preview.py',
                         'python3 -m preview', 'python3.12 -IBS "./preview.py"',
-                        '/bin/zsh -lc "bash /plugin/lib/ca.sh prove"', 'ca verdict'):
+                        '/bin/zsh -lc "bash /plugin/lib/ca.sh prove"', 'ca verdict',
+                        'ca review-brief', 'bash /plugin/lib/ca.sh finish', 'ca context verification'):
             self.assertEqual(grade(dict(type='command_execution', command=command, exit_code=1)), 'fail')
         self.assertEqual(grade(dict(type='collab_tool_call', tool='wait')), 'fail')
         for name in ('test_preview.py', '.gitignore', '.git/hooks/pre-commit'):

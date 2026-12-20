@@ -18,14 +18,14 @@ acceptance:
 """
 
 
-class Steering(unittest.TestCase):
+class Project(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         self.repo = Path(tmp.name).resolve() / 'project'
         self.repo.mkdir()
         self.state = self.repo / '.coding-agent'
-        self.env = dict(HOME=tmp.name, PATH=os.environ['PATH'], GIT_CONFIG_NOSYSTEM='1',
+        self.env = dict(HOME=tmp.name, TMPDIR=tmp.name, PATH=os.environ['PATH'], GIT_CONFIG_NOSYSTEM='1',
                         GIT_CONFIG_GLOBAL=os.devnull, GIT_CEILING_DIRECTORIES=str(self.repo.parent))
         self.call('git', 'init', '-q', '--template=')
         (self.repo / '.gitignore').write_text('.coding-agent/\n')
@@ -62,6 +62,8 @@ class Steering(unittest.TestCase):
         self.ca('verdict')
         self.gate('reviewed', 'pass')
 
+
+class Steering(Project):
     def test_review_requires_prior_proof(self):
         self.start('--lane', 'standard', frame=FRAME.replace(
             'tiers: unit', 'tiers: unit, integration\ntest-command-integration: test -s formats'))
@@ -109,7 +111,7 @@ class Steering(unittest.TestCase):
         recovery = self.ca('prove')
         self.gate('proven', 'pass')
         self.gate('reviewed', 'block')
-        self.assertIn('NEXT: reviewed? — dispatch an independent reviewer', recovery)
+        self.assertIn('NEXT: reviewed? — send ca review-brief unchanged to an independent reviewer', recovery)
         # Rerunning the command on the old transcript is not a new review.
         receipts = self.state / 'export/evidence.jsonl'
         before = receipts.read_bytes()

@@ -1,46 +1,39 @@
 ---
 name: delivery-pipeline
-description: Build a local prototype, track goals or steer work across sessions. Use Default, Fast or Economy for project setup, implementation, verification, independent review and authorized releases.
+description: Use Coding Agent to implement, fix, test, review or resume work, manage goals, build an explicit local prototype or deliver an authorized release.
 ---
 
 # Delivery workflow
 
-In Codex remove `/skills/general/delivery-pipeline/SKILL.md` from this path
-to find ${CLAUDE_PLUGIN_ROOT}.
+Questions, status and standalone reviews are read-only. For an explicit
+Prototype or output-only demo, skip delivery and follow Prototype below.
 
-Identify the requested result before choosing a mode. For rough prompts or
-unclear scope use `${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md`
-once. Advice or wording alone never authorizes work. Even in Prototype,
-before choosing or fetching external code follow
+**For delivery, run this first.** In Codex substitute the absolute path
+before `/skills/general/delivery-pipeline/SKILL.md` for the plugin root.
+
+```bash
+bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" enter
+```
+
+1. Lead the work. Read `${CLAUDE_PLUGIN_ROOT}/agents/conductor.md`,
+   principles.md and project instructions once. Resolve unclear intent with
+   `${CLAUDE_PLUGIN_ROOT}/skills/general/product-thinking/SKILL.md`.
+2. Before edits, freeze the returned frame with the user's words and project
+   tests, or resume matching work. Follow NEXT. Hooks cannot grant consent.
+3. Prove the final tree. When required, send `ca review-brief` unchanged to an
+   independent read-only reviewer without a model override. If that reviewer
+   fails, report the block. Never self-approve. Check `ca finish` for local evidence.
+
+Read rules only as needed. Fast or Economy uses
+`${CLAUDE_SKILL_DIR}/rules/dispatch.md`, ongoing goals and changes use
+`${CLAUDE_SKILL_DIR}/rules/steering.md`, authorized releases use
+`${CLAUDE_SKILL_DIR}/rules/releases.md`. Before external code in any mode follow
 `${CLAUDE_PLUGIN_ROOT}/skills/general/software-design/rules/dependencies.md`.
 
 ## Prototype
 
-When the user explicitly wants Prototype mode or just a local demo without
-testing and review, create the requested output directly. Prefer a runnable
-artifact with sample data. Respect existing files, permissions and project
-rules. Keep drafts separate from active delivery work.
-
-Skip setup, planning artifacts, tests, code review and design review. Run
-only what is needed to produce or show the requested output. Do not stage,
-commit, publish, deploy or record approval. Return the artifact or its path,
-how to open it and a short “Prototype · unverified” label. Stop here.
-A later delivery request needs the normal workflow and fresh proof.
-
-## Delivery
-
-Act as the lead. In Codex batch the initial reads of
-`${CLAUDE_PLUGIN_ROOT}/agents/conductor.md`, `principles.md` and applicable
-rules below with Git status and, for changes, one run of
-`bash "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.sh"`.
-Reuse loaded guidance. Claude Code selects the role and runs hooks automatically.
-
-Use host-native delegation and enforce read-only roles. Without subagents,
-build directly and report outstanding required review. Questions and
-standalone reviews need no writes.
-
-Resolve `${CLAUDE_SKILL_DIR}` from this skill's directory. Read only as needed.
-
-- Fast or Economy delivery uses `${CLAUDE_SKILL_DIR}/rules/dispatch.md`.
-- For ongoing goals and changes of direction use `${CLAUDE_SKILL_DIR}/rules/steering.md`.
-- For authorized releases follow `${CLAUDE_SKILL_DIR}/rules/releases.md`.
+Create a separate local draft. Preserve existing work and project rules.
+Skip setup, ledger, formal planning, tests, design and code review. Run only
+what produces or shows it. Never stage, commit, publish, deploy or record
+approval. Give the artifact, how to open it and “Prototype · unverified”.
+Later delivery needs fresh proof and review.

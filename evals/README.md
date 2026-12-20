@@ -37,6 +37,8 @@ and test and review enforcement under Fast and Economy.
 The [goal tests](test_goals.py) check dependencies, statuses and bounded
 startup. [Steering](test_steering.py) follows a changing requirement through
 proof, review, interruption, restart and completion in disposable repositories.
+[Delivery checks](test_delivery.py) exercise the registered prompt and stop
+hooks, phase context, proof-bound review packets and final verification.
 The [release tests](test_release.py) exercise exact commands, target changes,
 redeploys, failed health checks and recovery with local fixtures.
 The [project setup exercises](cases/project-setup/README.md) grade a new

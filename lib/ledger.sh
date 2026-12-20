@@ -191,8 +191,10 @@ PY
     cmd="$(printf '%s' "$line" | cut -f1)"; ekind="$(printf '%s' "$line" | cut -f2)"; etier="$(printf '%s' "$line" | cut -f3)"
     "$0" init "$slug" --interrupting "incident: $src #$eid failing" >/dev/null || exit 1
     l="$(ca_ledger "$slug")"; tmp="$(mktemp)"
-    awk -v c="$cmd" -v k="$ekind" -v t="$etier" -v s="$src" -v e="$eid" '
+    base="$(git -C "$(ca_root)" rev-parse --verify -q HEAD || echo none)"
+    awk -v base="$base" -v c="$cmd" -v k="$ekind" -v t="$etier" -v s="$src" -v e="$eid" '
       /^## intent/ { print; print ""
+        print "base: " base
         print "goal: restore " s " — `" c "` is failing in production"
         print "incident: " s " #" e "  (kind=" k ", tier=" t ")"
         print "tiers: " t

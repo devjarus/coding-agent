@@ -205,6 +205,7 @@ if [ "$SCENARIO" = "all" ] || [ "$SCENARIO" = "offline" ]; then
   done
   python3 -B "$HERE/test_goals.py" || overall=1
   python3 -B "$HERE/test_steering.py" || overall=1
+  python3 -IB "$HERE/test_delivery.py" || overall=1
   python3 -B "$HERE/test_release.py" || overall=1
   python3 -B "$HERE/cases/project-setup/grade.py" --selftest || overall=1
   python3 "$HERE/../bench/test_report.py" || overall=1

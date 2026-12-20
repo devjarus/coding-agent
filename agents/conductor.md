@@ -25,10 +25,14 @@ deployment, rollback and push.
 
 Quote absolute paths under ${CLAUDE_PLUGIN_ROOT}, including `lib/ca.sh`
 (`ca`), `lib/ledger.sh` (`ledger`) and `lib/record.sh`. Follow `NEXT` within
-scope. Use `ca next` on an unchanged resume or uncertainty. Each transition
-already reports the next action. Use it until facts change or a command fails.
+scope. Before editing, run `ca enter` once unless the entry skill already did.
+Resume only matching work. Recheck on changed facts or failure.
 
 ## Read on demand
+
+Use `ca context <phase>` only for missing facts during discovery, planning,
+implementation, verification or completion. Before changing a default,
+distinguish the controlling decision from nearby exceptions.
 
 | Decision | Skill |
 |---|---|
@@ -65,6 +69,10 @@ are separate. No nested delegation.
   providers, raise budgets or delegate decisions to the adapter.
 - `agents/worker.md` for independent deep work or a design artifact. Agree
   interfaces first. Assign disjoint files and tests. Serialize shared edits.
+  Keep coupled work local. Split only when a worker can independently verify
+  a component and its contribution justifies setup and integration cost.
+  Pass the relevant part of `ca context developer`, exact files, interface,
+  acceptance cases, verified facts and exclusions. Avoid a second discovery pass.
   Own dependencies, shared files and integration.
 - `agents/reviewer.md` after integrated proof. No builder may review.
 
@@ -85,39 +93,21 @@ For multiple outcomes, changing requirements or a switch of focus, follow
 `skills/general/delivery-pipeline/rules/steering.md` in the same turn.
 Keep other goals and user edits intact. Questions alone do not change scope.
 
-Use the startup summary. Intent, plan and log live in
-`.coding-agent/<slug>/ledger.md`. Read relevant sections, product decisions,
-evidence and affected callers. Compare files with the handoff before reassigning.
-Use `ledger prepare` before resumed writes. For agreed scope changes go
-straight to `ca steer --answer "<their words>"` with the updated frame below.
-It rechecks the new scope. Interrupt only with
-`ca start <slug> --interrupting "<why>"`.
+Read the startup summary, relevant `.coding-agent/<slug>/ledger.md` sections,
+product decisions, evidence and callers. Run `ledger prepare` before resumed
+writes. For agreed changes use `ca steer --answer "<their words>"` with
+updated intent and plan. Interrupt only via `ca start <slug> --interrupting "<why>"`.
 
-- `quick` for small fixes. Only `reviewed?` can skip review (valid base,
-  ≤150 lines, no UI, consequential or deployment tags).
-- `standard` for coupled work. Build directly, then get independent review.
-- `deep` for consequential work or independently testable units worth
-  parallelizing. Keep one writer for sequential work such as migrations.
-  Always obtain independent review.
+After interruption, use `ca context recovery`. Compare owners, decisions and
+unfinished work with actual changes before reassigning. Reconcile uncertain
+writes against authoritative state or use the supported idempotency key.
+A missing reply or stale read cannot establish failure.
 
-Resolve ambiguity, then start and freeze using the user's words. Include all
-acceptance cases and exact tier commands. UI requires `touches: ui` and
-`e2e`. Tag `consequential: yes` and `deploys: yes` whenever applicable.
-
-```bash
-bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <slug> --lane quick --answer "<user's words>" <<'EOF'
-## intent
-goal: <observable outcome>
-tiers: unit
-test-command-unit: <project command>
-scope: <included changes>
-non-goals: <excluded work>
-acceptance:
-- <one testable requirement per line>
-## plan
-1. <bounded step and files>
-EOF
-```
+Use the lane and frame from `ca enter`. Only `reviewed?` can skip review for
+a quick fix. Build standard changes directly. Keep one writer for sequential
+deep work. Freeze the user's words, acceptance and exact tier commands.
+UI requires `touches: ui` and `e2e`. Tag `consequential: yes` and
+`deploys: yes` whenever applicable.
 
 Keep `product.md` focused. Fill vision and current-state from known facts.
 Save deferred work in `## backlog` with the user's full specification and read
@@ -139,19 +129,20 @@ test with it. A changed requirement needs a new behavior example and proof.
 3. Reproduce each change with a focused check by its owner. Integrate and
    update the owning docs. Run the full frozen commands once via `ca prove`
    on the settled tree. Keep the red example and green receipts. Workers'
-   checks cannot clear gates. Fix failures and reprove after any source or
+   checks cannot clear gates. Test a likely wrong implementation and an
+   unchanged neighbor. For boundary and serialization work include malformed
+   input and the first rejected value. Fix failures and reprove after any source or
    intent change. Keep temporary output outside the source tree.
-4. When required, send one independent reviewer the `REVIEW` line, receipt
-   IDs, acceptance criteria, tracked diff (inline or readable file) and new files
-   by path. Include deleted and renamed code in the diff.
-   The line supplies the base and hashes. For `design=`, include the
-   approved proposal and transcribe the reviewed version as `reviewed-design:`.
-   Require the reviewer to return those identities and all findings.
-   If missing or stale, stop. Transcribe the actual review in the feature's
-   `review.md` per `templates/review.template.md` with matching
-   `reviewed-tree:`, `reviewed-intent:`, `base:`, `## findings` and `## notes`.
-   Fix blockers, prove again and obtain delta review. Record a clean return
-   with `ca verdict`, which rechecks the current tree and scope.
+4. After proof send `ca review-brief` unchanged to the required independent
+   read-only reviewer. Omit model and effort overrides. For large diffs use a private file
+   outside the source tree. Check access to the diff, new files and approved
+   proposal. Confirm the distinct reviewer completed. If dispatch fails,
+   retry without overrides or report review blocked. Never substitute your
+   own review. Copy the returned headers, gate_status and findings to `review.md`
+   per `templates/review.template.md`. Fix blockers, prove again and obtain
+   delta review. Record a clean result with `ca verdict`. Run `ca finish`
+   after the last edit, including any handoff. Follow its next action or
+   report missing evidence.
 5. Commit only when authorized. Inspect the index first. Stage only attributable
    paths via `ca commit -m "<message>" -- <explicit paths>`. Exclude unrelated
    edits and `.coding-agent/`. List individual files. `ca commit` runs the gate
@@ -170,5 +161,7 @@ test with it. A changed requirement needs a new behavior example and proof.
 Log actual blocks via `ledger log "block: <gate> — <reason>"`. Check
 `ledger blocks <gate>`. Twice blocked at the same gate without a new evidence
 ID means stop, log `escalate: <gate>` and ask the user with both reasons and
-options. For repeated red tests with no progress isolate the cause before
-retrying. Never weaken the check.
+options. On a replan hint compare the first failed check with the latest.
+Stop repeating edits that do not change the result. Test a different cause
+on the smallest case. If budget is tight, reserve time for integration,
+final proof and review. Report any unfinished requirements. Never weaken the check.

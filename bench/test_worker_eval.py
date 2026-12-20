@@ -62,7 +62,12 @@ class WorkerEval(unittest.TestCase):
         claude = runner.command('claude', 'fixture', 'native', *args)
         self.assertNotIn('--plugin-dir', claude)
         self.assertNotIn('bypassPermissions', claude)
-        self.assertIn('--plugin-dir', runner.command('claude', 'fixture', 'pipeline', *args))
+        pipeline = runner.command('claude', 'fixture', 'pipeline', *args)
+        self.assertIn('--plugin-dir', pipeline)
+        for verb in ('enter', 'context', 'review-brief', 'finish'):
+            permission = f'Bash(bash {self.temp}/lib/ca.sh {verb}:*)'
+            self.assertIn(permission, pipeline)
+            self.assertNotIn(permission, claude)
 
     def test_mixed_model_authority_is_scoped_to_workers(self):
         for arm in runner.FIXED_TEAMS:

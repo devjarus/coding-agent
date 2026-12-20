@@ -1,11 +1,26 @@
 #!/usr/bin/env bash
-# SessionStart only reads existing work. The first intentional writer protects
+# SessionStart and Stop only read existing work. The first intentional writer protects
 # the state and installs or refreshes the Git hook.
 set -uo pipefail
 plugin="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$plugin/gates/lib.sh"
 ca="$(ca_dir)"
 [ -d "$ca" ] && [ ! -L "$ca" ] || { printf '{}\n'; exit 0; }
+
+# Stop is advisory. Never reopen a turn or execute a project test from a hook.
+if [ "${1:-}" = --stop ]; then
+  export GIT_OPTIONAL_LOCKS=0
+  cd "$(ca_root)" || exit 1
+  slug="$(ca_read_current)" && [ -n "$slug" ] || { echo '{}'; exit 0; }
+  ev="$ca/$slug/evidence.jsonl"
+  if [ -f "$ev" ] &&
+     grep -q '"kind":"test",.*"exit":0,' "$ev" && ! bash "$plugin/gates/proven.sh" >/dev/null; then
+    echo '{"systemMessage":"Coding Agent cannot confirm current proof. Check ca next and reverify the final submission before claiming completion."}'
+  else
+    echo '{}'
+  fi
+  exit 0
+fi
 
 note=""
 gate="$(ca_commit_gate_status "$plugin")"

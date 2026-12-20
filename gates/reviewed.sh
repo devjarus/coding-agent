@@ -90,6 +90,15 @@ malformed="$(echo "$body" | grep -E '\[(blocking|advisory)\]' | grep -cvE '^- \[
 [ "$blocking" -eq 0 ] \
   || gate_result block "$blocking blocking finding(s) in review.md — dispatch a scoped build, then re-review"
 
+# Older transcripts have no status line. Never turn an explicit block,
+# malformed verdict or conflicting responses into an approval.
+strip_comments < "$review" | awk '
+  /^[[:space:]]*gate_status[[:space:]]*:/ {
+    if (++seen > 1 || NF != 2 || $1 != "gate_status:" || $2 != "pass") bad=1
+  }
+  END { exit bad }
+' || gate_result block "gate_status is blocked or ambiguous — obtain an independent review"
+
 [ -n "$verdict" ] \
   || gate_result block "review.md is clean but no verdict recorded at this tree — record it (kind=review)"
 # Later proof cannot validate a premature review. A successful retest of the

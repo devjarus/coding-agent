@@ -13,7 +13,7 @@ interactive diagrams with selectable scenarios when the host supports them.
 | Area | Responsibility |
 |---|---|
 | `agents/`, `skills/general/` | 4 role prompts and 5 engineering skills. Claude Code selects the conductor in `settings.json`. Codex enters through `delivery-pipeline`. |
-| `lib/`, `gates/`, `hooks/` | 3 runtime libraries, 8 executable gates, 2 lifecycle hooks and a Git pre-commit gate |
+| `lib/`, `gates/`, `hooks/` | 3 runtime libraries, 8 executable gates, 4 lifecycle hooks and a Git pre-commit gate |
 | `principles.md`, `templates/`, `scripts/` | Shared principles, 12 templates, operational helpers and validation |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Host manifests and marketplaces. `.mcp.json` bundles zero MCP servers. |
 | `evals/`, `bench/` | [Behavioral checks](evals/README.md), [benchmark scenarios](bench/README.md) and [results](bench/RESULTS.md) |

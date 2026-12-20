@@ -11,7 +11,7 @@ the [interrupted cart example](docs/concepts/lifecycle.md#interruption-lifecycle
 
 The v8 candidate reads existing ledgers and adds an intent digest to new
 evidence. It packages **4 roles, 5 skills, 8 gates, 12 templates, 3 runtime
-libraries, 2 lifecycle hooks and a Git pre-commit gate**, with zero bundled
+libraries, 4 lifecycle hooks and a Git pre-commit gate**, with zero bundled
 MCP servers.
 
 Detailed behavior lives in [Workflow](docs/concepts/workflow.md),
@@ -236,6 +236,28 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 - `start --mode prototype` prints draft guidance without opening a feature.
   `preview -- <files>` lists existing local artifacts without executing them.
   Neither command records evidence or advances any gate.
+- `enter` runs the startup reader, locates project instructions and shows
+  lane guidance and a frame when starting fresh. `next --json` exposes the
+  same routing as the text CLI up to the first obligation. The schema 1
+  result includes the feature, lane, gates inspected, next action and advice.
+  A gate omitted after an earlier block has no result.
+- `scripts/delivery.py` selects ledger sections and gate results for
+  [phase context](docs/concepts/workflow.md#1-entry). It stores no parallel
+  state. `review-brief` includes each passing tier's receipt ID, tree, intent,
+  base and applicable design version alongside the tracked diff and paths
+  to new files. Reviewer access and independence require host evidence.
+  Empty acceptance criteria block packet creation. Incidents record their
+  starting commit. For older ledgers with no recorded base, the reviewer
+  receives an inventory of all current project files with `base: none`.
+- `finish` checks the current submission without running tests or writing a
+  verdict. Exit zero requires current proof, a review or measured exemption,
+  and a route to commit or close. For a required review the JSON route also
+  checks the base, both fingerprints and one explicit passing `gate_status`.
+  An older verdict can pass the original gate while this handoff remains
+  incomplete. An explicit block or conflicting statuses fail the gate itself.
+  `verified` covers local checks only. `reviewer_identity` stays unverified.
+  The lead must confirm the separate reviewer completed in the host.
+  Commit permission and subsequent rollout remain separate decisions.
 - `start` saves the lane, base commit, mode and optional requested worker
   model. It can also apply `frame` to record the agreed scope and plan.
   The lead applies the policy through host-native delegation.
@@ -314,6 +336,10 @@ locations. The host owns the data boundary. The conductor verifies meaning.
 
 ### 7.6 `hooks/`
 
+- `UserPromptSubmit` recognizes an explicit namespaced delivery invocation.
+  Its hint supplies the installed entry command without echoing the prompt.
+  `Stop` warns when an active feature has passed a test but current proof
+  fails. Neither creates state, grants permission or forces another turn.
 - `session-start.sh` only inspects existing state. It reports missing ignore
   protection or an unavailable hook. It returns a bounded handoff with goal,
   agreement, owners, decisions, open questions, next step, evidence references,
@@ -334,7 +360,7 @@ locations. The host owns the data boundary. The conductor verifies meaning.
   `ca commit` invokes `hooks/pre-commit.sh` directly before Git. Git still
   executes managed hooks. To cover commits made outside `ca commit`, call
   the plugin hook from the managed hook using an absolute plugin path.
-- The Codex adapter runs `session-start.sh` explicitly. The installed Git hook
+- The Codex entry skill calls the startup reader through `ca enter`. The installed Git hook
   runs on either host.
 - Gates expose the workflow transitions independently of host hooks.
 

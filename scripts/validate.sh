@@ -19,6 +19,7 @@ required_files="
 .mcp.json
 settings.json
 hooks/hooks.json
+scripts/delivery.py
 scripts/dependency_guard.py
 scripts/design.py
 scripts/deps.py
@@ -227,6 +228,10 @@ import sys
 
 root = Path(sys.argv[1])
 entry = "./skills/general/delivery-pipeline"
+hooks = json.loads((root / "hooks/hooks.json").read_text())["hooks"]
+assert set(hooks) == {"SessionStart", "UserPromptSubmit", "PreToolUse", "Stop"}
+assert "delivery.py" in hooks["UserPromptSubmit"][0]["hooks"][0]["command"]
+assert "--stop" in hooks["Stop"][0]["hooks"][0]["command"]
 claude = json.loads((root / ".claude-plugin/plugin.json").read_text())
 codex = json.loads((root / ".codex-plugin/plugin.json").read_text())
 marketplace = json.loads((root / ".claude-plugin/marketplace.json").read_text())
@@ -338,7 +343,7 @@ fi
 
 echo "▸ runtime helpers + skill freshness"
 # Syntax checks should also work when the host's bytecode cache is read-only.
-for helper in design.py commit-paths.py research.py goals.py release.py \
+for helper in design.py delivery.py commit-paths.py research.py goals.py release.py \
               dependency_guard.py deps.py deps-host.py deps_inputs.py deps_sandbox.py; do
   python3 -c 'import pathlib, sys; p = pathlib.Path(sys.argv[1]); compile(p.read_bytes(), str(p), "exec")' "$PLUGIN_ROOT/scripts/$helper" \
     && pass "$helper compiles" || error "$helper does not compile"

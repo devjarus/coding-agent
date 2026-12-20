@@ -22,7 +22,7 @@ staged_state="$(git diff --cached --name-only 2>/dev/null | grep -E '(^|/)\.codi
 # a long string literal outside test files. The old "keyword followed by = or :"
 # rule flagged `token = secrets.token_hex(24)` and every login handler; on the
 # bench it fired on 3 of 4 complex runs and each false positive cost a rework.
-leak="$(git diff --cached -U0 2>/dev/null | python3 -c '
+leak="$(git diff --cached -U0 2>/dev/null | python3 -ISB -c '
 import re, sys
 strong = re.compile(r"AKIA[0-9A-Z]{16}|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bsk-[A-Za-z0-9_-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bxox[abpr]-[A-Za-z0-9-]{10,}")
 named = re.compile(r"(?i)(api[_-]?key|secret|passw(or)?d|token|private[_-]?key)[\"\x27]?\s*[:=]\s*[\"\x27]([^\"\x27\s]{8,})[\"\x27]")

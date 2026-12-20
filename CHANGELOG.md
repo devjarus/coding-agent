@@ -5,6 +5,33 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.27] — 2026-12-20 — Guide delivery from entry to handoff
+
+### Added
+
+- `ca enter` shows the project entry points and the next action. `ca next --json`
+  reports the first unmet obligation. `ca context <phase>` selects relevant
+  facts for implementation, delegation, verification or recovery.
+- `ca review-brief` assembles an independent review assignment from current
+  proof, the agreement and Git changes. `ca finish` rechecks the submission.
+- Trusted prompt and stop hooks provide a read-only entry hint and a warning
+  when previously passing tests no longer establish proof.
+
+### Changed
+
+- Require an explicit reviewer verdict, base and both fingerprints for
+  local completion when review applies. Reject conflicting or blocking
+  verdict lines. Reviewer identity still needs separate host confirmation.
+- Flag repeated failures of a frozen tier. Guide the lead to reconcile
+  interrupted work, delegate only independent changes and exercise both a
+  plausible faulty implementation and an unchanged neighboring case.
+
+### Fixed
+
+- Record the starting commit on incident repairs. For older repairs without
+  a base, request review of all project files. Resolve blocking findings
+  before requesting another review.
+
 ## [8.0.0-rc.26] — 2026-12-20 — Preserve review identities and expire failed retests
 
 ### Fixed

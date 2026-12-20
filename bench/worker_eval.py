@@ -179,7 +179,7 @@ def command(host, model, arm, plugin, scratch, task=TASK, contracts=None):
         cmd += ['Agent', 'Task',
                 f'Bash(bash {plugin}/hooks/session-start.sh)',
                 *(f'Bash(bash {plugin}/lib/ca.sh {verb}:*)'
-                  for verb in ('start', 'steer', 'next', 'prove', 'verdict')),
+                  for verb in ('enter', 'start', 'steer', 'next', 'context', 'prove', 'review-brief', 'verdict', 'finish')),
                 f'Bash(bash {plugin}/lib/ledger.sh prepare)', '--plugin-dir', str(plugin)]
     else:
         cmd += ['--disable-slash-commands', '--disallowedTools', 'Agent', 'Task']

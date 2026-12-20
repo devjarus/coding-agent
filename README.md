@@ -4,7 +4,7 @@ Coding Agent helps Claude Code and Codex carry software changes across sessions.
 It keeps the agreed requirements, tests the integrated change, and asks for
 human decisions when the work calls for them.
 
-![Version](https://img.shields.io/badge/version-8.0.0--rc.26-blue)
+![Version](https://img.shields.io/badge/version-8.0.0--rc.27-blue)
 ![Agents](https://img.shields.io/badge/agents-4-green)
 ![Skills](https://img.shields.io/badge/skills-5-green)
 ![Gates](https://img.shields.io/badge/gates-8-green)
@@ -54,6 +54,15 @@ intercept commands. The main Codex task runs the conductor via the entry skill.
 
 > Use `$coding-agent:delivery-pipeline` to fix search so a percent sign matches
 > literally. Add a regression test and run the existing suite.
+
+For a change, look for `ca enter` followed by a named feature and its lane.
+The entry check is read-only. If the agent skips it, ask it to run
+`bash "<plugin root>/lib/ca.sh" enter` before editing. The plugin root is the
+directory containing the installed skill's `skills/` folder. For an active
+feature, [check the next step](docs/concepts/workflow.md#1-entry) with
+`ca next --json`. After the last edit, `ca finish` checks whether the work
+has current proof and the required review fields. Confirm the reviewer
+completed in the host before accepting an independent approval.
 
 ### Claude Code
 
@@ -174,7 +183,7 @@ and performance measurements.
 | Directory | What lives there |
 |---|---|
 | `agents/`, `skills/general/`, `principles.md` | Four roles, five skills and shared engineering principles |
-| `lib/`, `gates/`, `hooks/` | Three runtime libraries, eight gates, two lifecycle hooks and the Git pre-commit gate |
+| `lib/`, `gates/`, `hooks/` | Three runtime libraries, eight gates, four lifecycle hooks and the Git pre-commit gate |
 | `templates/`, `scripts/` | Twelve templates, runtime helpers and validation |
 | `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/` | Plugin manifests and local marketplaces |
 | [evals/](evals/README.md), [bench/](bench/README.md) | Behavioral checks, occasional comparisons and [results](bench/RESULTS.md) |

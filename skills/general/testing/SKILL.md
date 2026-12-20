@@ -30,6 +30,10 @@ requests. Before selecting or fetching tools, runners or fixtures follow
    declared tier, let the final integrated proof run it once. Check the runner
    actually collected the tests. Report untested paths and instability.
 
-When reviewing a green suite, name a plausible incorrect implementation it
-would allow. Try a boundary case that distinguishes it. A missed acceptance
-criterion is actionable even when no test failed.
+For changed behavior name a plausible wrong implementation. Cover the
+reported failure, a boundary and an unchanged neighbor. For higher-risk
+work where practical, run a targeted mutation in an isolated copy after the
+clean suite passes. Check that the affected path ran and the intended
+assertion failed. Distinguish a missed fault from an unexercised path.
+Keep original regression cases through follow-up changes. Never count a
+broken fixture or a removed test as coverage.

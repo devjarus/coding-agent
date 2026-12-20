@@ -19,7 +19,7 @@ Start with [installation and first use](../README.md) or the
 ## Understand and improve the plugin
 
 The runtime has **4 roles, 5 skills, 8 gates, 12 templates, 3 runtime
-libraries, 2 lifecycle hooks and a Git pre-commit gate**. It bundles zero
+libraries, 4 lifecycle hooks and a Git pre-commit gate**. It bundles zero
 MCP servers.
 
 | Area | Sources |

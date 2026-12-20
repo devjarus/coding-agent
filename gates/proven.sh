@@ -32,11 +32,22 @@ cur="$(ca_tree_sha)" || gate_result block "cannot hash current tree"
 intent_sha="$(ca_intent_sha)" || gate_result block "cannot read intent"
 missing=""
 missing_commands=""
+receipts=""
 while IFS= read -r t; do
   [ -n "$t" ] || continue
   command_for_tier="$(declared_test_command "$t")"
   [ -n "$command_for_tier" ] || missing_commands="$missing_commands $t"
-  evidence_match_tier test "$t" "$cur" "$command_for_tier" "$intent_sha" >/dev/null || missing="$missing $t"
+  if row="$(evidence_match_tier test "$t" "$cur" "$command_for_tier" "$intent_sha")"; then
+    # Project only the matched ID. Never copy command output into a handoff.
+    id="$(printf '%s\n' "$row" | sed -nE 's/^\{"id":([1-9][0-9]*),.*/\1/p')"
+    if [ -n "$id" ]; then
+      receipts="${receipts}${receipts:+,}$(json_str "$t"):$id"
+    else
+      missing="$missing $t"
+    fi
+  else
+    missing="$missing $t"
+  fi
 done <<< "$tiers"
 
 [ -z "$missing_commands" ] \
@@ -52,5 +63,5 @@ untested="$(conventions_without_tests)"
   || gate_result block "convention(s) in product.md with no enforcing test:$untested — write a contract test that discovers every instance from the code (all routes, all models) and asserts the rule, then end the line with \`test: <path>\`"
 
 [ -z "$missing" ] \
-  && gate_result pass "all declared tiers green at current tree (${cur:0:8}): $(echo "$tiers" | tr '\n' ' ')" "$cur" "$intent_sha" \
+  && gate_result pass "all declared tiers green at current tree (${cur:0:8}): $(echo "$tiers" | tr '\n' ' ')" "$cur" "$intent_sha" "$receipts" \
   || gate_result block "no passing test at current tree (${cur:0:8}) for tier(s):$missing"

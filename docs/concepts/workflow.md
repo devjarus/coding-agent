@@ -155,8 +155,10 @@ The conductor first decides whether the request needs a ledger.
   resumes a feature ledger.
 - Existing user changes are snapshotted and preserved before delegation.
 
-Pick a lane and open the feature. If the scope and verification commands are
-clear, open and freeze the frame in one call.
+For a delivery change, run `ca enter` once. It reads existing state and
+lists project sources. Follow the active feature only for matching work.
+On a new task, choose a lane and fill in the returned frame. If the scope
+and verification commands are clear, open and freeze it in one call.
 
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <feature-slug> --lane quick --answer "<the user's words>" < frame.md
@@ -167,6 +169,17 @@ bash "${CLAUDE_PLUGIN_ROOT}/lib/ca.sh" start <feature-slug> --lane quick --answe
 | quick | Small, low-risk fix | Conductor | May skip only when `reviewed?` allows |
 | standard (default) | Feature, service or multi-file change | Conductor | Independent reviewer |
 | deep | Consequential change or independent, separately testable units | Conductor with scoped workers where useful | Independent reviewer |
+
+Use `ca next --json` to check the first outstanding step. For missing
+context, run `ca context <phase>` with one of the following views.
+
+| Phase | When to use it |
+|---|---|
+| `startup`, `discovery` | Recover startup information or locate project instructions and test entry points. |
+| `planning`, `implementation` | Check the agreement, plan and agreed conventions. |
+| `developer`, `review` | Select relevant acceptance criteria. Give each worker a disjoint scope and the reviewer the full review packet. |
+| `verification`, `completion` | Inspect frozen test commands or the remaining gate obligation. |
+| `recovery` | Reconcile edits with the handoff. Two successive failures for the same tier, command and agreement trigger a replan hint. Check a different cause before retrying. |
 
 For a quick change without an existing review, the gate requires a valid
 `base`, at most 150 changed lines since that commit and no UI, consequential
@@ -311,14 +324,18 @@ review. These can include `docs/architecture.md`, `docs/dataflow.md`, and
 changes the tree after proof, rerun all declared verification tiers.
 
 When review is next, `ca prove` and `ca next` print a `REVIEW` line with
-the base, verified tree and intent hashes and feature directory. Send it
-to the read-only reviewer with the tracked diff, new files, requirements and
-evidence IDs. When `design=` is present, include the approved proposal and
+the base, verified tree and intent hashes and feature directory. Run
+`ca review-brief` and send its JSON unchanged to the independent reviewer.
+Keep it private. It contains the diff and lists new files for the reviewer
+to inspect. Confirm access to those files, callers and tests. A resources-only
+review needs readable resources for every required input.
+When `design=` is present, include the approved proposal and
 record the reviewer's matching `reviewed-design:` version in `review.md`.
 Check that the returned review covers the current tree. If the reviewer
 lacks context or the change has moved, obtain a
 fresh verdict. The conductor copies the returned `base:`, `reviewed-tree:`
-and `reviewed-intent:` hashes and all findings into `review.md`. After a
+and `reviewed-intent:` hashes, the exact `gate_status: pass` or
+`gate_status: block` line and all findings into `review.md`. After a
 revision a missing or stale intent hash blocks review.
 An explicit clean verdict still needs a `## findings` heading.
 Each finding must be a flush-left bullet.
@@ -330,6 +347,12 @@ Each finding must be a flush-left bullet.
 
 Fix blocking findings, prove the updated tree and request a fresh review.
 Record an independent clean result with `ca verdict`.
+Check `ca finish` after the final edit, including any handoff document.
+If blocked, follow the returned next step. Check the host for a distinct,
+completed reviewer. The CLI cannot authenticate who supplied a transcript.
+If dispatch fails, retry without a model override or report review blocked.
+A passing check alone grants no
+authority to commit, deploy or close a feature.
 When the same gate blocks twice with no new evidence ID, the conductor stops
 and asks the user.
 

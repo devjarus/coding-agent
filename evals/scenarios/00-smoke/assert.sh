@@ -36,6 +36,10 @@ ev_assert "architecture discovery is not a gate strike" grep -q 'never a strike'
 
 # ── TA1 — data safety: the ledger must never become trackable ───────────────
 bash "$H" >/dev/null 2>&1
+ev_assert "entry gives a first action without starting work" grep -Fq '"next":"start"' <<< "$(bash "$CA" enter)"
+ev_assert "entry creates no ledger" test ! -e .coding-agent
+ev_assert "reviewer returns the packet headers" grep -q 'return_headers' "$EV_PLUGIN_ROOT/agents/reviewer.md"
+ev_assert "lead rechecks final handoffs" grep -q 'ca finish' "$EV_PLUGIN_ROOT/agents/conductor.md"
 ev_assert "session-start leaves a fresh checkout alone" test ! -e .gitignore
 
 bash "$L" product-init smoke >/dev/null
@@ -539,6 +543,9 @@ scope="$(bash -c 'source "$1/gates/lib.sh"; ca_intent_sha' _ "$EV_PLUGIN_ROOT")"
 expected="REVIEW: base=$(git rev-parse HEAD) tree=$new_tree intent=$scope feature=.coding-agent/smoke-rollout"
 ev_assert "green hands off the verified review identities" grep -Fxq "$expected" <<< "$handoff"
 ev_assert "handoff needs no extra gate pass" test "$(gate_calls)" = "framed architected designed proven reviewed"
+packet="$(bash "$CA" review-brief)"
+ev_assert "packet supplies the tested submission" grep -Fq "reviewed-tree: $new_tree" <<< "$packet"
+ev_assert "packet supplies the frozen intent" grep -Fq "reviewed-intent: $scope" <<< "$packet"
 ev_assert "resume recovers the same review handoff" grep -Fxq "$expected" <<< "$(bash "$CA" next)"
 review=.coding-agent/smoke-rollout/review.md
 printf '# review\nreviewed-tree: %s\n\n## findings\n' "$new_tree" > "$review"

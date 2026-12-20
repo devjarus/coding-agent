@@ -29,9 +29,23 @@ ca_ledger()   { echo "$(ca_feature_dir "${1:-}")/ledger.md"; }
 ca_evidence() { echo "$(ca_feature_dir "${1:-}")/evidence.jsonl"; }
 ca_product()  { echo "$(ca_dir)/product.md"; }
 
+# The reader may run before a project is trusted or has initialized state.
+ca_read_current() {
+  local dir slug f
+  dir="$(ca_dir)"
+  [ ! -L "$dir" ] && [ ! -L "$dir/CURRENT" ] && [ ! -L "$dir/product.md" ] || return 1
+  slug="$(ca_current)"
+  case "$slug" in "") return 0 ;; .|..|*/*) return 1 ;; esac
+  [ ! -L "$dir/$slug" ] || return 1
+  for f in ledger.md review.md evidence.jsonl; do
+    [ ! -L "$dir/$slug/$f" ] || return 1
+  done
+  printf '%s\n' "$slug"
+}
+
 # JSON-escape a string (python if present, crude fallback otherwise).
 json_str() {
-  python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1" 2>/dev/null \
+  python3 -ISB -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1" 2>/dev/null \
     || printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"
 }
 
@@ -78,6 +92,7 @@ gate_result() {
   # Optional, already verified identities for the coordinator's review handoff.
   if [[ "${3:-}" =~ ^[0-9a-f]{64}$ && "${4:-}" =~ ^[0-9a-f]{64}$ ]]; then
     printf -v context ',"tree_sha":"%s","intent_sha":"%s"' "$3" "$4"
+    if [ -n "${5:-}" ]; then context="$context,\"receipts\":{$5}"; fi
   fi
   printf '{"gate":"%s","status":"%s","reason":%s%s}\n' "${GATE_NAME:-?}" "$status" "$(json_str "$reason")" "$context"
   case "$status" in pass|n/a) exit 0 ;; *) exit 1 ;; esac
@@ -326,7 +341,7 @@ conventions_without_tests() {
   local prod root
   prod="$(ca_product)"; root="$(ca_root)"
   [ -f "$prod" ] || return 0
-  ledger_section "$prod" conventions | strip_comments | python3 -c '
+  ledger_section "$prod" conventions | strip_comments | python3 -ISB -c '
 import os, re, sys
 root, bad = sys.argv[1], []
 for line in sys.stdin:
