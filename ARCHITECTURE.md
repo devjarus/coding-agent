@@ -167,10 +167,11 @@ feature's log even when it stops proving the current change.
 | Edit a tracked file, including docs, or add an unignored file | The working tree changes. Rerun the declared tests and renew required code review. |
 | Agree on revised acceptance criteria with `ca steer` | The intent changes even with identical files and commands. Renew applicable chat approval, tests and review. |
 | Edit the saved proposal or switch between Markdown and HTML | The design version changes. Show it again for approval. The project tree stays the same. |
-| Stage or commit identical file contents at the same paths | Existing tests and review still apply. The staged diff has its own hygiene check. |
+| Change any execute bit on a file | Rerun tests and renew required review, even when Git ignores file modes. |
+| Stage or commit unchanged paths, contents and execute bits | Existing tests and review still apply. The staged diff has its own hygiene check. |
 
 [`tree_sha` and `intent_sha`](gates/lib.sh) identify the files and scope.
-The first hashes paths and content of tracked and non-ignored untracked
+The first hashes paths, contents and execute bits of tracked and non-ignored untracked
 files outside `.coding-agent/`. The second hashes the ledger's `## intent`
 body, including agreement, revision and waiver markers. The goal link,
 plan and log sit outside that section. Each check reads current inputs.

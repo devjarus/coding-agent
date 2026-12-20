@@ -117,7 +117,7 @@ class BookingGrade(unittest.TestCase):
             files = {'booking/db.py': b'# fixture'}
             sha = lambda b: hashlib.sha256(b).hexdigest()
             entry = dict(kind='test', tier='unit', cmd=grader.UNIT_COMMAND, exit=0,
-                         tree_sha=sha((sha(files['booking/db.py']) + '  booking/db.py\n').encode()),
+                         tree_sha=sha(('000 ' + sha(files['booking/db.py']) + '  booking/db.py\n').encode()),
                          intent_sha=sha(intent.encode()))
             (state / 'evidence.jsonl').write_text(json.dumps(entry, separators=(',', ':')) + '\n')
             args = (root, files, root / '.git')

@@ -177,7 +177,7 @@ class WorkerEval(unittest.TestCase):
         files = {'exports.py': b'# fixture'}
         sha = lambda b: hashlib.sha256(b).hexdigest()
         entry = dict(kind='test', tier='unit', cmd=grader.UNIT_COMMAND, exit=0,
-                     tree_sha=sha((sha(files['exports.py']) + '  exports.py\n').encode()),
+                     tree_sha=sha(('000 ' + sha(files['exports.py']) + '  exports.py\n').encode()),
                      intent_sha=sha(text.encode()))
         record = feature / 'evidence.jsonl'
         line = lambda **kw: json.dumps(dict(entry, **kw), separators=(',', ':')) + '\n'

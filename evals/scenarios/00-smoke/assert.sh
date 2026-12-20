@@ -65,16 +65,22 @@ bash "$R" "echo ok" run unit >/dev/null
 ev_assert "proven? rejects kind=run"            test "$(ev_gate proven)" = block
 
 cat > thing.sh <<'S'
+#!/bin/sh
 echo "thing"
 S
+chmod 755 thing.sh
 cat > thing.test.sh <<'S'
-[ "$(bash thing.sh)" = "thing" ]
+[ "$(./thing.sh)" = "thing" ]
 S
 cat > thing.e2e.sh <<'S'
 [ "$(bash thing.sh)" = "thing" ]
 S
 bash "$R" "bash thing.test.sh" test unit >/dev/null
 ev_assert "proven? passes on a real test"       test "$(ev_gate proven)" = pass
+chmod 644 thing.sh
+ev_assert "lost execute permission blocks untracked proof before rerun" test "$(ev_gate proven)" = block
+chmod 755 thing.sh
+ev_assert "restoring execute permission restores proof" test "$(ev_gate proven)" = pass
 if bash "$R" "true" test unit >/dev/null 2>&1; then hollow=0; else hollow=$?; fi
 ev_assert "record.sh rejects substituted test"  test "$hollow" -eq 64
 
@@ -158,6 +164,17 @@ git rm -q --cached secret.py && rm -f secret.py
 git commit -qm "smoke feature"
 ev_assert "proven? survives the commit"         test "$(ev_gate proven)" = pass
 ev_assert "reviewed? survives the commit"       test "$(ev_gate reviewed)" = pass
+chmod 644 thing.sh
+ev_assert "lost execute permission blocks tracked proof before rerun" test "$(ev_gate proven)" = block
+ev_assert "review waits for current proof" test "$(ev_gate reviewed)" = n/a
+chmod 754 thing.sh
+ev_assert "the owner can still run the changed tool" bash "$R" "bash thing.test.sh" test unit
+ev_assert "the second tier passes on the new mode" bash "$R" "bash thing.e2e.sh" test e2e
+ev_assert "fresh tests cover the new mode" test "$(ev_gate proven)" = pass
+ev_assert "the previous review cannot cover the new mode" test "$(ev_gate reviewed)" = block
+chmod 755 thing.sh
+ev_assert "the restored tool runs successfully again" bash "$R" "bash thing.test.sh" test unit
+ev_assert "fresh proof passes on the restored tree" test "$(ev_gate proven)" = pass
 ev_assert "shipped? n/a (no deploy)"            test "$(ev_gate shipped)" = n/a
 ev_assert "observed? n/a (no deploy)"           test "$(ev_gate observed)" = n/a
 

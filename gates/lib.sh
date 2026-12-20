@@ -136,18 +136,9 @@ ca_release_binding() {
   [ -n "$tree" ] && printf '%s:%s:%s:%s\n' "$feature" "$head" "$tree" "$intent"
 }
 
-# A stable hash of the working-tree CONTENT (tracked + untracked, excluding
-# .coding-agent/), or a content hash when not in a git repo. Never mutates the
-# index.
-#
-# Content-only by design: hashing `rev-parse HEAD` + `git diff HEAD` rotates the
-# sha on a byte-identical commit (HEAD moves, the diff empties), which silently
-# invalidates every tree-bound proof across the natural prove → commit → ship
-# walk. Per-file digests over `ls-files -co` are invariant across both `git add`
-# and `git commit` and still change on any real edit or rename (the path rides
-# in each shasum line). Hash the sorted paths in one process, retaining the
-# exact shasum format so existing receipts stay valid. Never publish a partial
-# digest if Git, sort or a file read fails.
+# Hash working paths, contents and execute bits independently of the index
+# and HEAD so staging or committing unchanged files preserves proof. Never
+# publish a partial digest if Git, sort or a file read fails.
 ca_tree_sha() {
   if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     local digest
@@ -169,6 +160,9 @@ for path in paths:
     with open(path, "rb") as source:
         for chunk in iter(lambda: source.read(131072), b""):
             content.update(chunk)
+    # Prefix every shasum row, even 000. Otherwise a legacy proof for an
+    # executable would still match after its last execute bit was removed.
+    tree.update(b"%03o " % (mode & 0o111))
     # shasum escapes newline and backslash and flags such rows with a prefix.
     name = path.replace(b"\\", b"\\\\").replace(b"\n", b"\\n")
     if name != path:

@@ -5,6 +5,16 @@ All notable changes to this plugin will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.0.0-rc.24] — 2026-12-19 — Invalidate proof when execute permissions change
+
+### Fixed
+
+- Bind Git tree evidence to each file's execute bits. Removing permission
+  to run a tested command now invalidates proof and review immediately.
+  Staging and committing unchanged files preserve both.
+- After upgrading, rerun tests and renew required review for active work
+  on nonempty trees. Older receipts cannot establish the tested permissions.
+
 ## [8.0.0-rc.23] — 2026-12-17 — Align UI guidance across both hosts
 
 ### Fixed

@@ -31,7 +31,7 @@ class TreeHash(unittest.TestCase):
         return self.call('bash', '-c', 'source "$1"\n' + setup + '\nca_tree_sha',
                          '_', LIB, ok=ok).decode().strip()
 
-    def test_legacy_shasum_format_and_exclusions(self):
+    def test_mode_prefixed_shasum_format_and_exclusions(self):
         names = ['a b', 'a\nb', 'a\\b', '\ttab', '---', '東京', 'zero', 'hashlib.py']
         for i, name in enumerate(names):
             (self.repo / name).write_bytes(bytes([i]) * (0 if name == 'zero' else 140000))
@@ -43,7 +43,8 @@ class TreeHash(unittest.TestCase):
         (self.repo / '.git/info/exclude').write_text('generated\n')
         (self.repo / 'generated').write_text('ignored')
         rows = self.call('shasum', '-a', '256', '--', *sorted(names, key=os.fsencode))
-        expected = hashlib.sha256(rows).hexdigest()
+        prefixed = b''.join(b'000 ' + row for row in rows.splitlines(keepends=True))
+        expected = hashlib.sha256(prefixed).hexdigest()
         self.assertEqual(self.digest(), expected)
         self.call('git', 'add', '--', *names)
         self.assertEqual(self.digest(), expected)
@@ -51,6 +52,37 @@ class TreeHash(unittest.TestCase):
         self.assertEqual(self.digest(), expected)
         (self.repo / 'zero').rename(self.repo / 'renamed')
         self.assertNotEqual(self.digest(), expected)
+
+    def test_execute_bits_bind_proof_across_git_transitions(self):
+        tool = self.repo / 'tool'
+        tool.write_text('#!/bin/sh\nexit 0\n')
+        tool.chmod(0o755)
+        self.call('git', 'config', 'core.fileMode', 'false')
+        original = self.digest()
+        for state in ('untracked', 'staged', 'committed'):
+            if state == 'staged':
+                self.call('git', 'add', '--', tool.name)
+            if state == 'committed':
+                self.call('git', '-c', 'user.name=test', '-c', 'user.email=test@local',
+                          'commit', '-qm', 'seed')
+            self.assertEqual(self.digest(), original)
+            seen = {original}
+            for mode in (0o644, 0o655, 0o745, 0o754):
+                with self.subTest(state=state, mode=oct(mode)):
+                    tool.chmod(mode)
+                    current = self.digest()
+                    self.assertNotIn(current, seen)
+                    seen.add(current)
+            tool.chmod(0o755)
+            self.assertEqual(self.digest(), original)
+
+    def test_legacy_proof_cannot_match_after_losing_execute_permission(self):
+        tool = self.repo / 'tool'
+        tool.write_text('#!/bin/sh\nexit 0\n')
+        tool.chmod(0o755)
+        legacy = hashlib.sha256(self.call('shasum', '-a', '256', '--', tool.name)).hexdigest()
+        tool.chmod(0o644)
+        self.assertNotEqual(self.digest(), legacy)
 
     def test_empty_tree_and_deleted_index_entry(self):
         empty = hashlib.sha256(b'').hexdigest()
