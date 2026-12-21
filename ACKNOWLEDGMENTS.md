@@ -2,11 +2,18 @@
 
 This plugin stands on the shoulders of many open source projects, communities, and individual contributors. Nothing here was built in isolation.
 
-## Skills Ecosystem
+## v8 architecture
+
+The [v8 design notes](docs/v8-design.md) connect Anthropic's work on context,
+long-running agents and independent evaluation with OpenAI's engineering
+posts on repository guidance, skill selection and behavior tests.
+
+## Earlier skills ecosystem
 
 ### [skills.sh](https://skills.sh)
 
-The agent skills marketplace was the single biggest inspiration for this plugin. Many of our skills are written from scratch but inspired by patterns and structures from skills published there:
+The agent skills marketplace inspired the specialist catalog in earlier releases.
+These credits cover the historical skills preserved in Git.
 
 | Our Skill | Inspired By |
 |-----------|-------------|
@@ -19,28 +26,18 @@ The agent skills marketplace was the single biggest inspiration for this plugin.
 
 ### [Anthropic Official Skills](https://github.com/anthropics/skills)
 
-The structural patterns from Anthropic's official skills repository shaped how we organize our own:
-
-- The `SKILL.md` + `scripts/` + `rules/` folder pattern
-- Progressive disclosure via `rules/` subdirectories for long content
-- Using relative paths for script references inside `SKILL.md`
-- YAML frontmatter conventions (`name`, `description`, `allowed-tools`)
-
-Specific skills studied: `docx`, `xlsx`, `skill-creator`, `pdf`.
+We studied `docx`, `xlsx`, `skill-creator` and `pdf` for examples of skill
+frontmatter, bundled scripts and guidance loaded on demand. In this plugin
+we keep detailed decision rules in `rules/` beside each skill's `SKILL.md`.
 
 ## Design Principles
 
 ### Anthropic Harness Design
 
-The pipeline architecture is directly inspired by Anthropic's research on building effective agents:
-
-- **Generator-evaluator separation** — the evaluator is a different agent from the implementor to prevent self-evaluation bias
-- **Sprint contracts** — evaluation criteria written before implementation (architect writes "what PASS looks like" before coding starts)
-- **File-based handoffs** — structured artifacts between agents (`spec.md`, `plan.md`, `review.md`, `diagnosis.md`)
-- **Prompt expansion** — the architect expands "build me a chat app" into 100+ line specs
-- **Tool use and MCP integration patterns**
-
-Reference: [Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+Anthropic's [Building Effective Agents](https://www.anthropic.com/research/building-effective-agents)
+informed how we separate implementation from review and use tools. The
+[v8 design notes](docs/v8-design.md#what-informed-the-design) trace how the
+plugin applies these ideas to planning, handoffs and executable checks.
 
 ### CRISPR Framework Insights
 
@@ -49,17 +46,15 @@ Reference: [Building Effective Agents](https://www.anthropic.com/research/buildi
 
 ## Reference Open Source Projects
 
-The `publish-ready` skill learned from how top OSS projects structure themselves:
-
-- **[Next.js](https://github.com/vercel/next.js)** — monorepo with pnpm workspaces + Lerna, custom release scripts, taskr build tool
-- **[Vite](https://github.com/vitejs/vite)** — conditional subpath `exports` field, rolldown bundling, npm provenance
-- **[shadcn/ui](https://github.com/shadcn-ui/ui)** — changesets + release workflow, tsup bundling, clean `exports` structure
-- **[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss)** — logstash-logback-encoder style structured logging, multi-platform release matrix
-- **[tRPC](https://github.com/tRPC/trpc)** — dual ESM/CJS exports with full type resolution, tsdown bundling
+The former `publish-ready` skill drew on packaging, repository layout and
+release practices from [Next.js](https://github.com/vercel/next.js),
+[Vite](https://github.com/vitejs/vite), [shadcn/ui](https://github.com/shadcn-ui/ui),
+[Tailwind CSS](https://github.com/tailwindlabs/tailwindcss) and
+[tRPC](https://github.com/tRPC/trpc).
 
 ## MCP Servers
 
-The plugin integrates with several excellent MCP servers:
+These optional MCP integrations informed earlier releases and can be configured in the host:
 
 - **[Context7](https://github.com/upstash/context7)** — current library documentation
 - **[Exa](https://exa.ai)** — neural web search
@@ -69,7 +64,7 @@ The plugin integrates with several excellent MCP servers:
 
 ## Libraries & Tools
 
-Skills reference and recommend patterns from many libraries. Credit to their maintainers:
+Earlier skills drew on these libraries. Credit to their maintainers.
 
 - **Loggers:** pino, structlog, Logback + logstash-logback-encoder, slog, os.Logger, react-native-logs
 - **State management:** TanStack (Query, Router, Table, Form, Store), Zustand

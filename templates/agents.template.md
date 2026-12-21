@@ -1,33 +1,35 @@
-<!-- Single source of truth: executable build/test/lint commands + contribution mechanics + conventions. Follows the agents.md spec (https://agents.md) — vendor-neutral, usable by ANY coding agent. Names tech without versions (README pins them) and never restates architecture, product, or deploy detail. Keep under 60 lines. -->
+<!-- Owns focused build/test/lint commands, contribution mechanics and conventions.
+     Keep under 60 lines. Omit sections and links that do not apply. -->
 
 # AGENTS.md
 
-How to operate on this repository. Written for any coding agent (Cursor, Aider, Codex, Claude Code, …). Each fact below lives in exactly one doc — follow the links rather than expecting copies.
+Start with the [quick start](README.md#quick-start) and
+[full verification command](README.md#verification).
 
 ## Setup
 
 ```bash
-<dev environment / install commands>
+<developer tooling and any prerequisites beyond the quick start>
 ```
 
-## Build & Run
+## Focused builds
 
 ```bash
-<exact build + run commands>
+<exact build command and any workspace selector for one package or service>
 ```
 
 ## Testing
 
 ```bash
-<exact unit / integration / e2e commands>
+<exact commands for focused suites, including tests of affected consumers>
 ```
 
-Fix until green before marking work done. CI runs the same suite (see `.github/workflows/`).
+<link to CI and identify which checks require extra services or credentials>
 
 ## Conventions
 
-- <code style, naming, file organization>
-- <error handling / logging patterns>
+- <code ownership, naming and test discovery paths>
+- <configuration validation, logging, redaction and error handling>
 - <commit / PR rules>
 
 ## Project Structure

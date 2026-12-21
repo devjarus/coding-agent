@@ -1,0 +1,7 @@
+{
+  "phases": ["fix.md", "research.md", "parallel.md"],
+  "hidden": {
+    "fix.md": ["test_due.py"],
+    "parallel.md": ["test_due.py", "test_reminders.py"]
+  }
+}

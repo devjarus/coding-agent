@@ -1,0 +1,4 @@
+interface:
+  display_name: "Run Coding Agent"
+  short_description: "Build a prototype or deliver a verified change"
+  default_prompt: "Use $coding-agent:delivery-pipeline to implement and verify this feature."

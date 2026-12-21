@@ -23,10 +23,10 @@ body:
     attributes:
       label: Type
       options:
-        - New skill
+        - Skill or workflow
         - Agent prompt improvement
-        - New MCP integration
-        - New pipeline stage
+        - Host integration
+        - Test or benchmark
         - Documentation
         - Other
     validations:

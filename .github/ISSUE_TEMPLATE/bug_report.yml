@@ -1,11 +1,36 @@
-name: Bug Report
-description: Report a bug or unexpected agent behavior
+name: Bug report
+description: Report a plugin, test or benchmark failure on Claude Code or Codex
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Thanks for reporting a bug. Please fill in the details below so we can reproduce it.
+        Use a minimal example. Remove secrets, private prompts, repository paths and
+        customer data. Never upload a full session or the `.coding-agent/` directory.
+
+  - type: dropdown
+    id: host
+    attributes:
+      label: Where did you see the failure?
+      options:
+        - Claude Code
+        - Codex
+        - Both
+        - Offline checks
+    validations:
+      required: true
+
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version or commit
+      description: Copy the installed version or the Git commit of the checkout you tested.
+
+  - type: input
+    id: environment
+    attributes:
+      label: Host version, model and operating system
+      description: For CLI runs, use `claude --version` or `codex --version`. Include the model if known.
 
   - type: textarea
     id: what-happened
@@ -16,10 +41,10 @@ body:
       required: true
 
   - type: textarea
-    id: prompt
+    id: reproduction
     attributes:
-      label: The prompt you gave
-      description: The exact user message that triggered this behavior
+      label: How can we reproduce it?
+      description: Include the smallest prompt or command that triggers it, any setup steps and the scenario name if applicable.
       render: text
     validations:
       required: true
@@ -33,40 +58,19 @@ body:
       required: true
 
   - type: textarea
-    id: agent-log
-    attributes:
-      label: Agent log
-      description: Contents of `.coding-agent/agent-log.txt` (dispatch sequence)
-      render: text
-
-  - type: textarea
     id: artifacts
     attributes:
-      label: Relevant artifacts
-      description: Any relevant content from spec.md, plan.md, review.md, etc.
-      render: markdown
+      label: Relevant output
+      description: Paste only the sanitized error, failing check or relevant lines of the ledger or evidence.
+      render: text
 
   - type: dropdown
     id: affected-agent
     attributes:
-      label: Which agent misbehaved?
+      label: Which role was involved, if known?
       options:
-        - orchestrator
-        - architect
-        - implementor
-        - evaluator
-        - debugger
-        - not sure
-
-  - type: input
-    id: plugin-version
-    attributes:
-      label: Plugin version
-      description: From .claude-plugin/plugin.json
-      placeholder: "1.0.0"
-
-  - type: input
-    id: claude-code-version
-    attributes:
-      label: Claude Code version
-      description: Run `claude --version`
+        - conductor
+        - researcher
+        - worker
+        - reviewer
+        - Unsure or unrelated to an agent
